@@ -456,7 +456,7 @@ export function FinancePanel() {
               <button
                 type="button"
                 onClick={() => setNewSaleChoiceOpen(true)}
-                className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-accent-soft px-2.5 py-1 text-xs font-bold text-accent hover:bg-accent/20 transition-colors cursor-pointer sm:min-h-8"
+                className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-xs font-semibold text-ink hover:border-border-strong hover:bg-subtle transition-colors cursor-pointer sm:min-h-8"
               >
                 <Plus size={12} aria-hidden="true" />
                 {es ? "Nueva venta" : "Nova venda"}

@@ -380,7 +380,7 @@ export function OwnerDashboard() {
               <h3 className="font-bold text-ink">{t.dashboard.staffRanking}</h3>
               <p className="mt-1 text-xs text-ink-secondary">{t.dashboard.employeeOfMonth}</p>
             </div>
-            <span className="rounded-lg bg-accent-soft p-2 text-accent"><Users aria-hidden="true" className="size-4" /></span>
+            <span className="rounded-lg border border-border-subtle bg-subtle p-2 text-ink-secondary"><Users aria-hidden="true" className="size-4" /></span>
           </div>
           {rank.length === 0 ? (
             <p className="py-6 text-center text-xs text-ink-secondary">{t.dashboard.noRanking}</p>
@@ -412,7 +412,7 @@ export function OwnerDashboard() {
               <h3 className="font-bold text-ink">{t.dashboard.upcomingAppointments}</h3>
               <p className="mt-1 text-xs text-ink-muted">{t.dashboard.nextAppointments}</p>
             </div>
-            <span className="rounded-lg bg-accent-soft p-2 text-accent">
+            <span className="rounded-lg border border-border-subtle bg-subtle p-2 text-ink-secondary">
               <Clock3 className="h-4 w-4" aria-hidden="true" />
             </span>
           </div>

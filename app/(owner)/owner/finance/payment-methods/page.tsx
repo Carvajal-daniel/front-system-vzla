@@ -108,7 +108,7 @@ export default function PaymentMethodsPage() {
                   <tr key={item.method} className="hover:bg-canvas/30 transition-colors">
                     <td className="py-3.5 px-4 min-w-[180px]">
                       <div className="flex items-center gap-3">
-                        <span className="grid size-8 place-items-center rounded-xl bg-accent/10 text-accent shrink-0">
+                        <span className="grid size-8 place-items-center rounded-xl border border-border-subtle bg-subtle text-ink-secondary shrink-0">
                           <Icon size={16} />
                         </span>
                         <div>

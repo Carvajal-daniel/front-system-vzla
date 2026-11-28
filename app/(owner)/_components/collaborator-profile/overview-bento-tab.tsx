@@ -229,7 +229,7 @@ export function OverviewBentoTab({
       badges.push({
         key: "revenue",
         label: cp.badgeTopRevenue,
-        tone: "bg-accent-soft text-accent border-accent/25",
+        tone: "bg-subtle text-ink border-border-subtle",
       });
     }
     if (productsRatio >= 80) {
@@ -844,7 +844,7 @@ export function OverviewBentoTab({
 
           {recentReviews.length === 0 ? (
             <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border-subtle bg-subtle/30 py-10 px-4 text-center">
-              <div className="flex h-11 w-11 items-center justify-center rounded-full bg-accent-soft text-accent mb-3">
+              <div className="flex h-11 w-11 items-center justify-center rounded-full border border-border-subtle bg-subtle text-ink-secondary mb-3">
                 <Star className="h-5 w-5" />
               </div>
               <p className="text-sm font-semibold text-ink">{cp.noReviewsTitle}</p>
@@ -865,7 +865,7 @@ export function OverviewBentoTab({
                         {review.clientName}
                       </span>
                       {review.serviceName && (
-                        <span className="rounded-md bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent truncate">
+                        <span className="rounded-md border border-border-subtle bg-subtle px-2 py-0.5 text-xs font-medium text-ink truncate">
                           {review.serviceName}
                         </span>
                       )}

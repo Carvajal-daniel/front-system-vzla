@@ -342,7 +342,7 @@ export function ClubPlanDialog({
                   {text("Serviços inclusos")}
                 </legend>
                 {included.length > 0 && (
-                  <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-semibold tabular-nums text-accent">
+                  <span className="rounded-full border border-border-subtle bg-subtle px-2.5 py-0.5 text-xs font-semibold tabular-nums text-ink">
                     {included.length}{" "}
                     {included.length === 1
                       ? text("selecionado")

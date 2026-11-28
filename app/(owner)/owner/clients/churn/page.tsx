@@ -368,7 +368,7 @@ export default function RecoveryPage() {
               {listStatus === "loading" ? "—" : kpis.total}
             </p>
           </div>
-          <span className="grid size-10 place-items-center rounded-xl bg-accent/10 text-accent">
+          <span className="grid size-10 place-items-center rounded-xl border border-border-subtle bg-subtle text-accent">
             <Users size={18} />
           </span>
         </div>
@@ -514,7 +514,7 @@ export default function RecoveryPage() {
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-center">
                   {/* COLUNA ESQUERDA: Avatar, Nome, WhatsApp e Badge de Dias */}
                   <div className="lg:col-span-4 flex items-start gap-3 min-w-0">
-                    <span className="grid size-11 shrink-0 place-items-center rounded-full bg-accent/15 text-sm font-bold text-accent">
+                    <span className="grid size-11 shrink-0 place-items-center rounded-full border border-border-subtle bg-subtle text-sm font-semibold text-ink">
                       {getInitials(client.name)}
                     </span>
                     <div className="min-w-0 space-y-1">

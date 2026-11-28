@@ -98,7 +98,7 @@ export function FinanceExpenses({ report, summary, money, status, onStatusChange
               <div className="min-w-0">
                 <p className="break-words text-sm font-semibold text-ink">{expense.description}</p>
                 <div className="mt-1 flex flex-wrap items-center gap-1.5 text-ink-muted">
-                  <span className={expense.category === "STOCK_PURCHASE" ? "rounded-full bg-accent/10 px-2 py-0.5 font-medium text-accent" : ""}>
+                  <span className={expense.category === "STOCK_PURCHASE" ? "rounded-full border border-border-subtle bg-subtle px-2 py-0.5 font-medium text-ink" : ""}>
                     {f.expenseCategories[expense.category]}
                   </span>
                   <span>· {expense.expenseType === "FIXED" ? f.expenseFixed : f.expenseVariable}</span>
@@ -201,7 +201,7 @@ export function FinanceCommissions({ data: summary, report, money, onOperation, 
                           {profile?.avatarUrl ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img src={profile.avatarUrl} loading="lazy" alt="" className="size-8 shrink-0 rounded-full object-cover" />
-                          ) : <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent/10 font-semibold text-accent">{getClientInitials(person.name)}</span>}
+                          ) : <span className="grid size-8 shrink-0 place-items-center rounded-full border border-border-subtle bg-subtle font-semibold text-ink">{getClientInitials(person.name)}</span>}
                           <span>{person.name}{profile?.specialty && <span className="block text-[11px] text-ink-muted">{profile.specialty}</span>}</span>
                         </div>
                       </th>

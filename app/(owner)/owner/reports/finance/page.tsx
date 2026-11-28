@@ -446,7 +446,7 @@ export default function FinanceReportAnalyticsPage() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className="grid size-5 place-items-center rounded-full bg-accent/10 text-[10px] font-bold text-accent shrink-0">
+                      <span className="grid size-5 place-items-center rounded-full border border-border-subtle bg-subtle text-xs font-semibold text-ink tabular-nums shrink-0">
                         {index + 1}
                       </span>
                       <p className="text-xs font-semibold text-ink truncate">{collab.name}</p>

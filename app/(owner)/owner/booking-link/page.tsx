@@ -252,7 +252,7 @@ export default function BookingLinkPage() {
                 <QrCode size={14} className="text-accent" />
                 QR Code para Balcão e Espelhos
               </span>
-              <span className="rounded-full bg-accent/10 px-2 py-0.5 text-[10px] font-bold text-accent">
+              <span className="rounded-full border border-border-subtle bg-subtle px-2 py-0.5 text-xs font-semibold text-ink">
                 Pronto para Imprimir
               </span>
             </div>

@@ -377,7 +377,7 @@ export default function ClientsPage() {
 
           <Button type="button" size="lg" variant="outline" onClick={() => setMergeOpen(true)} disabled={loading || duplicateCount === 0} className="rounded-xl border-border-subtle bg-surface text-xs font-semibold text-ink hover:border-accent">
             <GitMerge aria-hidden="true" size={14} /> Mesclar duplicados
-            {duplicateCount > 0 && <span className="rounded-full bg-accent/15 px-1.5 text-accent tabular-nums">{numberFormatter.format(duplicateCount)}</span>}
+            {duplicateCount > 0 && <span className="rounded-full border border-border-subtle bg-subtle px-1.5 text-ink tabular-nums">{numberFormatter.format(duplicateCount)}</span>}
           </Button>
 
           <button
@@ -531,7 +531,7 @@ export default function ClientsPage() {
                     <tr key={client.id} className="hover:bg-canvas/30 transition-colors">
                       <th scope="row" className="px-4 py-2.5 font-normal">
                         <div className="flex items-center gap-2.5">
-                          <span className="grid size-8 place-items-center rounded-full bg-accent/15 text-xs font-bold text-accent shrink-0">
+                          <span className="grid size-8 place-items-center rounded-full border border-border-subtle bg-subtle text-xs font-semibold text-ink shrink-0">
                             {getClientInitials(client.name)}
                           </span>
                           <div className="min-w-0 flex-1">

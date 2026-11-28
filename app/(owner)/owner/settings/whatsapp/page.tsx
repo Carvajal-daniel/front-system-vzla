@@ -9,7 +9,6 @@ import {
   ChevronUp,
   Crown,
   FlaskConical,
-  KeyRound,
   Loader2,
   Megaphone,
   RefreshCw,
@@ -18,6 +17,7 @@ import {
 import { toast } from "sonner";
 import { useSession } from "@/components/ui/auth-guard";
 import { Button } from "@/components/ui/button";
+import { StatusBadge, StatusDot } from "@/components/ui/status-badge";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 import { ApiError } from "@/lib/api-client";
 import { useLocale } from "@/lib/i18n/locale-context";
@@ -54,7 +54,7 @@ import {
 import { WhatsAppOverviewCards } from "./_components/overview-cards";
 
 const fieldClass =
-  "h-10 w-full rounded-xl border border-border-subtle bg-canvas/40 px-3 text-sm text-ink placeholder:text-ink-muted focus:border-emerald-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/25";
+  "h-10 w-full rounded-xl border border-border-subtle bg-canvas/40 px-3 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/25";
 
 function getMutedStorageKey(companyId: string): string {
   return `cloudgo:whatsapp:muted-contacts:${companyId}`;
@@ -477,8 +477,14 @@ export default function WhatsAppSettingsPage() {
     Boolean(connection?.datafy.enabled) &&
     connection?.datafy.status === "CONNECTED";
 
+  const aiUsed = billingUsage?.aiSessions.used ?? 0;
+  const aiLimit = billingUsage?.aiSessions.limit ?? 0;
+  const aiPercent =
+    billingUsage?.aiSessions.percentage ??
+    (aiLimit > 0 ? Math.min(100, Math.round((aiUsed / aiLimit) * 100)) : 0);
+
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-[1100px] space-y-6 sm:space-y-8">
       <WhatsAppTabs active="settings" />
 
       {/* Cabeçalho */}
@@ -486,13 +492,13 @@ export default function WhatsAppSettingsPage() {
         <div className="space-y-1">
           <Link
             href="/owner/settings"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-secondary hover:text-ink transition-colors"
+            className="inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-ink-secondary hover:text-ink transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
-            <ArrowLeft size={14} />
+            <ArrowLeft size={14} aria-hidden="true" />
             {es ? "Volver a Configuración" : "Voltar para Configurações"}
           </Link>
           <h1 className="flex items-center gap-2.5 text-xl sm:text-2xl font-bold tracking-tight text-ink">
-            <span className="grid size-9 place-items-center rounded-xl bg-emerald-500/15 text-emerald-500">
+            <span className="grid size-9 place-items-center rounded-xl border border-border-subtle bg-subtle text-ink-secondary">
               <WhatsAppIcon className="size-5" />
             </span>
             {es
@@ -511,16 +517,20 @@ export default function WhatsAppSettingsPage() {
           variant="outline"
           onClick={() => void loadAll(false)}
           disabled={loading || refreshing}
-          className="rounded-xl border-border-subtle bg-surface text-xs font-semibold text-ink hover:border-emerald-500"
+          className="min-h-11 rounded-xl border-border-subtle bg-surface text-xs font-semibold text-ink hover:border-border-strong hover:bg-subtle cursor-pointer sm:min-h-9"
         >
-          <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
+          <RefreshCw
+            size={14}
+            className={refreshing ? "animate-spin" : ""}
+            aria-hidden="true"
+          />
           {es ? "Actualizar estado" : "Atualizar status"}
         </Button>
       </div>
 
       {loading ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-border-subtle bg-surface py-20 shadow-xs">
-          <Loader2 className="size-8 animate-spin text-emerald-500" />
+          <Loader2 className="size-8 animate-spin text-accent" />
           <p className="mt-3 text-xs text-ink-muted">
             {es
               ? "Cargando estado de canales y métricas..."
@@ -528,7 +538,7 @@ export default function WhatsAppSettingsPage() {
           </p>
         </div>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-6 sm:space-y-8">
           {/* 1. Cards de Visão Geral no topo */}
           <WhatsAppOverviewCards
             es={es}
@@ -565,25 +575,37 @@ export default function WhatsAppSettingsPage() {
           )}
 
           {/* Switch principal da Recepcionista IA + Botão "Testar no Simulador antes de ativar" */}
-          <section className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
+          <section className="rounded-2xl border border-border-subtle bg-surface p-5 sm:p-6 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-start gap-3">
-                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-emerald-500/15 text-emerald-500">
-                  <Bot size={20} />
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-border-subtle bg-subtle text-ink-secondary">
+                  <Bot size={20} aria-hidden="true" />
                 </span>
-                <div className="space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-2">
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <h2 className="text-sm sm:text-base font-bold text-ink">
                       {es
                         ? "Piloto Automático de la Recepcionista IA"
                         : "Piloto Automático da Recepcionista IA"}
                     </h2>
                     {billingUsage && (
-                      <span className="rounded-full border border-border-subtle bg-canvas/60 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-ink-secondary">
-                        {billingUsage.aiSessions.used}/
-                        {billingUsage.aiSessions.limit}{" "}
-                        {es ? "sesiones IA" : "sessões IA"}
-                      </span>
+                      <div className="inline-flex items-center gap-2 rounded-full border border-border-subtle bg-subtle px-2.5 py-0.5 text-xs font-semibold text-ink tabular-nums">
+                        <span>
+                          {aiUsed}/{aiLimit} {es ? "sesiones IA" : "sessões IA"}
+                        </span>
+                        <span className="h-1.5 w-12 overflow-hidden rounded-full bg-surface border border-border-subtle">
+                          <span
+                            className={`block h-full rounded-full ${
+                              aiPercent >= 100
+                                ? "bg-[var(--status-danger)]"
+                                : aiPercent >= 80
+                                  ? "bg-[var(--status-warning)]"
+                                  : "bg-accent"
+                            }`}
+                            style={{ width: `${Math.min(100, aiPercent)}%` }}
+                          />
+                        </span>
+                      </div>
                     )}
                   </div>
                   <p className="text-xs text-ink-muted">
@@ -597,25 +619,38 @@ export default function WhatsAppSettingsPage() {
               <div className="flex flex-wrap items-center gap-3">
                 <Link
                   href="/owner/whatsapp"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3.5 text-xs font-semibold text-emerald-500 hover:bg-emerald-500/20 transition-colors"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 text-xs font-semibold text-ink hover:border-border-strong hover:bg-subtle transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-9"
                 >
-                  <FlaskConical size={14} />
+                  <FlaskConical size={14} aria-hidden="true" />
                   {es
                     ? "Probar en el Simulador antes de activar"
                     : "Testar no Simulador antes de ativar"}
                 </Link>
 
-                <label className="relative inline-flex cursor-pointer items-center shrink-0">
-                  <input
-                    type="checkbox"
-                    className="peer sr-only"
-                    disabled={savingSettings}
-                    checked={aiAutopilotEnabled}
-                    onChange={(event) =>
-                      void handleToggleAutopilot(event.target.checked)
-                    }
-                  />
-                  <span className="h-6 w-11 rounded-full bg-border-strong transition-colors peer-checked:bg-accent after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-surface after:transition-transform peer-checked:after:translate-x-5" />
+                <label className="inline-flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border border-border-subtle bg-subtle/50 px-3 sm:min-h-9">
+                  <span className="text-xs font-semibold text-ink">
+                    {aiAutopilotEnabled
+                      ? es
+                        ? "Activo"
+                        : "Ativo"
+                      : es
+                        ? "Desactivado"
+                        : "Desligado"}
+                  </span>
+                  <span className="relative inline-flex items-center shrink-0">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      aria-checked={aiAutopilotEnabled}
+                      className="peer sr-only"
+                      disabled={savingSettings}
+                      checked={aiAutopilotEnabled}
+                      onChange={(event) =>
+                        void handleToggleAutopilot(event.target.checked)
+                      }
+                    />
+                    <span className="h-6 w-11 rounded-full bg-border-strong transition-colors peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-surface after:transition-transform peer-checked:after:translate-x-5" />
+                  </span>
                 </label>
               </div>
             </div>
@@ -631,15 +666,16 @@ export default function WhatsAppSettingsPage() {
           />
 
           {/* Seção secundária colapsável: API Oficial Datafy (Campanhas em Massa) */}
-          <section className="rounded-2xl border border-border-subtle bg-surface shadow-xs overflow-hidden">
+          <section className="overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs">
             <button
               type="button"
               onClick={() => setShowDatafy((prev) => !prev)}
-              className="flex w-full items-center justify-between gap-4 p-5 text-left hover:bg-subtle/30 transition-colors cursor-pointer"
+              aria-expanded={showDatafy}
+              className="flex min-h-16 w-full items-center justify-between gap-4 p-5 text-left hover:bg-subtle/40 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
             >
               <div className="flex items-center gap-3">
-                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-subtle text-ink-secondary">
-                  <Megaphone size={18} />
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-border-subtle bg-subtle text-ink-secondary">
+                  <Megaphone size={18} aria-hidden="true" />
                 </span>
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -648,8 +684,8 @@ export default function WhatsAppSettingsPage() {
                         ? "Campañas y Envíos Masivos (API Oficial Datafy)"
                         : "Campanhas & Disparos em Massa (API Oficial Datafy)"}
                     </h2>
-                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-500">
-                      <Crown size={11} />
+                    <span className="inline-flex items-center gap-1 rounded-full border border-border-subtle bg-subtle px-2.5 py-0.5 text-xs font-semibold text-ink-secondary">
+                      <Crown size={12} aria-hidden="true" />
                       Pro / Enterprise
                     </span>
                   </div>
@@ -662,38 +698,28 @@ export default function WhatsAppSettingsPage() {
               </div>
 
               <div className="flex items-center gap-2.5 shrink-0">
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                    isDatafyConnected
-                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-500"
-                      : "border-border-subtle bg-subtle text-ink-secondary"
-                  }`}
-                >
-                  {isDatafyConnected ? (
-                    <ShieldCheck size={12} />
-                  ) : (
-                    <KeyRound size={12} />
-                  )}
-                  {isDatafyConnected ? "Conectado" : "Desconectado"}
-                </span>
+                <StatusBadge
+                  tone={isDatafyConnected ? "success" : "neutral"}
+                  label={isDatafyConnected ? "Conectado" : "Desconectado"}
+                />
                 {showDatafy ? (
-                  <ChevronUp size={16} className="text-ink-muted" />
+                  <ChevronUp size={16} className="text-ink-muted" aria-hidden="true" />
                 ) : (
-                  <ChevronDown size={16} className="text-ink-muted" />
+                  <ChevronDown size={16} className="text-ink-muted" aria-hidden="true" />
                 )}
               </div>
             </button>
 
             {showDatafy && (
-              <div className="border-t border-border-subtle p-5 space-y-4">
+              <div className="space-y-4 border-t border-border-subtle p-5">
                 {currentPlan === "TRIAL" && (
-                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-600 dark:text-amber-300">
+                  <div className="rounded-xl border border-border-subtle border-l-[3px] border-l-[var(--status-warning)] bg-subtle/60 p-3.5 text-xs text-ink">
                     <p className="font-semibold">
                       {es
                         ? "Recurso recomendado para planes superiores"
                         : "Recurso para planos superiores"}
                     </p>
-                    <p className="mt-0.5 opacity-90">
+                    <p className="mt-0.5 text-ink-secondary">
                       {es
                         ? "Puedes preconfigurar tus credenciales de la API Oficial Datafy ahora."
                         : "Você já pode configurar suas credenciais da API Oficial Datafy abaixo."}
@@ -723,14 +749,17 @@ export default function WhatsAppSettingsPage() {
                   </label>
 
                   <label className="block space-y-1.5">
-                    <span className="flex items-center justify-between text-xs font-semibold text-ink-secondary">
+                    <span className="flex items-center justify-between gap-2 text-xs font-semibold text-ink-secondary">
                       <span>Datafy API Token</span>
                       {connection?.datafy.hasApiToken && (
-                        <span className="text-[11px] font-medium text-emerald-500">
-                          {es
-                            ? "Token guardado (cifrado)"
-                            : "Token salvo (criptografado)"}
-                        </span>
+                        <StatusDot
+                          tone="success"
+                          label={
+                            es
+                              ? "Token guardado (cifrado)"
+                              : "Token salvo (criptografado)"
+                          }
+                        />
                       )}
                     </span>
                     <input
@@ -761,7 +790,7 @@ export default function WhatsAppSettingsPage() {
                         variant="outline"
                         onClick={() => void handleDisableDatafy()}
                         disabled={savingDatafy}
-                        className="rounded-xl border-border-subtle text-xs font-semibold"
+                        className="min-h-11 rounded-xl border-border-subtle text-xs font-semibold cursor-pointer sm:min-h-9"
                       >
                         {es ? "Desactivar canal" : "Desativar canal"}
                       </Button>
@@ -770,12 +799,12 @@ export default function WhatsAppSettingsPage() {
                     <Button
                       type="submit"
                       disabled={savingDatafy}
-                      className="rounded-xl bg-emerald-500 text-slate-950 hover:bg-emerald-400 text-xs font-semibold"
+                      className="min-h-11 rounded-xl bg-accent text-xs font-semibold text-accent-ink hover:bg-accent-hover cursor-pointer sm:min-h-9"
                     >
                       {savingDatafy ? (
-                        <Loader2 size={14} className="animate-spin" />
+                        <Loader2 size={14} className="animate-spin" aria-hidden="true" />
                       ) : (
-                        <ShieldCheck size={14} />
+                        <ShieldCheck size={14} aria-hidden="true" />
                       )}
                       {es ? "Validar y guardar Datafy" : "Validar e salvar Datafy"}
                     </Button>

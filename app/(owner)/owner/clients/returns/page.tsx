@@ -253,7 +253,7 @@ export default function ClientReturnsPage() {
                       </td>
 
                       <td className="py-3 px-4 whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1 rounded-md border border-accent/30 bg-accent/10 px-2 py-0.5 font-bold text-accent">
+                        <span className="inline-flex items-center gap-1 rounded-md border border-border-subtle bg-subtle px-2 py-0.5 font-semibold text-ink">
                           <Clock size={11} />
                           Há {client.daysAgo} dias
                         </span>

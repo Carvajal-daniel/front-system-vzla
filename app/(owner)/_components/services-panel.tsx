@@ -657,7 +657,7 @@ export function ServicesPanel() {
                         className="h-12 w-12 shrink-0 rounded-xl object-cover border border-border-subtle shadow-xs"
                       />
                     ) : (
-                      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-subtle text-ink-secondary">
                         <Wrench className="h-5 w-5" aria-hidden="true" />
                       </span>
                     )}
@@ -981,7 +981,7 @@ export function ServicesPanel() {
                     className="h-8 w-8 shrink-0 rounded-full object-cover border border-border-subtle"
                   />
                 ) : (
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent text-xs font-semibold">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border-subtle bg-subtle text-ink text-xs font-semibold">
                     {collaborators.find((c) => c.id === scheduleCollabId)!.name.slice(0, 2).toUpperCase()}
                   </span>
                 )}

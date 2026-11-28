@@ -1183,7 +1183,7 @@ export default function NewOrderPage() {
                 {currency === "BRL" && gateway && (gateway.paymentProvider !== "NONE" || gateway.staticPixKey) && (
                   <button type="button" disabled={submitting || !!onlinePix}
                     onClick={(event) => { if (event.currentTarget.form?.reportValidity()) void handleSubmitOrder(true); }}
-                    className="flex min-h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-accent/40 bg-accent-soft px-3 py-2 text-sm font-semibold text-accent hover:border-accent focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50">
+                    className="flex min-h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-subtle bg-surface px-3 py-2 text-sm font-semibold text-ink hover:border-border-strong hover:bg-subtle focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50">
                     <QrCode size={16} aria-hidden />
                     {gateway.paymentProvider === "NONE"
                       ? (isEs ? "Pix manual / Código QR" : "Pix manual / QR Code")
@@ -1350,7 +1350,7 @@ export default function NewOrderPage() {
                           <span
                             className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
                               item.type === "SERVICE"
-                                ? "bg-accent/10 text-accent"
+                                ? "bg-subtle text-ink font-semibold"
                                 : item.type === "PRODUCT"
                                   ? "bg-amber-500/10 text-amber-500"
                                   : "bg-rose-500/10 text-rose-500"

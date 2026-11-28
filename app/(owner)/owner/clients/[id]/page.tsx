@@ -162,7 +162,7 @@ export default function ClientProfilePage({
       <div className="rounded-2xl border border-border-subtle bg-surface p-5 sm:p-6 shadow-xs space-y-4">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-4">
-            <span className="grid size-14 place-items-center rounded-2xl bg-accent/15 text-xl font-bold text-accent shrink-0 shadow-inner">
+            <span className="grid size-14 place-items-center rounded-2xl border border-border-subtle bg-subtle text-xl font-bold text-ink shrink-0">
               {getClientInitials(client.name)}
             </span>
 

@@ -313,7 +313,7 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
                     className="flex items-center justify-between gap-2 rounded-xl border border-border-subtle bg-canvas/40 px-3 py-2 text-xs"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-accent/15 text-xs font-bold text-accent">
+                      <span className="grid size-6 shrink-0 place-items-center rounded-full border border-border-subtle bg-subtle text-xs font-semibold text-ink">
                         {idx + 1}
                       </span>
                       <div className="min-w-0">
@@ -342,7 +342,7 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
                   className="flex items-center justify-between gap-2 rounded-xl border border-border-subtle bg-canvas/40 px-3 py-2 text-xs"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-accent/15 text-xs font-bold text-accent">
+                    <span className="grid size-6 shrink-0 place-items-center rounded-full border border-border-subtle bg-subtle text-xs font-semibold text-ink">
                       {idx + 1}
                     </span>
                     <div className="min-w-0">

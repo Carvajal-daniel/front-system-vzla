@@ -294,7 +294,7 @@ export function ScheduleTab({
                       className={[
                         "cursor-pointer inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors",
                         row.hasBreak
-                          ? "border-accent/40 bg-accent-soft text-accent"
+                          ? "border-accent bg-accent text-accent-ink"
                           : "border-border-subtle bg-subtle text-ink-secondary hover:text-ink",
                       ].join(" ")}
                     >

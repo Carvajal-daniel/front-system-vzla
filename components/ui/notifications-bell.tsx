@@ -374,7 +374,7 @@ export function NotificationsBell() {
             <button
               type="button"
               onClick={handleMarkAllRead}
-              className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-accent transition-colors hover:bg-accent-soft cursor-pointer sm:min-h-8"
+              className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-ink-secondary transition-colors hover:bg-subtle hover:text-ink cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-8"
             >
               <CheckCheck className="size-3.5" aria-hidden="true" />
               {t.notifications.markAllRead}

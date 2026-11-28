@@ -313,7 +313,7 @@ export function TeamPanel() {
       {/* 4 Cards de KPIs Consolidados */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="rounded-2xl border border-border-subtle bg-surface p-4 flex items-center gap-3.5 transition-colors">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-subtle text-ink-secondary">
             <Users className="h-5 w-5" />
           </div>
           <div className="min-w-0">
@@ -331,7 +331,7 @@ export function TeamPanel() {
         </div>
 
         <div className="rounded-2xl border border-border-subtle bg-surface p-4 flex items-center gap-3.5 transition-colors">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-subtle text-ink-secondary">
             <CalendarCheck className="h-5 w-5" />
           </div>
           <div className="min-w-0">
@@ -345,7 +345,7 @@ export function TeamPanel() {
         </div>
 
         <div className="rounded-2xl border border-border-subtle bg-surface p-4 flex items-center gap-3.5 transition-colors">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-subtle text-ink-secondary">
             <TrendingUp className="h-5 w-5" />
           </div>
           <div className="min-w-0">
@@ -595,7 +595,7 @@ export function TeamPanel() {
                           </span>
                         </>
                       ) : (
-                        <span className="rounded-md bg-accent-soft px-1.5 py-0.5 text-[11px] font-medium text-accent">
+                        <span className="rounded-md border border-border-subtle bg-subtle px-1.5 py-0.5 text-xs font-medium text-ink">
                           {td.newBadge}
                         </span>
                       )}

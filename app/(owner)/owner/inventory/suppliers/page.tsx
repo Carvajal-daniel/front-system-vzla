@@ -195,7 +195,7 @@ export default function SuppliersPage() {
                     <tr key={sup.id} className="hover:bg-canvas/30 transition-colors">
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-2.5">
-                          <span className="grid size-8 place-items-center rounded-xl bg-accent/15 text-accent font-bold">
+                          <span className="grid size-8 place-items-center rounded-xl border border-border-subtle bg-subtle text-ink font-semibold">
                             <Building2 size={14} />
                           </span>
                           <div>

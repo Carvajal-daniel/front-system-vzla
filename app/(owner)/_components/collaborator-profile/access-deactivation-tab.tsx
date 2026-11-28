@@ -159,7 +159,7 @@ export function AccessDeactivationTab({
       {/* 1. Gestão de Credenciais (PATCH /collaborators/:id/credentials) */}
       <section className="rounded-2xl border border-border-subtle bg-surface p-5 sm:p-6 shadow-xs space-y-5">
         <div className="flex items-start gap-3 border-b border-border-subtle pb-4">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-subtle text-ink-secondary">
             <KeyRound className="h-5 w-5" />
           </div>
           <div>

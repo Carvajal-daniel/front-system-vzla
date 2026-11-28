@@ -118,7 +118,7 @@ export function IndividualChurnRadar() {
               {status === "loading" ? "—" : (data?.totalAtRisk ?? 0)}
             </p>
           </div>
-          <span className="grid size-10 place-items-center rounded-xl bg-accent/10 text-accent">
+          <span className="grid size-10 place-items-center rounded-xl border border-border-subtle bg-subtle text-accent">
             <Users size={18} />
           </span>
         </div>
@@ -228,7 +228,7 @@ export function IndividualChurnRadar() {
                 <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-center">
                   {/* Cliente + Ciclo Individual */}
                   <div className="flex min-w-0 items-start gap-3 lg:col-span-5">
-                    <span className="grid size-11 shrink-0 place-items-center rounded-full bg-accent/15 text-sm font-bold text-accent">
+                    <span className="grid size-11 shrink-0 place-items-center rounded-full border border-border-subtle bg-subtle text-sm font-semibold text-ink">
                       {getInitials(client.clientName)}
                     </span>
                     <div className="min-w-0 space-y-1">
@@ -250,7 +250,7 @@ export function IndividualChurnRadar() {
                         {client.clientPhone}
                       </p>
                       <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                        <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold text-accent">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-border-subtle bg-subtle px-2.5 py-0.5 text-xs font-semibold text-ink">
                           <CalendarClock className="size-3" aria-hidden="true" />
                           volta a cada {client.averageCycleDays} dias
                         </span>

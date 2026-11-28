@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  Check,
   CheckCheck,
   ChevronRight,
   CreditCard,
@@ -15,7 +16,7 @@ import {
 } from "lucide-react";
 import { AgendaDialog } from "@/components/ui/agenda-controls";
 import { Button } from "@/components/ui/button";
-import { StatusBadge, StatusDot } from "@/components/ui/status-badge";
+import { StatusDot } from "@/components/ui/status-badge";
 import {
   countConfiguredTopics,
   HANDOFF_TRIGGER_OPTIONS,
@@ -49,19 +50,22 @@ export function GuidedAiConfigurator({
   const [draft, setDraft] = useState<GuidedReceptionistConfig>(config);
 
   const configuredCount = countConfiguredTopics(config);
+  const allConfigured = configuredCount === 6;
   const progressPercent = Math.round((configuredCount / 6) * 100);
 
   const topics: Array<{
     id: GuidedTopicId;
+    index: string;
     title: string;
     subtitle: string;
     icon: typeof Sparkles;
   }> = [
     {
       id: "presentation",
+      index: "01",
       title: es
-        ? "1. Nombre y presentación del asistente"
-        : "1. Nome e apresentação do atendente",
+        ? "Nombre y presentación del asistente"
+        : "Nome e apresentação do atendente",
       subtitle: config.attendantName
         ? `${config.attendantName} · ${
             config.attendantTone === "professional"
@@ -72,9 +76,7 @@ export function GuidedAiConfigurator({
                 ? es
                   ? "Cercano"
                   : "Descontraído"
-                : es
-                  ? "Cordial"
-                  : "Cordial"
+                : "Cordial"
           }`
         : es
           ? "Define nombre, tono y vista previa en burbuja de WhatsApp"
@@ -83,9 +85,10 @@ export function GuidedAiConfigurator({
     },
     {
       id: "recurring",
+      index: "02",
       title: es
-        ? "2. Sugerencia para clientes recurrentes"
-        : "2. Sugestão para clientes recorrentes",
+        ? "Sugerencia para clientes recurrentes"
+        : "Sugestão para clientes recorrentes",
       subtitle:
         config.recurringBehavior === "suggest_usual"
           ? es
@@ -102,9 +105,10 @@ export function GuidedAiConfigurator({
     },
     {
       id: "policies",
+      index: "03",
       title: es
-        ? "3. Pagos y reglas de atraso / cancelación"
-        : "3. Formas de pagamento e regras de cancelamento/atraso",
+        ? "Pagos y reglas de atraso / cancelación"
+        : "Formas de pagamento e regras de cancelamento/atraso",
       subtitle: config.paymentMethods
         ? config.paymentMethods
         : es
@@ -114,9 +118,10 @@ export function GuidedAiConfigurator({
     },
     {
       id: "plans",
+      index: "04",
       title: es
-        ? "4. Divulgación de planes de suscripción"
-        : "4. Divulgação de planos de assinatura",
+        ? "Divulgación de planes de suscripción"
+        : "Divulgação de planos de assinatura",
       subtitle:
         config.promotePlans === true
           ? es
@@ -133,9 +138,10 @@ export function GuidedAiConfigurator({
     },
     {
       id: "handoff",
+      index: "05",
       title: es
-        ? "5. Cuándo transferir a atención humana"
-        : "5. Quando transferir para atendimento humano",
+        ? "Cuándo transferir a atención humana"
+        : "Quando transferir para atendimento humano",
       subtitle:
         config.handoffTriggers.length > 0
           ? `${config.handoffTriggers.length} ${
@@ -148,7 +154,8 @@ export function GuidedAiConfigurator({
     },
     {
       id: "extra",
-      title: es ? "6. Instrucciones extras libres" : "6. Instruções extras livres",
+      index: "06",
+      title: es ? "Instrucciones extras libres" : "Instruções extras livres",
       subtitle: config.extraInstructions
         ? `${config.extraInstructions.slice(0, 68)}${
             config.extraInstructions.length > 68 ? "..." : ""
@@ -222,10 +229,10 @@ export function GuidedAiConfigurator({
   const activeTopicMeta = topics.find((t) => t.id === activeTopic);
 
   return (
-    <section className="rounded-2xl border border-border-subtle bg-surface p-5 sm:p-6 shadow-xs space-y-5">
-      {/* Barra de progresso */}
+    <section className="space-y-5 rounded-2xl border border-border-subtle bg-surface p-5 sm:p-6 shadow-xs">
+      {/* Cabeçalho e progresso: 6/6 mostra texto + check neutro; barra só aparece se incompleto */}
       <div className="space-y-3 border-b border-border-subtle pb-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-bold text-ink">
               {es
@@ -238,21 +245,30 @@ export function GuidedAiConfigurator({
                 : "Personalize cada tópico sem precisar escrever prompts do zero. Ao salvar, compilamos automaticamente para o seu agente."}
             </p>
           </div>
-          <StatusBadge
-            tone={configuredCount === 6 ? "success" : "neutral"}
-            label={`${configuredCount} ${es ? "de 6 temas configurados" : "de 6 tópicos configurados"}`}
-          />
+
+          {allConfigured ? (
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-secondary tabular-nums">
+              <Check size={14} aria-hidden="true" className="text-ink-secondary" />
+              {es ? "6 de 6 configurados" : "6 de 6 configurados"}
+            </span>
+          ) : (
+            <span className="text-xs font-semibold text-ink-secondary tabular-nums">
+              {configuredCount} {es ? "de 6 configurados" : "de 6 configurados"}
+            </span>
+          )}
         </div>
 
-        <div className="h-2 w-full overflow-hidden rounded-full bg-subtle">
-          <div
-            className="h-full rounded-full bg-accent transition-[width] duration-300"
-            style={{ width: `${progressPercent}%` }}
-          />
-        </div>
+        {!allConfigured && (
+          <div className="h-1.5 w-full overflow-hidden rounded-full border border-border-subtle bg-subtle">
+            <div
+              className="h-full rounded-full bg-accent transition-[width] duration-300"
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
+        )}
       </div>
 
-      {/* Lista clicável dos 6 tópicos (superfície neutra + borda lateral 3px quando configurado) */}
+      {/* Lista clicável dos 6 tópicos: cartões neutros, título em até 2 linhas, índice discreto */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {topics.map((topic) => {
           const Icon = topic.icon;
@@ -262,33 +278,42 @@ export function GuidedAiConfigurator({
               key={topic.id}
               type="button"
               onClick={() => openTopic(topic.id)}
-              className={`group flex min-h-16 items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-surface p-4 text-left transition-colors hover:border-border-strong cursor-pointer ${
-                done ? "border-l-[3px] border-l-[var(--status-success)]" : ""
-              }`}
+              className="group flex min-h-20 items-start justify-between gap-3 rounded-2xl border border-border-subtle bg-surface p-4 text-left transition-[color,background-color,border-color] hover:border-border-strong hover:bg-subtle/40 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               <div className="flex min-w-0 items-start gap-3">
-                <span
-                  className={`grid size-9 shrink-0 place-items-center rounded-xl bg-subtle ${
-                    done ? "text-[var(--status-success)]" : "text-ink-secondary"
-                  }`}
-                >
+                <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-border-subtle bg-subtle text-ink-secondary">
                   <Icon size={17} aria-hidden="true" />
                 </span>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-ink">
-                    {topic.title}
-                  </p>
-                  <p className="mt-0.5 line-clamp-1 text-xs text-ink-muted">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-start gap-2">
+                    <span className="mt-0.5 shrink-0 text-xs font-medium text-ink-muted tabular-nums">
+                      {topic.index}
+                    </span>
+                    <p className="line-clamp-2 text-sm font-semibold leading-snug text-ink">
+                      {topic.title}
+                    </p>
+                  </div>
+                  <p className="line-clamp-1 text-xs text-ink-muted">
                     {topic.subtitle}
                   </p>
                 </div>
               </div>
 
-              <div className="flex shrink-0 items-center gap-2">
-                <StatusDot
-                  tone={done ? "success" : "neutral"}
-                  label={done ? (es ? "Listo" : "Configurado") : (es ? "Pendiente" : "Pendente")}
-                />
+              <div className="flex shrink-0 items-center gap-2 pt-0.5">
+                {done ? (
+                  <span
+                    className="inline-flex items-center text-ink-secondary"
+                    aria-label={es ? "Configurado" : "Configurado"}
+                    title={es ? "Configurado" : "Configurado"}
+                  >
+                    <Check size={15} aria-hidden="true" />
+                  </span>
+                ) : (
+                  <StatusDot
+                    tone="warning"
+                    label={es ? "Pendiente" : "Pendente"}
+                  />
+                )}
                 <ChevronRight
                   size={16}
                   aria-hidden="true"
@@ -304,7 +329,7 @@ export function GuidedAiConfigurator({
       {activeTopic && activeTopicMeta && (
         <AgendaDialog
           centered
-          title={activeTopicMeta.title}
+          title={`${activeTopicMeta.index}. ${activeTopicMeta.title}`}
           onClose={() => setActiveTopic(null)}
         >
           <form onSubmit={handleConfirmTopic} className="space-y-4">
@@ -358,16 +383,17 @@ export function GuidedAiConfigurator({
                       <button
                         key={option.id}
                         type="button"
+                        aria-pressed={draft.attendantTone === option.id}
                         onClick={() =>
                           setDraft((prev) => ({
                             ...prev,
                             attendantTone: option.id,
                           }))
                         }
-                        className={`min-h-11 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer sm:min-h-9 ${
+                        className={`min-h-11 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-9 ${
                           draft.attendantTone === option.id
-                            ? "border-accent bg-accent-soft text-ink"
-                            : "border-border-subtle bg-canvas/40 text-ink-secondary hover:text-ink"
+                            ? "border-accent bg-accent text-accent-ink shadow-xs"
+                            : "border-border-subtle bg-surface text-ink-secondary hover:bg-subtle hover:text-ink"
                         }`}
                       >
                         {es ? option.es : option.pt}
@@ -426,16 +452,17 @@ export function GuidedAiConfigurator({
                 <div className="grid grid-cols-1 gap-2.5">
                   <button
                     type="button"
+                    aria-pressed={draft.recurringBehavior === "suggest_usual"}
                     onClick={() =>
                       setDraft((prev) => ({
                         ...prev,
                         recurringBehavior: "suggest_usual",
                       }))
                     }
-                    className={`rounded-xl border p-3.5 text-left transition-colors cursor-pointer ${
+                    className={`rounded-xl border p-3.5 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                       draft.recurringBehavior === "suggest_usual"
-                        ? "border-accent bg-accent-soft"
-                        : "border-border-subtle bg-canvas/40 hover:border-border-strong"
+                        ? "border-border-strong border-l-[3px] border-l-accent bg-subtle text-ink"
+                        : "border-border-subtle bg-surface hover:border-border-strong"
                     }`}
                   >
                     <p className="text-sm font-semibold text-ink">
@@ -452,16 +479,17 @@ export function GuidedAiConfigurator({
 
                   <button
                     type="button"
+                    aria-pressed={draft.recurringBehavior === "ask_every_time"}
                     onClick={() =>
                       setDraft((prev) => ({
                         ...prev,
                         recurringBehavior: "ask_every_time",
                       }))
                     }
-                    className={`rounded-xl border p-3.5 text-left transition-colors cursor-pointer ${
+                    className={`rounded-xl border p-3.5 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                       draft.recurringBehavior === "ask_every_time"
-                        ? "border-accent bg-accent-soft"
-                        : "border-border-subtle bg-canvas/40 hover:border-border-strong"
+                        ? "border-border-strong border-l-[3px] border-l-accent bg-subtle text-ink"
+                        : "border-border-subtle bg-surface hover:border-border-strong"
                     }`}
                   >
                     <p className="text-sm font-semibold text-ink">
@@ -568,28 +596,30 @@ export function GuidedAiConfigurator({
                 <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
+                    aria-pressed={draft.promotePlans === true}
                     onClick={() =>
                       setDraft((prev) => ({ ...prev, promotePlans: true }))
                     }
-                    className={`min-h-11 rounded-xl border p-3 text-left text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`min-h-11 rounded-xl border p-3 text-left text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                       draft.promotePlans === true
-                        ? "border-accent bg-accent-soft text-ink"
-                        : "border-border-subtle bg-canvas/40 text-ink-secondary"
+                        ? "border-accent bg-accent text-accent-ink shadow-xs"
+                        : "border-border-subtle bg-surface text-ink-secondary hover:bg-subtle hover:text-ink"
                     }`}
                   >
                     {es
-                      ? "Promover activamente 👑"
-                      : "Divulgar ativamente 👑"}
+                      ? "Promover activamente"
+                      : "Divulgar ativamente"}
                   </button>
                   <button
                     type="button"
+                    aria-pressed={draft.promotePlans === false}
                     onClick={() =>
                       setDraft((prev) => ({ ...prev, promotePlans: false }))
                     }
-                    className={`min-h-11 rounded-xl border p-3 text-left text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`min-h-11 rounded-xl border p-3 text-left text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                       draft.promotePlans === false
-                        ? "border-accent bg-accent-soft text-ink"
-                        : "border-border-subtle bg-canvas/40 text-ink-secondary"
+                        ? "border-accent bg-accent text-accent-ink shadow-xs"
+                        : "border-border-subtle bg-surface text-ink-secondary hover:bg-subtle hover:text-ink"
                     }`}
                   >
                     {es
@@ -619,8 +649,29 @@ export function GuidedAiConfigurator({
                   />
                 </label>
                 <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border-subtle bg-canvas/40 p-3 text-xs">
-                  <input type="checkbox" checked={draft.offerPlansToNewClients} onChange={(event) => setDraft((prev) => ({ ...prev, offerPlansToNewClients: event.target.checked }))} className="mt-0.5 size-4 cursor-pointer accent-emerald-500" />
-                  <span><span className="block font-semibold text-ink">{es ? "Ofrecer el Club a clientes nuevos" : "Oferecer o Clube a clientes novos"}</span><span className="mt-0.5 block text-ink-muted">{es ? "Presentar los planes en el primer contacto sin inventar precios ni beneficios." : "Apresentar os planos no primeiro contato sem inventar preços ou benefícios."}</span></span>
+                  <input
+                    type="checkbox"
+                    checked={draft.offerPlansToNewClients}
+                    onChange={(event) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        offerPlansToNewClients: event.target.checked,
+                      }))
+                    }
+                    className="mt-0.5 size-4 cursor-pointer accent-accent"
+                  />
+                  <span>
+                    <span className="block font-semibold text-ink">
+                      {es
+                        ? "Ofrecer el Club a clientes nuevos"
+                        : "Oferecer o Clube a clientes novos"}
+                    </span>
+                    <span className="mt-0.5 block text-ink-muted">
+                      {es
+                        ? "Presentar los planes en el primer contacto sin inventar precios ni beneficios."
+                        : "Apresentar os planos no primeiro contato sem inventar preços ou benefícios."}
+                    </span>
+                  </span>
                 </label>
               </div>
             )}
@@ -635,8 +686,8 @@ export function GuidedAiConfigurator({
                         key={opt.id}
                         className={`flex min-h-11 items-center gap-2.5 rounded-xl border px-3 py-2.5 text-xs font-medium cursor-pointer transition-colors sm:min-h-10 ${
                           checked
-                            ? "border-accent bg-accent-soft text-ink"
-                            : "border-border-subtle bg-canvas/40 text-ink-secondary"
+                            ? "border-border-strong border-l-[3px] border-l-accent bg-subtle text-ink"
+                            : "border-border-subtle bg-surface text-ink-secondary hover:bg-subtle/50"
                         }`}
                       >
                         <input
@@ -677,38 +728,95 @@ export function GuidedAiConfigurator({
             {activeTopic === "extra" && (
               <div className="space-y-4">
                 <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border-subtle bg-canvas/40 p-3 text-xs">
-                  <input type="checkbox" checked={draft.pauseAfterConfirmedBooking} onChange={(event) => setDraft((prev) => ({ ...prev, pauseAfterConfirmedBooking: event.target.checked }))} className="mt-0.5 size-4 cursor-pointer accent-emerald-500" />
-                  <span><span className="block font-semibold text-ink">{es ? "Pausar IA después de confirmar una cita" : "Pausar IA automaticamente após agendamento confirmado"}</span><span className="mt-0.5 block text-ink-muted">{es ? "Pasar a atención humana y avisar al dueño si el cliente vuelve a escribir." : "Passar para atendimento humano e avisar o dono se o cliente mandar novas mensagens."}</span></span>
+                  <input
+                    type="checkbox"
+                    checked={draft.pauseAfterConfirmedBooking}
+                    onChange={(event) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        pauseAfterConfirmedBooking: event.target.checked,
+                      }))
+                    }
+                    className="mt-0.5 size-4 cursor-pointer accent-accent"
+                  />
+                  <span>
+                    <span className="block font-semibold text-ink">
+                      {es
+                        ? "Pausar IA después de confirmar una cita"
+                        : "Pausar IA automaticamente após agendamento confirmado"}
+                    </span>
+                    <span className="mt-0.5 block text-ink-muted">
+                      {es
+                        ? "Pasar a atención humana y avisar al dueño si el cliente vuelve a escribir."
+                        : "Passar para atendimento humano e avisar o dono se o cliente mandar novas mensagens."}
+                    </span>
+                  </span>
                 </label>
-                {([
-                  ["storeParking", es ? "Estacionamiento" : "Estacionamento", es ? "Indica si hay estacionamiento y cómo llegar." : "Informe se há estacionamento e como acessar."],
-                  ["storePaymentMethods", es ? "Formas de pago en el local" : "Formas de pagamento no balcão", es ? "Ej.: efectivo, tarjeta y Pix." : "Ex.: dinheiro, cartão e Pix."],
-                  ["storeLandmark", es ? "Punto de referencia" : "Ponto de referência", es ? "Una referencia cercana para encontrar la tienda." : "Uma referência próxima para localizar a loja."],
-                ] as const).map(([key, label, placeholder]) => (
+                {(
+                  [
+                    [
+                      "storeParking",
+                      es ? "Estacionamiento" : "Estacionamento",
+                      es
+                        ? "Indica si hay estacionamiento y cómo llegar."
+                        : "Informe se há estacionamento e como acessar.",
+                    ],
+                    [
+                      "storePaymentMethods",
+                      es
+                        ? "Formas de pago en el local"
+                        : "Formas de pagamento no balcão",
+                      es
+                        ? "Ej.: efectivo, tarjeta y Pix."
+                        : "Ex.: dinheiro, cartão e Pix.",
+                    ],
+                    [
+                      "storeLandmark",
+                      es ? "Punto de referencia" : "Ponto de referência",
+                      es
+                        ? "Una referencia cercana para encontrar la tienda."
+                        : "Uma referência próxima para localizar a loja.",
+                    ],
+                  ] as const
+                ).map(([key, label, placeholder]) => (
                   <label key={key} className="block space-y-1.5">
-                    <span className="text-xs font-semibold text-ink-secondary">{label}</span>
-                    <input type="text" maxLength={220} value={draft[key]} onChange={(event) => setDraft((prev) => ({ ...prev, [key]: event.target.value }))} placeholder={placeholder} className={inputClass} />
+                    <span className="text-xs font-semibold text-ink-secondary">
+                      {label}
+                    </span>
+                    <input
+                      type="text"
+                      maxLength={220}
+                      value={draft[key]}
+                      onChange={(event) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          [key]: event.target.value,
+                        }))
+                      }
+                      placeholder={placeholder}
+                      className={inputClass}
+                    />
                   </label>
                 ))}
                 <label className="block space-y-1.5">
-                <span className="text-xs font-semibold text-ink-secondary">
-                  {es
-                    ? "Instrucciones adicionales libres"
-                    : "Instruções extras livres para a Recepcionista IA"}
-                </span>
-                <textarea
-                  rows={5}
-                  maxLength={1500}
-                  value={draft.extraInstructions}
-                  onChange={(e) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      extraInstructions: e.target.value,
-                    }))
-                  }
-                  placeholder="Ex.: Temos estacionamento gratuito nos fundos e café expresso cortesia na recepção."
-                  className={textareaClass}
-                />
+                  <span className="text-xs font-semibold text-ink-secondary">
+                    {es
+                      ? "Instrucciones adicionales libres"
+                      : "Instruções extras livres para a Recepcionista IA"}
+                  </span>
+                  <textarea
+                    rows={5}
+                    maxLength={1500}
+                    value={draft.extraInstructions}
+                    onChange={(e) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        extraInstructions: e.target.value,
+                      }))
+                    }
+                    placeholder="Ex.: Temos estacionamento gratuito nos fundos e café expresso cortesia na recepção."
+                    className={textareaClass}
+                  />
                 </label>
               </div>
             )}
@@ -718,19 +826,19 @@ export function GuidedAiConfigurator({
                 type="button"
                 variant="outline"
                 onClick={() => setActiveTopic(null)}
-                className="rounded-xl text-xs font-semibold"
+                className="min-h-11 rounded-xl text-xs font-semibold cursor-pointer sm:min-h-9"
               >
                 {es ? "Cancelar" : "Cancelar"}
               </Button>
               <Button
                 type="submit"
                 disabled={saving}
-                className="rounded-xl bg-emerald-500 text-slate-950 hover:bg-emerald-400 text-xs font-semibold"
+                className="min-h-11 rounded-xl bg-accent text-xs font-semibold text-accent-ink hover:bg-accent-hover cursor-pointer sm:min-h-9"
               >
                 {saving ? (
-                  <Loader2 size={14} className="animate-spin" />
+                  <Loader2 size={14} className="animate-spin" aria-hidden="true" />
                 ) : (
-                  <Save size={14} />
+                  <Save size={14} aria-hidden="true" />
                 )}
                 {es ? "Guardar tópico" : "Salvar tópico"}
               </Button>

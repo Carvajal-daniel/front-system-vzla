@@ -22,7 +22,7 @@ export function WhatsAppTabs({
     {
       id: "settings" as const,
       href: "/owner/settings/whatsapp",
-      label: es ? "Recepcionista IA" : "Recepcionista IA",
+      label: "Recepcionista IA",
       icon: Bot,
     },
   ];
@@ -42,7 +42,7 @@ export function WhatsAppTabs({
             href={tab.href}
             role="tab"
             aria-selected={isActive}
-            className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors sm:min-h-9 ${
+            className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-9 ${
               isActive
                 ? "bg-accent text-accent-ink shadow-xs"
                 : "text-ink-secondary hover:bg-subtle hover:text-ink"
