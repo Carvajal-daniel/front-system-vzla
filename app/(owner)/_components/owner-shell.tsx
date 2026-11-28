@@ -11,14 +11,6 @@ import {
   type EvolutionConnectionStatus,
   type WhatsAppConnectionUpdatedDetail,
 } from "@/lib/whatsapp-connection";
-import { type CopilotHistoryMessage } from "@/lib/whatsapp-intelligence";
-import {
-  intelligenceApi,
-  OPEN_COPILOT_EVENT,
-  resolveModuleFromPathname,
-  type IntelligenceModule,
-  type OpenCopilotEventDetail,
-} from "@/lib/intelligence-api";
 import { Popover } from "@base-ui/react/popover";
 
 import type { ReactNode } from "react";
@@ -26,11 +18,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
 import { Toaster } from "sonner";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
-  ArrowRight,
   Ban,
-  Bot,
   CalendarDays,
   ChartNoAxesCombined,
   ChevronDown,
@@ -41,7 +31,6 @@ import {
   PanelLeftOpen,
   Plus,
   Receipt,
-  Send,
   Settings,
   Sun,
   Moon,
@@ -170,340 +159,6 @@ function QuickCreateDropdown({
   );
 }
 
-const COPILOT_MODULE_LABELS: Record<IntelligenceModule, string> = {
-  AGENDA: "Agenda",
-  FINANCE: "Financeiro",
-  CLIENTS: "Clientes",
-  SERVICES: "Serviços",
-  INVENTORY: "Estoque",
-  TEAM: "Equipe",
-};
-
-const COPILOT_SUGGESTIONS_BY_MODULE: Record<IntelligenceModule | "DEFAULT", string[]> = {
-  AGENDA: [
-    "Quais horários estão mais ociosos nas próximas 48h?",
-    "Como preencher os buracos da agenda de amanhã?",
-    "Qual a taxa de cancelamentos e faltas neste mês?",
-  ],
-  FINANCE: [
-    "Como está meu faturamento esta semana comparado à anterior?",
-    "Quantas comandas abertas e comissões pendentes tenho hoje?",
-    "Qual dia da semana mais gera receita no meu negócio?",
-  ],
-  CLIENTS: [
-    "Quantos clientes estão sumidos há mais de 30 dias?",
-    "Quais ações de retenção devo priorizar esta semana?",
-    "Há alertas recentes de clientes insatisfeitos?",
-  ],
-  SERVICES: [
-    "Quais serviços são mais agendados juntos para criar combos?",
-    "Como posso aumentar o ticket médio com pacotes de serviços?",
-    "Quais serviços trazem melhor retorno na agenda?",
-  ],
-  INVENTORY: [
-    "Quais produtos estão perto do estoque mínimo?",
-    "Tenho produtos parados há mais de 60 dias para fazer promoção?",
-    "Como aumentar a venda de produtos na bancada?",
-  ],
-  TEAM: [
-    "Qual profissional tem a maior taxa de retorno dos clientes?",
-    "Algum profissional teve queda de avaliação ou agenda ociosa?",
-    "Como equilibrar melhor a ocupação da equipe esta semana?",
-  ],
-  DEFAULT: [
-    "Como está meu faturamento e comandas abertas hoje?",
-    "Qual a taxa de conversão e principais objeções do WhatsApp?",
-    "Quantos agendamentos tenho hoje e como está o mês?",
-    "Quantos clientes inativos posso recuperar este mês?",
-  ],
-};
-
-function AiCopilotDrawer({
-  open,
-  onClose,
-  pathname,
-  initialPrompt,
-  forcedModule,
-  onConsumeInitialPrompt,
-}: {
-  open: boolean;
-  onClose: () => void;
-  pathname: string;
-  initialPrompt?: string | null;
-  forcedModule?: IntelligenceModule;
-  onConsumeInitialPrompt?: () => void;
-}) {
-  const { locale } = useLocale();
-  const es = locale === "es";
-  const currentModule = forcedModule ?? resolveModuleFromPathname(pathname);
-
-  const [messages, setMessages] = useState<
-    Array<{ sender: "user" | "bot"; text: string }>
-  >([
-    {
-      sender: "bot",
-      text: es
-        ? "¡Hola! Soy tu Copiloto IA de Gestión. Analizo tus ingresos, citas, comandas abiertas, comisiones pendientes, clientes inactivos y embudo de WhatsApp en tiempo real. ¿Cómo puedo ayudarte?"
-        : "Olá! Sou seu Copiloto IA de Gestão. Analiso seus indicadores reais do módulo atual em tempo real com streaming. Como posso ajudar?",
-    },
-  ]);
-  const [input, setInput] = useState("");
-  const [thinking, setThinking] = useState(false);
-  const endRef = useRef<HTMLDivElement | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
-
-  const suggestedQuestions =
-    COPILOT_SUGGESTIONS_BY_MODULE[currentModule ?? "DEFAULT"];
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
-
-  useEffect(() => {
-    if (open) {
-      endRef.current?.scrollIntoView({ behavior: "smooth" });
-    }
-  }, [messages, open, thinking]);
-
-  useEffect(() => {
-    return () => {
-      abortRef.current?.abort();
-    };
-  }, []);
-
-  async function handleSend(textToSend?: string) {
-    const q = (textToSend ?? input).trim();
-    if (!q || thinking) return;
-
-    const historyPayload: CopilotHistoryMessage[] = messages
-      .slice(-10)
-      .map((item) => ({
-        role: item.sender === "user" ? "user" : "assistant",
-        content: item.text,
-      }));
-
-    setMessages((prev) => [
-      ...prev,
-      { sender: "user", text: q },
-      { sender: "bot", text: "" },
-    ]);
-    setInput("");
-    setThinking(true);
-
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    let receivedAnyChunk = false;
-
-    try {
-      await intelligenceApi.streamCopilot({
-        message: q,
-        currentModule,
-        history: historyPayload,
-        signal: controller.signal,
-        onChunk: (chunk) => {
-          receivedAnyChunk = true;
-          setMessages((prev) => {
-            if (prev.length === 0) return prev;
-            const next = [...prev];
-            const last = next[next.length - 1];
-            if (last && last.sender === "bot") {
-              next[next.length - 1] = {
-                ...last,
-                text: `${last.text}${chunk}`,
-              };
-            }
-            return next;
-          });
-        },
-      });
-
-      if (!receivedAnyChunk) {
-        setMessages((prev) => {
-          const next = [...prev];
-          const last = next[next.length - 1];
-          if (last && last.sender === "bot" && !last.text) {
-            next[next.length - 1] = {
-              ...last,
-              text: "Não recebi conteúdo da IA agora. Tente reformular sua pergunta.",
-            };
-          }
-          return next;
-        });
-      }
-    } catch {
-      if (controller.signal.aborted) return;
-      setMessages((prev) => {
-        const next = [...prev];
-        const last = next[next.length - 1];
-        const fallbackMsg = es
-          ? "No pude consultar tus métricas en este momento. Intenta nuevamente en unos segundos."
-          : "Não consegui consultar os indicadores agora. Tente novamente em alguns instantes.";
-        if (last && last.sender === "bot" && !last.text) {
-          next[next.length - 1] = { ...last, text: fallbackMsg };
-        } else {
-          next.push({ sender: "bot", text: fallbackMsg });
-        }
-        return next;
-      });
-    } finally {
-      setThinking(false);
-    }
-  }
-
-  useEffect(() => {
-    if (!open || !initialPrompt || thinking) return;
-    const promptToRun = initialPrompt;
-    onConsumeInitialPrompt?.();
-    void handleSend(promptToRun);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initialPrompt]);
-
-  if (!open) return null;
-
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={es ? "Copiloto IA del Negocio" : "Copiloto IA do Negócio"}
-      className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
-    >
-      <div className="fixed inset-0" onClick={onClose} />
-      <div className="relative z-10 flex h-full w-full max-w-md flex-col border-l border-border-subtle bg-surface shadow-2xl animate-in slide-in-from-right duration-200">
-        {/* Header do Copiloto */}
-        <div className="flex items-center justify-between border-b border-border-subtle px-4 py-3.5">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-accent-ink shadow-xs">
-              <Bot size={18} aria-hidden="true" />
-            </span>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <h3 className="text-sm font-semibold text-ink truncate">
-                  {es ? "Copiloto IA del Negocio" : "Copiloto IA do Negócio"}
-                </h3>
-                <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold text-accent">
-                  {currentModule ? COPILOT_MODULE_LABELS[currentModule] : "Geral"}
-                </span>
-              </div>
-              <p className="text-xs text-ink-muted truncate">
-                {currentModule
-                  ? `Contexto ativo: ${COPILOT_MODULE_LABELS[currentModule]} · Streaming em tempo real`
-                  : "Dados reais de financeiro, agenda e WhatsApp"}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={es ? "Cerrar" : "Fechar"}
-            className="grid min-h-11 min-w-11 md:min-h-8 md:min-w-8 shrink-0 place-items-center rounded-lg text-ink-secondary hover:bg-subtle hover:text-ink cursor-pointer"
-          >
-            <X size={16} aria-hidden="true" />
-          </button>
-        </div>
-
-        {/* Mensagens */}
-        <div className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-3 text-xs">
-          {messages.map((m, idx) => (
-            <div
-              key={idx}
-              className={`flex ${m.sender === "user" ? "justify-end" : "justify-start"}`}
-            >
-              <div
-                className={`max-w-[88%] whitespace-pre-wrap rounded-xl p-3 shadow-xs leading-relaxed ${
-                  m.sender === "user"
-                    ? "bg-accent text-accent-ink rounded-tr-xs font-medium"
-                    : "border border-border-subtle bg-subtle/60 text-ink rounded-tl-xs"
-                }`}
-              >
-                {m.text}
-              </div>
-            </div>
-          ))}
-
-          {thinking && (
-            <div className="flex justify-start" role="status" aria-live="polite">
-              <div className="flex items-center gap-2 rounded-xl border border-border-subtle bg-subtle/60 p-3 text-ink-muted">
-                <Sparkles size={14} className="animate-spin text-accent" aria-hidden="true" />
-                <span>
-                  {es
-                    ? "Analizando indicadores reales del negocio..."
-                    : "Analisando indicadores reais do negócio..."}
-                </span>
-              </div>
-            </div>
-          )}
-
-          {/* Sugestões rápidas */}
-          {messages.length <= 2 && !thinking && (
-            <div className="pt-2">
-              <span className="mb-2 block text-xs font-semibold text-ink-muted">
-                {es ? "Preguntas rápidas" : "Perguntas rápidas"}
-              </span>
-              <div className="space-y-1.5">
-                {suggestedQuestions.map((q, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    onClick={() => void handleSend(q)}
-                    className="group flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface px-3 py-2 text-left text-xs text-ink transition-colors hover:border-accent hover:bg-subtle sm:min-h-10"
-                  >
-                    <span>{q}</span>
-                    <ArrowRight
-                      size={13}
-                      aria-hidden="true"
-                      className="shrink-0 text-ink-muted transition-colors group-hover:text-accent"
-                    />
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          <div ref={endRef} />
-        </div>
-
-        {/* Input */}
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void handleSend();
-          }}
-          className="border-t border-border-subtle p-3"
-        >
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              disabled={thinking}
-              placeholder={
-                es
-                  ? "Pregunta sobre ingresos, agenda o WhatsApp..."
-                  : "Pergunte sobre faturamento, agenda ou WhatsApp..."
-              }
-              className="h-10 flex-1 rounded-lg border border-border-strong bg-canvas/60 px-3 text-base md:text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={thinking || !input.trim()}
-              aria-label={es ? "Enviar" : "Enviar"}
-              className="grid min-h-11 min-w-11 md:min-h-10 md:min-w-10 shrink-0 place-items-center rounded-lg bg-accent text-accent-ink transition-colors hover:bg-accent-hover disabled:opacity-50 cursor-pointer"
-            >
-              <Send size={15} aria-hidden="true" />
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "?";
@@ -556,9 +211,6 @@ export function OwnerShell({ children }: { children: ReactNode }) {
   const { collapsed, toggle } = useSidebarCollapsed();
   const { product } = t;
   const [activeGroup, setActiveGroup] = useState<string | null>(pathname === "/owner/clube" ? "clients" : "agenda");
-  const [copilotOpen, setCopilotOpen] = useState(false);
-  const [copilotInitialPrompt, setCopilotInitialPrompt] = useState<string | null>(null);
-  const [copilotForcedModule, setCopilotForcedModule] = useState<IntelligenceModule | undefined>(undefined);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [flyout, setFlyout] = useState<{ group: string; pathname: string } | null>(null);
   const [whatsappState, setWhatsappState] = useState<EvolutionConnectionStatus | null>(null);
@@ -626,17 +278,6 @@ export function OwnerShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     setMobileMenuOpen(false);
   }, [pathname]);
-
-  useEffect(() => {
-    const handleOpenCopilot = (event: Event) => {
-      const detail = (event as CustomEvent<OpenCopilotEventDetail | undefined>).detail;
-      setCopilotForcedModule(detail?.module);
-      setCopilotInitialPrompt(detail?.prompt ?? null);
-      setCopilotOpen(true);
-    };
-    window.addEventListener(OPEN_COPILOT_EVENT, handleOpenCopilot);
-    return () => window.removeEventListener(OPEN_COPILOT_EVENT, handleOpenCopilot);
-  }, []);
 
   const navGroups = [
     { key: "agenda", label: product.agenda, icon: CalendarDays, items: [
@@ -825,8 +466,24 @@ export function OwnerShell({ children }: { children: ReactNode }) {
               <Link href="/owner/whatsapp" onClick={() => setMobileMenuOpen(false)} className="inline-flex min-h-11 items-center rounded-md px-2 text-xs font-medium text-ink-secondary hover:bg-subtle hover:text-ink">Inbox</Link>
               <Link href="/owner/settings/whatsapp" onClick={() => setMobileMenuOpen(false)} className="inline-flex min-h-11 items-center rounded-md px-2 text-xs font-medium text-ink-secondary hover:bg-subtle hover:text-ink">Config.</Link>
             </div>
+            {/* Entrada destacada do Copiloto IA no topo do Drawer Mobile */}
+            <div className="px-2.5 pt-3">
+              <Link
+                href="/owner/copiloto"
+                onClick={() => setMobileMenuOpen(false)}
+                aria-current={isActive("/owner/copiloto") ? "page" : undefined}
+                className={`flex min-h-11 items-center gap-2.5 rounded-xl border px-3 text-sm font-semibold transition-colors cursor-pointer ${
+                  isActive("/owner/copiloto")
+                    ? "border-accent bg-accent text-accent-ink shadow-xs"
+                    : "border-accent/35 bg-accent-soft text-accent hover:bg-accent hover:text-accent-ink"
+                }`}
+              >
+                <Sparkles className="size-4 shrink-0" aria-hidden="true" />
+                <span>Copiloto IA</span>
+              </Link>
+            </div>
             {/* Navegação Acordeão no Drawer Mobile */}
-            <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 py-3">
+            <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 py-2.5">
               {navGroups.map((group) => {
                 const Icon = group.icon;
                 const isSelected = group.items.some((item) => item.href && isActive(item.href));
@@ -938,7 +595,28 @@ export function OwnerShell({ children }: { children: ReactNode }) {
           transition={{ duration: reducedMotion ? 0 : 0.22, ease: [0.23, 1, 0.32, 1] }}
           className="owner-sidebar hidden overflow-hidden border-r border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-primary)] lg:fixed lg:top-14 lg:bottom-0 lg:z-30 lg:flex lg:flex-col [&_a]:cursor-pointer [&_button]:cursor-pointer"
         >
-          <div className={`mx-3 mt-3 flex min-h-9 items-center gap-2 ${collapsed ? "justify-center" : ""}`}>
+          {/* Entrada destacada do Copiloto IA no topo da Sidebar Desktop */}
+          <div className="px-2 pt-3">
+            <Link
+              href="/owner/copiloto"
+              onClick={() => setFlyout(null)}
+              aria-current={isActive("/owner/copiloto") ? "page" : undefined}
+              title={collapsed ? "Copiloto IA" : undefined}
+              aria-label="Copiloto IA"
+              className={`flex min-h-10 items-center rounded-xl border text-sm font-semibold transition-colors cursor-pointer ${
+                collapsed ? "justify-center px-0" : "gap-2.5 px-3"
+              } ${
+                isActive("/owner/copiloto")
+                  ? "border-accent bg-accent text-accent-ink shadow-xs"
+                  : "border-accent/35 bg-accent-soft text-accent hover:bg-accent hover:text-accent-ink"
+              }`}
+            >
+              <Sparkles className="size-4 shrink-0" aria-hidden="true" />
+              {!collapsed && <span>Copiloto IA</span>}
+            </Link>
+          </div>
+
+          <div className={`mx-3 mt-2.5 flex min-h-9 items-center gap-2 ${collapsed ? "justify-center" : ""}`}>
             <Link
               href="/owner/whatsapp"
               title={`WhatsApp: ${whatsappConnected ? "Conectado" : whatsappStatus}`}
@@ -1150,20 +828,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
       {/* Toaster sincronizado com o tema claro/escuro do shell */}
       <Toaster theme={mode} richColors position="bottom-right" />
 
-      <FloatingAssistantButton onActivate={() => setCopilotOpen(true)} />
-
-      {/* Drawer do Copiloto IA Contextual com Streaming SSE */}
-      <AiCopilotDrawer
-        open={copilotOpen}
-        onClose={() => {
-          setCopilotOpen(false);
-          setCopilotForcedModule(undefined);
-        }}
-        pathname={pathname}
-        initialPrompt={copilotInitialPrompt}
-        forcedModule={copilotForcedModule}
-        onConsumeInitialPrompt={() => setCopilotInitialPrompt(null)}
-      />
+      <FloatingAssistantButton />
     </div>
   );
 }

@@ -1,13 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { Bot, MessageSquare, Sparkles } from "lucide-react";
+import { Bot, MessageSquare } from "lucide-react";
 import { useLocale } from "@/lib/i18n/locale-context";
 
 export function WhatsAppTabs({
   active,
 }: {
-  active: "inbox" | "settings" | "intelligence";
+  active: "inbox" | "settings";
 }) {
   const { locale } = useLocale();
   const es = locale === "es";
@@ -22,14 +22,8 @@ export function WhatsAppTabs({
     {
       id: "settings" as const,
       href: "/owner/settings/whatsapp",
-      label: es ? "Recepcionista IA & Conexión" : "Recepcionista IA & Conexão",
+      label: es ? "Recepcionista IA" : "Recepcionista IA",
       icon: Bot,
-    },
-    {
-      id: "intelligence" as const,
-      href: "/owner/intelligence",
-      label: "IA Intelligence",
-      icon: Sparkles,
     },
   ];
 
@@ -48,7 +42,7 @@ export function WhatsAppTabs({
             href={tab.href}
             role="tab"
             aria-selected={isActive}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+            className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors sm:min-h-9 ${
               isActive
                 ? "bg-accent text-accent-ink shadow-xs"
                 : "text-ink-secondary hover:bg-subtle hover:text-ink"

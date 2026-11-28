@@ -509,11 +509,11 @@ export function NotificationsBell() {
                   label={String(insightsTotalCount)}
                 />
                 <Link
-                  href="/owner/intelligence"
+                  href="/owner/copiloto"
                   onClick={() => setOpen(false)}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline cursor-pointer"
                 >
-                  <span>Central</span>
+                  <span>Copiloto</span>
                   <ArrowRight className="size-3" aria-hidden="true" />
                 </Link>
               </div>
@@ -604,7 +604,7 @@ export function NotificationsBell() {
                 {aiInsights.slice(0, 4).map((insight) => (
                   <li key={insight.id}>
                     <Link
-                      href="/owner/intelligence"
+                      href="/owner/copiloto"
                       onClick={() => setOpen(false)}
                       className="flex min-h-11 flex-col justify-center px-3.5 py-2.5 text-xs transition-colors hover:bg-subtle/70 cursor-pointer"
                     >
