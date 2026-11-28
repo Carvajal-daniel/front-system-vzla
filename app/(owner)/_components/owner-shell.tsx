@@ -970,20 +970,19 @@ export function OwnerShell({ children }: { children: ReactNode }) {
       {/* 2. CORPO: SIDEBAR FIXA ABAIXO DO HEADER + CONTEÚDO PRINCIPAL */}
       {/* ======================================================== */}
       <div className="flex min-h-0 min-w-0 flex-1">
-        {/* Sidebar retrátil à esquerda (desktop — largura 264px aberta, 76px recolhida) */}
+        {/* Sidebar retrátil à esquerda (desktop — largura 248px aberta, 72px recolhida) */}
         <motion.aside
           data-shell-sidebar
           initial={false}
-          animate={{ width: collapsed ? 76 : 264 }}
+          animate={{ width: collapsed ? 72 : 248 }}
           transition={{
             duration: reducedMotion ? 0 : 0.22,
             ease: [0.23, 1, 0.32, 1],
           }}
           className="owner-sidebar hidden overflow-hidden border-r border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-primary)] lg:fixed lg:top-14 lg:bottom-0 lg:z-30 lg:flex lg:flex-col [&_a]:cursor-pointer [&_button]:cursor-pointer"
         >
-          {/* Bloco 1: Assistente + WhatsApp */}
-          <div className={`space-y-2 border-b border-[var(--border-subtle)] ${collapsed ? "p-3" : "p-2.5"}`}>
-            {/* Assistente: tile 40x40 (44x44 no toque), radius uniforme, fundo neutro elevado, ícone 20px no acento */}
+          {/* Bloco 1: Assistente (40px, tile 28px) + WhatsApp em linha única de 36px */}
+          <div className={`space-y-1.5 border-b border-[var(--border-subtle)] ${collapsed ? "p-2" : "p-2"}`}>
             <Link
               href="/owner/copiloto"
               onClick={() => setFlyout(null)}
@@ -992,8 +991,8 @@ export function OwnerShell({ children }: { children: ReactNode }) {
               aria-label={navLabels.assistant}
               className={`flex items-center rounded-xl border text-sm font-semibold transition-[color,background-color] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                 collapsed
-                  ? "mx-auto size-11 justify-center p-0"
-                  : "min-h-11 gap-2.5 p-1.5 pr-3"
+                  ? "mx-auto size-10 justify-center p-0"
+                  : "h-10 gap-2 px-1.5 pr-2.5"
               } ${
                 copilotoActive
                   ? "border-[var(--border-strong)] bg-subtle text-ink shadow-xs"
@@ -1001,58 +1000,54 @@ export function OwnerShell({ children }: { children: ReactNode }) {
               }`}
             >
               <span
-                className={`grid shrink-0 place-items-center rounded-xl text-accent ${
+                className={`grid shrink-0 place-items-center rounded-lg text-accent ${
                   collapsed
-                    ? "size-10 bg-subtle"
-                    : "size-10 border border-border-subtle bg-subtle"
+                    ? "size-8 bg-subtle"
+                    : "size-7 border border-border-subtle bg-subtle"
                 }`}
               >
-                <Sparkles className="size-5" aria-hidden="true" />
+                <Sparkles className="size-4" aria-hidden="true" />
               </span>
               {!collapsed && (
-                <span className="min-w-0 flex-1">{navLabels.assistant}</span>
+                <span className="min-w-0 flex-1 truncate">{navLabels.assistant}</span>
               )}
             </Link>
 
-            {/* WhatsApp na sidebar: bloco compacto com glifo #25D366 (exceção documentada, sem fundo verde) */}
+            {/* WhatsApp na sidebar: linha única de 36px (ícone #25D366 + StatusDot + Inbox/Config. 28px) */}
             {collapsed ? (
               <Link
                 href="/owner/whatsapp"
                 title={`WhatsApp: ${whatsappConnected ? "Conectado" : whatsappStatus}`}
                 aria-label={`WhatsApp: ${whatsappConnected ? "Conectado" : whatsappStatus}`}
                 onClick={() => setFlyout(null)}
-                className={`relative mx-auto flex size-11 cursor-pointer items-center justify-center rounded-xl border transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                className={`relative mx-auto flex size-10 cursor-pointer items-center justify-center rounded-lg border transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                   inboxActive || whatsappSettingsActive
                     ? sidebarActive
                     : sidebarInactive
                 }`}
               >
-                <WhatsAppIcon color="#25D366" className="size-[18px]" />
+                <WhatsAppIcon color="#25D366" className="size-4" />
                 <StatusDot
                   tone={whatsappTone}
                   label={`WhatsApp ${whatsappConnected ? "Conectado" : whatsappStatus}`}
                   labelHidden
-                  className="absolute right-2 bottom-2"
+                  className="absolute right-1.5 bottom-1.5"
                 />
               </Link>
             ) : (
-              <div className="space-y-2 rounded-xl border border-[var(--border-subtle)] bg-surface p-2">
-                <div className="flex items-center gap-2">
-                  <span className="grid size-7 shrink-0 place-items-center rounded-lg border border-border-subtle bg-subtle">
-                    <WhatsAppIcon color="#25D366" className="size-4" />
-                  </span>
-                  <StatusDot
-                    tone={whatsappTone}
-                    label={whatsappConnected ? "Conectado" : whatsappStatus}
-                    className="min-w-0 flex-1"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
+              <div className="flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-surface px-2">
+                <WhatsAppIcon color="#25D366" className="size-4 shrink-0" />
+                <StatusDot
+                  tone={whatsappTone}
+                  label={whatsappConnected ? "Conectado" : whatsappStatus}
+                  className="min-w-0 flex-1 truncate"
+                />
+                <div className="flex shrink-0 items-center gap-1">
                   <Link
                     href="/owner/whatsapp"
                     onClick={() => setFlyout(null)}
                     aria-current={inboxActive ? "page" : undefined}
-                    className={`inline-flex min-h-8 items-center justify-center gap-1 rounded-lg border px-2 text-xs font-semibold transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                    className={`inline-flex h-7 items-center justify-center gap-1 rounded-md border px-1.5 text-xs font-semibold transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                       inboxActive
                         ? "border-border-strong bg-subtle text-ink shadow-xs"
                         : "border-border-subtle bg-canvas/50 text-ink-secondary hover:bg-subtle hover:text-ink"
@@ -1069,7 +1064,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
                     href="/owner/settings/whatsapp"
                     onClick={() => setFlyout(null)}
                     aria-current={whatsappSettingsActive ? "page" : undefined}
-                    className={`inline-flex min-h-8 items-center justify-center rounded-lg border px-2 text-xs font-semibold transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                    className={`inline-flex h-7 items-center justify-center rounded-md border px-1.5 text-xs font-semibold transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                       whatsappSettingsActive
                         ? "border-border-strong bg-subtle text-ink shadow-xs"
                         : "border-border-subtle bg-canvas/50 text-ink-secondary hover:bg-subtle hover:text-ink"
@@ -1082,10 +1077,10 @@ export function OwnerShell({ children }: { children: ReactNode }) {
             )}
           </div>
 
-          {/* Bloco 2: Navegação por setores (ritmo 8px, itens 40px, ícones 18px) */}
+          {/* Bloco 2: Navegação compacta por setores (itens 36px, ícones 16px, gap 2px, rótulos 12px) */}
           <nav
             aria-label="Navegação do proprietário"
-            className="min-w-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto px-2.5 py-3 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+            className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-2 py-2 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
           >
             {navSections.map((section, sectionIdx) => (
               <div
@@ -1093,18 +1088,18 @@ export function OwnerShell({ children }: { children: ReactNode }) {
                 className={
                   sectionIdx > 0
                     ? collapsed
-                      ? "space-y-2 border-t border-[var(--border-subtle)] pt-2.5"
-                      : "space-y-2 pt-1.5"
-                    : "space-y-2"
+                      ? "mt-2 border-t border-[var(--border-subtle)] pt-2"
+                      : "mt-3"
+                    : ""
                 }
               >
                 {!collapsed && (
-                  <p className="px-3 text-xs font-semibold uppercase tracking-wider text-ink-secondary">
+                  <p className="mb-1 px-2.5 text-xs font-semibold uppercase tracking-wide text-ink-secondary">
                     {section.label}
                   </p>
                 )}
 
-                <div className="space-y-2">
+                <div className="space-y-0.5">
                   {section.entries.map((entry) => {
                     const Icon = entry.icon;
 
@@ -1120,17 +1115,17 @@ export function OwnerShell({ children }: { children: ReactNode }) {
                           aria-label={collapsed ? entry.label : undefined}
                           className={`flex items-center rounded-lg text-sm font-medium transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                             collapsed
-                              ? "mx-auto size-11 justify-center"
-                              : "min-h-10 gap-2.5 px-3"
+                              ? "mx-auto size-10 justify-center"
+                              : "h-9 gap-2.5 px-2.5"
                           } ${active ? sidebarActive : sidebarInactive}`}
                         >
                           <Icon
-                            className={`size-[18px] shrink-0 ${
+                            className={`size-4 shrink-0 ${
                               active ? "text-accent" : "text-ink-secondary"
                             }`}
                             aria-hidden="true"
                           />
-                          {!collapsed && <span>{entry.label}</span>}
+                          {!collapsed && <span className="whitespace-nowrap">{entry.label}</span>}
                         </Link>
                       );
                     }
@@ -1150,7 +1145,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
                           href={item.href}
                           onClick={() => setFlyout(null)}
                           aria-current={itemActive ? "page" : undefined}
-                          className={`flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                          className={`flex h-8 cursor-pointer items-center gap-2 rounded-lg px-2 text-[13px] font-medium transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                             itemActive ? sidebarSubActive : sidebarSubInactive
                           }`}
                         >
@@ -1160,12 +1155,12 @@ export function OwnerShell({ children }: { children: ReactNode }) {
                               className="size-1.5 shrink-0 rounded-full bg-accent"
                             />
                           )}
-                          <span>{item.label}</span>
+                          <span className="truncate">{item.label}</span>
                         </Link>
                       ) : (
                         <span
                           key={item.label}
-                          className="flex min-h-9 items-center justify-between gap-2 px-2.5 py-1.5 text-xs text-ink-muted"
+                          className="flex h-8 items-center justify-between gap-2 px-2 text-[13px] text-ink-muted"
                         >
                           {item.label}
                           <span className="shrink-0 text-xs opacity-75">
@@ -1193,14 +1188,14 @@ export function OwnerShell({ children }: { children: ReactNode }) {
                           <Popover.Trigger
                             aria-label={entry.label}
                             title={entry.label}
-                            className={`mx-auto flex size-11 cursor-pointer items-center justify-center rounded-lg transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                            className={`mx-auto flex size-10 cursor-pointer items-center justify-center rounded-lg transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                               isSelected || flyoutOpen
                                 ? sidebarActive
                                 : sidebarInactive
                             }`}
                           >
                             <Icon
-                              className={`size-[18px] shrink-0 ${
+                              className={`size-4 shrink-0 ${
                                 isSelected ? "text-accent" : "text-ink-secondary"
                               }`}
                               aria-hidden="true"
@@ -1214,10 +1209,10 @@ export function OwnerShell({ children }: { children: ReactNode }) {
                               className="z-50"
                             >
                               <Popover.Popup className="owner-sidebar motion-base-popover max-h-[var(--available-height)] w-60 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-2 text-[var(--ink-primary)] shadow-lg outline-none">
-                                <Popover.Title className="px-2.5 py-2 text-xs font-semibold uppercase tracking-wide text-[var(--ink-secondary)]">
+                                <Popover.Title className="px-2.5 py-1.5 text-xs font-semibold uppercase tracking-wide text-[var(--ink-secondary)]">
                                   {entry.label}
                                 </Popover.Title>
-                                <div className="space-y-1">{items}</div>
+                                <div className="space-y-0.5">{items}</div>
                               </Popover.Popup>
                             </Popover.Positioner>
                           </Popover.Portal>
@@ -1235,21 +1230,21 @@ export function OwnerShell({ children }: { children: ReactNode }) {
                               prev === entry.key ? null : entry.key,
                             )
                           }
-                          className={`flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-[color,background-color,transform] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                          className={`flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-[color,background-color,transform] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                             isSelected ? sidebarActive : sidebarInactive
                           }`}
                         >
                           <Icon
-                            className={`size-[18px] shrink-0 ${
+                            className={`size-4 shrink-0 ${
                               isSelected ? "text-accent" : "text-ink-secondary"
                             }`}
                             aria-hidden="true"
                           />
-                          <span className="min-w-0 flex-1 text-left">
+                          <span className="min-w-0 flex-1 whitespace-nowrap text-left">
                             {entry.label}
                           </span>
                           <ChevronDown
-                            className={`size-4 shrink-0 text-ink-muted transition-transform duration-150 ${
+                            className={`size-3.5 shrink-0 text-ink-muted transition-transform duration-150 ${
                               expanded ? "rotate-180" : ""
                             }`}
                             aria-hidden="true"
@@ -1257,7 +1252,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
                         </button>
                         <div className="motion-accordion" data-open={expanded} aria-hidden={!expanded}>
                           <div>
-                            <div className="ml-4 mt-1 space-y-1 border-l border-[var(--border-subtle)] py-1 pl-3">
+                            <div className="ml-4 mt-0.5 space-y-0.5 border-l border-[var(--border-subtle)] py-0.5 pl-2.5">
                               {expanded ? items : null}
                             </div>
                           </div>
@@ -1270,38 +1265,52 @@ export function OwnerShell({ children }: { children: ReactNode }) {
             ))}
           </nav>
 
-          {/* Rodapé da Sidebar: Recolher menu, Cartão do usuário (e-mail só em tooltip) e Sair */}
-          <div className="space-y-2 border-t border-[var(--border-subtle)] p-2">
-            <button
-              type="button"
-              onClick={() => {
-                setFlyout(null);
-                toggle();
-              }}
-              aria-label={
-                collapsed ? t.common.expandSidebar : t.common.collapseSidebar
-              }
-              title={
-                collapsed ? t.common.expandSidebar : t.common.collapseSidebar
-              }
-              className={[
-                "flex items-center rounded-lg text-xs font-medium text-ink-secondary transition-[color,background-color] hover:bg-subtle hover:text-ink cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-                collapsed
-                  ? "mx-auto size-11 justify-center px-0"
-                  : "min-h-10 w-full gap-2 px-2.5",
-              ].join(" ")}
-            >
-              {collapsed ? (
-                <PanelLeftOpen className="size-[18px] shrink-0" aria-hidden="true" />
-              ) : (
-                <PanelLeftClose className="size-[18px] shrink-0" aria-hidden="true" />
-              )}
+          {/* Rodapé compacto: Recolher (32px), Usuário (40px, avatar 28px) e Sair (36px); em altura < 900px usa máx. 2 linhas */}
+          <div className="space-y-1.5 border-t border-[var(--border-subtle)] p-2">
+            <div className={collapsed ? "space-y-1.5" : "flex flex-col gap-1.5 [@media(max-height:899px)]:flex-row"}>
+              <button
+                type="button"
+                onClick={() => {
+                  setFlyout(null);
+                  toggle();
+                }}
+                aria-label={
+                  collapsed ? t.common.expandSidebar : t.common.collapseSidebar
+                }
+                title={
+                  collapsed ? t.common.expandSidebar : t.common.collapseSidebar
+                }
+                className={[
+                  "flex items-center rounded-lg text-xs font-medium text-ink-secondary transition-[color,background-color] hover:bg-subtle hover:text-ink cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                  collapsed
+                    ? "mx-auto size-10 justify-center px-0"
+                    : "h-8 w-full gap-2 px-2.5 [@media(max-height:899px)]:flex-1",
+                ].join(" ")}
+              >
+                {collapsed ? (
+                  <PanelLeftOpen className="size-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <PanelLeftClose className="size-4 shrink-0" aria-hidden="true" />
+                )}
+                {!collapsed && (
+                  <span className="truncate">
+                    {locale === "es" ? "Contraer menú" : "Recolher menu"}
+                  </span>
+                )}
+              </button>
+
               {!collapsed && (
-                <span>
-                  {locale === "es" ? "Contraer menú" : "Recolher menu"}
-                </span>
+                <button
+                  type="button"
+                  onClick={logout}
+                  aria-label={t.common.logout}
+                  className="hidden h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-subtle/60 px-2.5 text-xs font-semibold text-[var(--ink-secondary)] transition-[color,background-color] hover:bg-subtle hover:text-ink cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [@media(max-height:899px)]:inline-flex"
+                >
+                  <LogOut className="size-4 shrink-0" aria-hidden="true" />
+                  <span>{t.common.logout}</span>
+                </button>
               )}
-            </button>
+            </div>
 
             <Link
               href="/owner/settings"
@@ -1309,8 +1318,8 @@ export function OwnerShell({ children }: { children: ReactNode }) {
               className={[
                 "flex min-w-0 items-center rounded-lg bg-subtle/60 transition-[color,background-color] hover:bg-subtle cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
                 collapsed
-                  ? "mx-auto size-11 justify-center p-0"
-                  : "min-h-10 gap-2.5 px-2.5 py-1.5",
+                  ? "mx-auto size-10 justify-center p-0"
+                  : "h-10 gap-2 px-2.5",
               ].join(" ")}
             >
               {session.avatarUrl ? (
@@ -1318,10 +1327,10 @@ export function OwnerShell({ children }: { children: ReactNode }) {
                 <img
                   src={session.avatarUrl}
                   alt={session.name}
-                  className="size-8 shrink-0 rounded-full border border-border-subtle object-cover"
+                  className="size-7 shrink-0 rounded-full border border-border-subtle object-cover"
                 />
               ) : (
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-full border border-border-subtle bg-subtle text-xs font-semibold text-ink">
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border-subtle bg-subtle text-xs font-semibold text-ink">
                   {getInitials(session.name)}
                 </span>
               )}
@@ -1340,11 +1349,11 @@ export function OwnerShell({ children }: { children: ReactNode }) {
               className={[
                 "flex items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-subtle/60 text-xs font-semibold text-[var(--ink-secondary)] transition-[color,background-color] hover:bg-subtle hover:text-ink cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
                 collapsed
-                  ? "mx-auto size-11 px-0"
-                  : "min-h-10 w-full gap-2 px-3",
+                  ? "mx-auto size-10 px-0"
+                  : "h-9 w-full gap-2 px-3 [@media(max-height:899px)]:hidden",
               ].join(" ")}
             >
-              <LogOut className="size-[18px] shrink-0" aria-hidden="true" />
+              <LogOut className="size-4 shrink-0" aria-hidden="true" />
               {!collapsed && <span>{t.common.logout}</span>}
             </button>
           </div>
@@ -1354,7 +1363,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
         <div
           className={[
             "flex flex-1 flex-col min-w-0 transition-[padding] duration-220 ease-out",
-            collapsed ? "lg:pl-[76px]" : "lg:pl-[264px]",
+            collapsed ? "lg:pl-[72px]" : "lg:pl-[248px]",
           ].join(" ")}
         >
           <main

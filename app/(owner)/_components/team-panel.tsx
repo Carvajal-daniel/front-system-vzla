@@ -507,14 +507,8 @@ export function TeamPanel() {
                       className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                     />
                   ) : (
-                    <div
-                      className="flex h-full w-full items-center justify-center"
-                      style={{
-                        background:
-                          "linear-gradient(135deg, color-mix(in srgb, var(--accent-primary) 18%, var(--surface-subtle)) 0%, var(--surface-elevated) 100%)",
-                      }}
-                    >
-                      <span className="text-4xl font-semibold tracking-tight text-accent/85">
+                    <div className="flex h-full w-full items-center justify-center bg-subtle">
+                      <span className="text-4xl font-semibold tracking-tight text-ink-secondary">
                         {getInitials(collab.name)}
                       </span>
                     </div>
