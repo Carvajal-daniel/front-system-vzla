@@ -444,7 +444,7 @@ export function FinancePanel() {
       </div>
 
       {/* Grid de 3 Cards: Caixa (com Nova Venda), Gráfico Diário e Donut de Pagamentos */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <div data-motion="stagger" className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         {/* Card 1: Caixa com Ação Rápida de Nova Venda */}
         <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs flex flex-col justify-between">
           <div>

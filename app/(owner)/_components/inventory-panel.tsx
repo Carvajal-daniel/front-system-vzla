@@ -209,7 +209,7 @@ export function InventoryPanel() {
       </div>
     </header>
     {notice && <p role="status" className="rounded-lg border border-border-subtle bg-subtle px-4 py-2 text-sm font-medium text-ink">{notice}</p>}
-    {summary ? <section className="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-label={f.summaryTitle}>
+    {summary ? <section data-motion="stagger" className="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-label={f.summaryTitle}>
       <StockCard title={x.totalItems} icon={Package} value={number.format(summary.totalItems)} onClick={showAllItems} />
       <StockCard title={x.stockCost} icon={Wallet} value={money(summary.stockCostCents)} />
       <StockCard title={x.lowItems} icon={TriangleAlert} value={number.format(summary.lowStockItems)}
@@ -247,7 +247,7 @@ export function InventoryPanel() {
                 {[x.name, f.expenseCategory, x.stockQty, x.costPrice, x.salePrice, f.filtersActions].map((title) =>
                   <th scope="col" key={title} className={tableTitle}>{title}</th>)}
               </tr></thead>
-              <tbody className="divide-y divide-border-subtle text-ink">
+              <tbody data-motion="list" className="divide-y divide-border-subtle text-ink">
                 {products.items.map((item) => {
                   const critical = item.currentStock === 0;
                   const low = item.currentStock <= item.minStock;

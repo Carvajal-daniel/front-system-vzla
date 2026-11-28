@@ -511,7 +511,7 @@ export function ServicesPanel() {
 
   return (
     <div className="space-y-6">
-      <section className="grid gap-3 sm:grid-cols-3">
+      <section data-motion="stagger" className="grid gap-3 sm:grid-cols-3">
         <div className="card-interactive rounded-2xl border border-border-subtle bg-surface p-4 sm:p-5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-ink-muted">

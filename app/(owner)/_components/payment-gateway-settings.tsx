@@ -380,7 +380,7 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
       </div>
 
       {/* Hub de Provedores */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div data-motion="stagger" className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Card Mercado Pago (1 Clique) */}
         <div className="flex flex-col justify-between gap-4 rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
           <div className="space-y-3">

@@ -20,7 +20,7 @@ import type { Appointment } from "@/lib/types/appointment";
 import type { Collaborator } from "@/lib/types/team";
 import type { FinanceSummaryResponse } from "@/lib/types/finance";
 import { ExecutiveKpisSection } from "./executive-kpis-section";
-import { GoalGauge, goalStageColors, RevenueColumns, RevenueComparisonChart, revenueComparisonColors, smoothPath } from "./revenue-charts";
+import { GoalGauge, RevenueColumns, RevenueComparisonChart, revenueComparisonColors, smoothPath } from "./revenue-charts";
 
 type GoalResponse = { monthlyGoalInCents: number; currency: FinanceSummaryResponse["currency"] };
 type DashboardData = { current: FinanceSummaryResponse; previous: FinanceSummaryResponse; months: FinanceSummaryResponse[]; appointments: Appointment[]; collaborators: Collaborator[]; goal: GoalResponse };
@@ -121,8 +121,8 @@ function Sparkline({ values, color }: { values: number[]; color: string }) {
           <stop offset="100%" stopColor={color} stopOpacity="0" />
         </linearGradient>
       </defs>
-      <path d={`${path} V 48 H 0 Z`} fill={`url(#${gradientId})`} />
-      <path d={path} fill="none" stroke={color} strokeWidth="1.75" vectorEffect="non-scaling-stroke" />
+      <path data-motion="sparkline-area" d={`${path} V 48 H 0 Z`} fill={`url(#${gradientId})`} />
+      <path data-motion="sparkline-line" d={path} fill="none" stroke={color} strokeWidth="1.75" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }
@@ -266,7 +266,7 @@ export function OwnerDashboard() {
       </span>
     </div>
 
-    <div className="grid gap-3 sm:grid-cols-3">
+    <div data-motion="stagger" className="grid gap-3 sm:grid-cols-3">
       {[
         { label: period === "month" ? t.dashboard.revenue : t.dashboard.periodRevenue, value: fmt(revenue), delta: percentChange(revenue, previousRevenue), href: "/owner/finance", spark: days.map((day) => day.revenue) },
         { label: t.dashboard.completed, value: new Intl.NumberFormat(locale).format(completed), delta: percentChange(completed, previousCompleted), href: "/owner/appointments", spark: days.map((day) => day.completed) },
@@ -277,18 +277,18 @@ export function OwnerDashboard() {
         const changeFormat = Math.abs(kpi.delta) < 0.1 ? smallDeltaFormat : deltaFormat;
 
         return (
-          <article key={kpi.label} className="flex min-w-0 flex-col rounded-2xl border border-border-subtle bg-surface shadow-[0_1px_3px_0_rgb(15_23_42/0.06),0_1px_2px_-1px_rgb(15_23_42/0.04)]">
+          <article key={kpi.label} className="motion-card-hover flex min-w-0 flex-col rounded-2xl border border-border-subtle bg-surface shadow-[0_1px_3px_0_rgb(15_23_42/0.06),0_1px_2px_-1px_rgb(15_23_42/0.04)]">
             <div className="flex flex-1 flex-col px-4 pt-4 sm:px-3 xl:px-5">
               <div className="flex items-start justify-between gap-2">
                 <h3 className="text-xs leading-5 font-medium text-ink-secondary sm:text-xs xl:text-sm">{kpi.label}</h3>
-                <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 font-mono text-[11px] leading-4 font-semibold tabular-nums" title={periodLabels.change}
+                <span data-motion="kpi-delta" className="inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs leading-4 font-semibold tabular-nums" title={periodLabels.change}
                   style={{ backgroundColor: trend.bg, color: trend.ink }}>
                   {TrendIcon && <TrendIcon aria-hidden="true" className="size-3" />}
                   {changeFormat.format(kpi.delta / 100)}
                   <span className="sr-only"> {periodLabels.change}</span>
                 </span>
               </div>
-              <strong className="mt-1 mb-2 font-mono text-2xl leading-tight font-bold tracking-tight break-words text-ink tabular-nums xl:text-3xl">{kpi.value}</strong>
+              <strong data-motion="count" className="mt-1 mb-2 text-2xl leading-tight font-bold tracking-tight break-words text-ink tabular-nums xl:text-3xl">{kpi.value}</strong>
               <div className="mt-auto"><Sparkline values={kpi.spark} color={trend.color} /></div>
             </div>
             <div className="border-t border-border-subtle px-4 py-3 sm:px-3 xl:px-5">
@@ -318,18 +318,18 @@ export function OwnerDashboard() {
                 <option value="30days">{t.dashboard.last30Days}</option>
               </select>
               <button type="button" onClick={() => { setGoalInput(String(target / 100)); setGoalOpen(true); }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-accent px-3 text-xs font-semibold text-accent-ink cursor-pointer">
-                <Crosshair aria-hidden="true" className="size-3.5" />{t.dashboard.setGoal}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:border-border-strong hover:bg-subtle cursor-pointer">
+                <Crosshair aria-hidden="true" className="size-3.5 text-accent" />{t.dashboard.setGoal}
               </button>
             </div>
           </div>
-          <div className="mt-3 flex flex-wrap gap-4 text-[11px] text-ink-secondary">
+          <div className="mt-3 flex flex-wrap gap-4 text-xs text-ink-secondary">
             {(["current", "previous"] as const).map((key) => (
               <span key={key} className="inline-flex items-center gap-1.5">
                 <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: comparisonColors[key] }} />{comparisonLabels[key]}
               </span>
             ))}
-            <strong className="ml-auto font-mono text-ink tabular-nums">{fmt(comparisonTotal.current)}</strong>
+            <strong data-motion="count" className="ml-auto font-semibold text-ink tabular-nums">{fmt(comparisonTotal.current)}</strong>
           </div>
           <RevenueComparisonChart key={period} points={comparison} locale={locale} currency={displayCurrency} labels={comparisonLabels} period={period} colors={comparisonColors} today={nowRange.today} />
         </section>
@@ -341,10 +341,9 @@ export function OwnerDashboard() {
             <div className="flex flex-1 items-center py-4">
               <GoalGauge ratio={goalRatio} percentage={goalPercent} caption={t.dashboard.achieved} mode={mode} />
             </div>
-            <ul role="list" className="mb-3 flex flex-wrap justify-center gap-x-3 gap-y-1.5 text-[10px] text-ink-secondary">
+            <ul role="list" className="mb-3 flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs text-ink-secondary">
               {t.dashboard.goalStages.map((stage, index) => (
-                <li key={stage} className="flex items-center gap-1.5">
-                  <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: goalStageColors[index] }} />
+                <li key={stage} className={index === Math.min(3, Math.floor(Math.max(0, goalRatio) * 4)) ? "font-semibold text-ink" : ""}>
                   {stage}
                 </li>
               ))}
@@ -352,11 +351,11 @@ export function OwnerDashboard() {
             <dl className="grid grid-cols-2 gap-3 border-t border-border-subtle pt-3 text-xs">
               <div>
                 <dt className="text-ink-secondary">{t.dashboard.reached}</dt>
-                <dd className="mt-1 font-mono font-semibold break-words text-ink tabular-nums">{fmt(monthlyRevenue)}</dd>
+                <dd className="mt-1 font-semibold break-words text-ink tabular-nums">{fmt(monthlyRevenue)}</dd>
               </div>
               <div className="text-right">
                 <dt className="text-ink-secondary">{t.dashboard.target}</dt>
-                <dd className="mt-1 font-mono font-semibold break-words text-ink tabular-nums">{target ? fmt(target) : t.dashboard.goalNotSet}</dd>
+                <dd className="mt-1 font-semibold break-words text-ink tabular-nums">{target ? fmt(target) : t.dashboard.goalNotSet}</dd>
               </div>
             </dl>
           </section>
@@ -385,7 +384,7 @@ export function OwnerDashboard() {
           {rank.length === 0 ? (
             <p className="py-6 text-center text-xs text-ink-secondary">{t.dashboard.noRanking}</p>
           ) : (
-            <ol role="list" className="mt-3 list-none divide-y divide-border-subtle">
+            <ol data-motion="list" role="list" className="mt-3 list-none divide-y divide-border-subtle">
               {rank.slice(0, 5).map((person, index) => (
                 <li key={person.collaboratorId} className="flex items-center gap-2.5 py-2.5">
                   <span aria-hidden="true" className={`flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-subtle text-xs font-bold text-ink-secondary ${rankingBorders[index] ?? ""}`}>
@@ -395,11 +394,11 @@ export function OwnerDashboard() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-semibold text-ink">{person.name}</p>
-                    <p className="truncate text-[10px] text-ink-secondary">{data.collaborators.find((collaborator) => collaborator.id === person.collaboratorId)?.specialty ?? t.common.specialty}</p>
+                    <p className="truncate text-xs text-ink-secondary">{data.collaborators.find((collaborator) => collaborator.id === person.collaboratorId)?.specialty ?? t.common.specialty}</p>
                   </div>
-                  <div className="text-right font-mono tabular-nums">
+                  <div className="text-right tabular-nums">
                     <p className="text-xs font-bold text-ink">{fmt(person.realizedRevenueInCents)}</p>
-                    <p className="text-[11px] text-ink-secondary">{person.completedCount} {t.dashboard.attendances} · {fmt(person.commissionToPayInCents)}</p>
+                    <p className="text-xs text-ink-secondary">{person.completedCount} {t.dashboard.attendances} · {fmt(person.commissionToPayInCents)}</p>
                   </div>
                 </li>
               ))}
@@ -420,7 +419,7 @@ export function OwnerDashboard() {
             {upcoming.map((appointment) => (
               <div key={appointment.id} className="rounded-xl border border-border-subtle bg-subtle/50 p-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-semibold text-ink tabular-nums">
+                  <span className="text-xs font-semibold text-ink tabular-nums">
                     {new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short", timeZone: timezone }).format(new Date(appointment.startsAt))} · {formatTimeInTimezone(appointment.startsAt, timezone, locale)}
                   </span>
                   <StatusBadge tone={appointmentStatusTone(appointment.status)} label={t.status[appointment.status]} />

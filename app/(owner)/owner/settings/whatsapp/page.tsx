@@ -729,6 +729,7 @@ export default function WhatsAppSettingsPage() {
 
                 <form
                   onSubmit={handleSaveDatafy}
+                  data-motion="stagger"
                   className="grid grid-cols-1 gap-4 md:grid-cols-2"
                 >
                   <label className="block space-y-1.5">

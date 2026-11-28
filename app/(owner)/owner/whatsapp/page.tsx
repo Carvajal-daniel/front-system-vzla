@@ -581,7 +581,7 @@ export default function WhatsAppInboxPage() {
             </div>
           </div>
 
-          <div className="max-h-[38vh] flex-1 divide-y divide-border-subtle/60 overflow-y-auto lg:max-h-none">
+          <div data-motion="list" className="max-h-[38vh] flex-1 divide-y divide-border-subtle/60 overflow-y-auto lg:max-h-none">
             {loadingList ? (
               <div className="flex flex-col items-center justify-center py-14 text-xs text-ink-muted">
                 <Loader2 className="mb-2 size-5 animate-spin text-accent" />

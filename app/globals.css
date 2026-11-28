@@ -59,9 +59,9 @@
   --status-neutral-ink: #334155;
   --status-neutral-border: #e2e8f0;
 
-  --motion-ease: cubic-bezier(0.23, 1, 0.32, 1);
-  --motion-fast: 160ms;
-  --motion-base: 260ms;
+  --motion-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-fast: 140ms;
+  --motion-base: 240ms;
 
   /* Tokens shadcn/ui sincronizados */
   --background: var(--surface-canvas);
@@ -610,41 +610,41 @@ body {
 }
 
 .motion-page-enter {
-  animation: motion-fade-in 200ms var(--motion-ease) both;
+  animation: motion-fade-in 220ms var(--motion-ease) both;
 }
 
 .motion-tab-fade {
-  animation: motion-fade-in 150ms var(--motion-ease) both;
+  animation: motion-fade-in 200ms var(--motion-ease) both;
 }
 
 .motion-overlay {
-  animation: motion-fade-in 160ms var(--motion-ease) both;
+  animation: motion-fade-in 200ms var(--motion-ease) both;
 }
 
 .motion-drawer-left {
-  animation: motion-drawer-left-in 240ms var(--motion-ease) both;
+  animation: motion-drawer-left-in 300ms var(--motion-ease) both;
 }
 
 .motion-drawer-right {
-  animation: motion-drawer-right-in 240ms var(--motion-ease) both;
+  animation: motion-drawer-right-in 300ms var(--motion-ease) both;
 }
 
 .motion-popover {
   transform-origin: var(--transform-origin, top right);
-  animation: motion-popover-in 180ms var(--motion-ease) both;
+  animation: motion-popover-in 240ms var(--motion-ease) both;
 }
 
 .motion-popover-left {
   transform-origin: var(--transform-origin, top left);
-  animation: motion-popover-in 180ms var(--motion-ease) both;
+  animation: motion-popover-in 240ms var(--motion-ease) both;
 }
 
-/* Base UI state-driven transitions (abrir 180ms, fechar mais rápido 120ms) */
+/* Base UI state-driven transitions (abrir 240ms, fechar 140ms) */
 .motion-base-popover {
   transform-origin: var(--transform-origin, left top);
   transition:
-    transform 180ms var(--motion-ease),
-    opacity 180ms var(--motion-ease);
+    transform 240ms var(--motion-ease),
+    opacity 240ms var(--motion-ease);
 }
 
 .motion-base-popover[data-starting-style] {
@@ -655,11 +655,11 @@ body {
 .motion-base-popover[data-ending-style] {
   opacity: 0;
   transform: translateX(-4px) scale(0.98);
-  transition-duration: 120ms;
+  transition-duration: 140ms;
 }
 
 .motion-dialog-backdrop {
-  transition: opacity 160ms var(--motion-ease);
+  transition: opacity 200ms var(--motion-ease);
 }
 
 .motion-dialog-backdrop[data-starting-style] {
@@ -668,14 +668,14 @@ body {
 
 .motion-dialog-backdrop[data-ending-style] {
   opacity: 0;
-  transition-duration: 120ms;
+  transition-duration: 140ms;
 }
 
 .motion-dialog-panel {
   transform-origin: center;
   transition:
-    transform 180ms var(--motion-ease),
-    opacity 180ms var(--motion-ease);
+    transform 240ms var(--motion-ease),
+    opacity 240ms var(--motion-ease);
 }
 
 .motion-dialog-panel[data-starting-style] {
@@ -686,13 +686,13 @@ body {
 .motion-dialog-panel[data-ending-style] {
   opacity: 0;
   transform: scale(0.98);
-  transition-duration: 120ms;
+  transition-duration: 140ms;
 }
 
 .motion-sheet-panel {
   transition:
-    transform 240ms var(--motion-ease),
-    opacity 180ms var(--motion-ease);
+    transform 300ms var(--motion-ease),
+    opacity 220ms var(--motion-ease);
 }
 
 .motion-sheet-panel[data-starting-style] {
@@ -703,15 +703,15 @@ body {
 .motion-sheet-panel[data-ending-style] {
   opacity: 0;
   transform: translateY(100%);
-  transition-duration: 150ms;
+  transition-duration: 140ms;
 }
 
 @media (min-width: 640px) {
   .motion-sheet-panel {
     transform-origin: center;
     transition:
-      transform 180ms var(--motion-ease),
-      opacity 180ms var(--motion-ease);
+      transform 240ms var(--motion-ease),
+      opacity 240ms var(--motion-ease);
   }
 
   .motion-sheet-panel[data-starting-style] {
@@ -722,8 +722,26 @@ body {
   .motion-sheet-panel[data-ending-style] {
     opacity: 0;
     transform: scale(0.98);
-    transition-duration: 120ms;
+    transition-duration: 140ms;
   }
+}
+
+/* Hover suave em cards clicáveis (180ms em transform e box-shadow, somente em ponteiro fino) */
+.motion-card-hover {
+  transition:
+    transform 180ms var(--motion-ease),
+    box-shadow 180ms var(--motion-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .motion-card-hover:hover {
+    transform: translateY(-1.5px);
+  }
+}
+
+/* Feedback tátil sutil em botões do painel (afunda 1px no active) */
+.dashboard-shell button:not(:disabled):active {
+  transform: translateY(1px);
 }
 
 /* Submenus da sidebar via grid-template-rows (sem animar height) */

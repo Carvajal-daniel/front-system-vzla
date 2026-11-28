@@ -370,7 +370,7 @@ function CompanyAddressCard({ countryCode, settings, disabled }: {
         setEditingAddress(false);
       });
     }}>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div data-motion="fade" className="grid gap-3 sm:grid-cols-2">
         {"postalCode" in address ? addressFields.map((key, index) => <Field key={key} label={addressLabels[index]}>
           <input className={field} value={address[key]} maxLength={key === "postalCode" ? 9 : 120} required={key === "street" || key === "city"}
             ref={key === "number" ? numberField : undefined} inputMode={key === "postalCode" ? "numeric" : undefined}

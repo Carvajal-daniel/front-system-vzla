@@ -359,7 +359,7 @@ export function AgendaReportPanel() {
       ) : (
         <>
           {/* Bento Grid: Cards de Resumo Principal */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div data-motion="stagger" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium text-ink-muted">Total de Agendamentos</span>

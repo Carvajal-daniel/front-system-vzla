@@ -1,7 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { useBarGrow } from "@/lib/motion";
+import { useState } from "react";
 import {
   Check,
   CheckCheck,
@@ -53,13 +52,6 @@ export function GuidedAiConfigurator({
   const configuredCount = countConfiguredTopics(config);
   const allConfigured = configuredCount === 6;
   const progressPercent = Math.round((configuredCount / 6) * 100);
-  const progressBarRef = useRef<HTMLDivElement | null>(null);
-
-  useBarGrow(progressBarRef, {
-    axis: "x",
-    duration: 0.4,
-    ready: !allConfigured,
-  });
 
   const topics: Array<{
     id: GuidedTopicId;
@@ -267,9 +259,9 @@ export function GuidedAiConfigurator({
         </div>
 
         {!allConfigured && (
-          <div ref={progressBarRef} className="h-1.5 w-full overflow-hidden rounded-full border border-border-subtle bg-subtle">
+          <div className="h-1.5 w-full overflow-hidden rounded-full border border-border-subtle bg-subtle">
             <div
-              data-motion-bar
+              data-motion="bar"
               className="h-full w-full origin-left rounded-full bg-accent transition-transform duration-300"
               style={{ transform: `scaleX(${progressPercent / 100})` }}
             />
@@ -278,7 +270,7 @@ export function GuidedAiConfigurator({
       </div>
 
       {/* Lista clicável dos 6 tópicos: cartões neutros, título em até 2 linhas, índice discreto */}
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <div data-motion="stagger" className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {topics.map((topic) => {
           const Icon = topic.icon;
           const done = isTopicConfigured(config, topic.id);

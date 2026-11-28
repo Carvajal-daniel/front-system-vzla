@@ -412,7 +412,7 @@ export default function ClientsPage() {
       </div>
 
       {/* 3 KPIs */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div data-motion="stagger" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="flex min-h-24 flex-col justify-between gap-2 rounded-2xl border border-border-subtle bg-surface px-4 py-3 shadow-xs">
           <span className="text-xs font-semibold text-ink-muted">
             Total de clientes
@@ -520,7 +520,7 @@ export default function ClientsPage() {
                   <th scope="col" className="py-2.5 pr-3 pl-1 text-right font-semibold">Ações</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border-subtle/50">
+              <tbody data-motion="list" className="divide-y divide-border-subtle/50">
                 {filteredClients.map((client) => {
                   const waLink = clientWhatsAppUrl(client.phone, timezone === "America/Caracas" ? "+58" : "+55");
                   const birthday = settings.birthdayRadar && birthdayClients.has(client.id);

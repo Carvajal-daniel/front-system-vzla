@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -19,7 +19,6 @@ import {
 import { getCurrencyFormatter } from "@/lib/format";
 import { usePrivacy } from "@/lib/privacy-context";
 import { maskCurrency } from "@/components/ui/sensitive-value";
-import { useBarGrow, useReveal } from "@/lib/motion";
 
 interface ExecutiveKpisSectionProps {
   from: string;
@@ -31,11 +30,6 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
   const [data, setData] = useState<ExecutiveDashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [rankingTab, setRankingTab] = useState<"services" | "professionals">("services");
-  const kpiCardsRef = useRef<HTMLDivElement | null>(null);
-  const splitBarRef = useRef<HTMLDivElement | null>(null);
-
-  useReveal(kpiCardsRef, { ready: Boolean(data), y: 8, stagger: 0.04, maxItems: 8 });
-  useBarGrow(splitBarRef, { axis: "x", duration: 0.4, stagger: 0.05, ready: Boolean(data) });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -96,9 +90,9 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
       </div>
 
       {/* Linha 1: 3 KPIs Executivos */}
-      <div ref={kpiCardsRef} className="grid gap-4 md:grid-cols-3">
+      <div data-motion="stagger" className="grid gap-4 md:grid-cols-3">
         {/* Card 1: Receita Avulsa vs. MRR do Clube VIP */}
-        <article data-motion-reveal className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs space-y-3">
+        <article className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs space-y-3">
           <div className="flex items-start justify-between gap-2">
             <div>
               <p className="text-xs font-semibold text-ink-secondary">Receita Avulsa vs. MRR Clube VIP</p>
@@ -111,15 +105,15 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
             </span>
           </div>
 
-          <div ref={splitBarRef} className="h-2 w-full overflow-hidden rounded-full bg-subtle flex">
+          <div className="h-2 w-full overflow-hidden rounded-full bg-subtle flex">
             <div
-              data-motion-bar
+              data-motion="bar"
               className="h-full origin-left bg-[var(--status-warning)]"
               style={{ width: `${clubPct}%` }}
               title={`MRR Clube VIP: ${clubPct}%`}
             />
             <div
-              data-motion-bar
+              data-motion="bar"
               className="h-full origin-left bg-accent"
               style={{ width: `${avulsaPct}%` }}
               title={`Receita Avulsa: ${avulsaPct}%`}

@@ -19,7 +19,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
 import { Toaster } from "sonner";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Ban,
   CalendarDays,
@@ -54,7 +54,12 @@ import { NotificationsBell } from "@/components/ui/notifications-bell";
 import { PlanUsagePopover } from "@/components/ui/plan-usage-popover";
 import { StatusDot } from "@/components/ui/status-badge";
 import { FloatingAssistantButton } from "@/components/ui/floating-assistant-button";
+import { PageMotion } from "@/components/ui/page-motion";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
+import { gsap, MOTION, REDUCED_MOTION_QUERY, useGSAP } from "@/lib/motion";
+
+// Controla entrada única do shell (sidebar + header) por sessão
+let ownerShellAnimated = false;
 
 // Regra B4: item ativo da sidebar sem barra lateral — superfície elevada neutra + borda sutil + texto semibold + ícone no acento
 const sidebarActive =
@@ -181,7 +186,39 @@ function getInitials(name: string): string {
 
 export function OwnerShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const shellRef = useRef<HTMLDivElement | null>(null);
   const reducedMotion = useReducedMotion();
+
+  // Entrada inicial única do shell por sessão (header fade + sidebar 8px da esquerda)
+  useGSAP(
+    () => {
+      if (ownerShellAnimated || !shellRef.current) return;
+      ownerShellAnimated = true;
+      const mm = gsap.matchMedia();
+      mm.add(REDUCED_MOTION_QUERY, () => {
+        const header = shellRef.current?.querySelector<HTMLElement>("[data-shell-header]");
+        const sidebar = shellRef.current?.querySelector<HTMLElement>("[data-shell-sidebar]");
+        if (header) {
+          gsap.from(header, {
+            opacity: 0,
+            duration: MOTION.duration.shellHeader,
+            ease: MOTION.ease.enter,
+            clearProps: "opacity",
+          });
+        }
+        if (sidebar) {
+          gsap.from(sidebar, {
+            opacity: 0,
+            x: -8,
+            duration: MOTION.duration.shellSidebar,
+            ease: MOTION.ease.enter,
+            clearProps: "opacity,transform",
+          });
+        }
+      });
+    },
+    { scope: shellRef },
+  );
   const { t, locale, setLocale } = useLocale();
   const { mode, palette, setMode, setPalette } = useTheme();
   const { session, logout } = useSession();
@@ -580,6 +617,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
 
   return (
     <div
+      ref={shellRef}
       data-palette={palette}
       data-theme={mode}
       className={[
@@ -934,6 +972,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
       <div className="flex min-h-0 min-w-0 flex-1">
         {/* Sidebar retrátil à esquerda (desktop — largura 264px aberta, 76px recolhida) */}
         <motion.aside
+          data-shell-sidebar
           initial={false}
           animate={{ width: collapsed ? 76 : 264 }}
           transition={{
@@ -1328,9 +1367,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
             {isAgendaPage ? (
               children
             ) : (
-              <div key={pathname} className="motion-page-enter">
-                {children}
-              </div>
+              <PageMotion pathname={pathname}>{children}</PageMotion>
             )}
           </main>
         </div>

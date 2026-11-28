@@ -311,7 +311,7 @@ export function TeamPanel() {
       </div>
 
       {/* 4 Cards de KPIs Consolidados */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div data-motion="stagger" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="rounded-2xl border border-border-subtle bg-surface p-4 flex items-center gap-3.5 transition-colors">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-subtle text-ink-secondary">
             <Users className="h-5 w-5" />
@@ -455,7 +455,7 @@ export function TeamPanel() {
           }
         />
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+        <div data-motion="list" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
           {filteredCollaborators.map((collab) => {
             const avatarSrc = resolveCollaboratorAvatarUrl(collab.avatarUrl);
             const isActive = collab.status

@@ -793,6 +793,7 @@ function OwnerAssistantContent() {
       {/* CONTEÚDO DA ABA PERGUNTAR (atalhos rápidos quando ainda não há conversa) */}
       {activeTab === "ask" && !inConversation && (
         <section
+          data-motion="stagger"
           aria-label="Sugestões para começar"
           className="mx-auto grid w-full max-w-[768px] gap-3 sm:grid-cols-3"
         >
@@ -918,7 +919,7 @@ function OwnerAssistantContent() {
               </p>
             </div>
           ) : (
-            <div className="grid gap-3 md:grid-cols-2">
+            <div data-motion="stagger" className="grid gap-3 md:grid-cols-2">
               {filteredInsights.map((insight) => {
                 const isDismissing = dismissingId === insight.id;
                 return (
@@ -976,7 +977,7 @@ function OwnerAssistantContent() {
 
       {/* CONTEÚDO DA ABA ANALISAR */}
       {activeTab === "analyze" && (
-        <section aria-label="Análises rápidas" className="grid gap-4 md:grid-cols-3">
+        <section data-motion="stagger" aria-label="Análises rápidas" className="grid gap-4 md:grid-cols-3">
           {ANALYZE_CARDS.map((card) => {
             const state = analyzeState[card.id];
             return (

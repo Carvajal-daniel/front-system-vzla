@@ -377,7 +377,7 @@ export default function OwnerInteligenciaPage() {
       </header>
 
       {/* 4 KPIs neutros */}
-      <section aria-label="Indicadores de inteligência" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section data-motion="stagger" aria-label="Indicadores de inteligência" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-xl border border-border-subtle bg-surface p-5 shadow-xs">
           <div className="flex items-center justify-between gap-2 text-xs font-medium text-ink-secondary">
             <span>Receita gerada pela IA</span>
@@ -522,7 +522,7 @@ export default function OwnerInteligenciaPage() {
             </p>
           </div>
         ) : (
-          <div className="space-y-3">
+          <div data-motion="list" className="space-y-3">
             {highChanceLeads.slice(0, 10).map(renderLeadRow)}
           </div>
         )}
