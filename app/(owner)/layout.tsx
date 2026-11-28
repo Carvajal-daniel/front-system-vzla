@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { AuthGuard } from "@/components/ui/auth-guard";
+import { ownerUiFont } from "../owner-font";
 import { OwnerShell } from "./_components/owner-shell";
 
 export const instant = false;
@@ -13,7 +14,9 @@ export const metadata: Metadata = {
 export default function OwnerLayout({ children }: { children: ReactNode }) {
   return (
     <AuthGuard requiredRole="OWNER">
-      <OwnerShell>{children}</OwnerShell>
+      <div className={`${ownerUiFont.variable} owner-font-scope`}>
+        <OwnerShell fontClassName={ownerUiFont.variable}>{children}</OwnerShell>
+      </div>
     </AuthGuard>
   );
 }

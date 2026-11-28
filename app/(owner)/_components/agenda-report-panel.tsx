@@ -359,7 +359,7 @@ export function AgendaReportPanel() {
       ) : (
         <>
           {/* Bento Grid: Cards de Resumo Principal */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div data-motion="stagger" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-medium text-ink-muted">Total de Agendamentos</span>
@@ -547,7 +547,7 @@ export function AgendaReportPanel() {
                     >
                       <div className="flex items-center justify-between gap-3">
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="grid size-6 place-items-center rounded-full bg-accent/10 text-[11px] font-bold text-accent shrink-0">
+                          <span className="grid size-6 place-items-center rounded-full border border-border-subtle bg-subtle text-xs font-semibold text-ink tabular-nums shrink-0">
                             {index + 1}
                           </span>
                           {collab.avatarUrl ? (

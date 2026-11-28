@@ -16,12 +16,12 @@ import {
   QrCode,
   RefreshCw,
   ShieldAlert,
-  Sparkles,
   Trash2,
   VolumeX,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { StatusBadge } from "@/components/ui/status-badge";
 import type {
   ConnectEvolutionResponse,
   EvolutionConnectionStatus,
@@ -142,20 +142,20 @@ export function WhatsAppConnectionWizard({
   const progressPct = Math.max(0, Math.min(100, (secondsLeft / QR_TTL_SECONDS) * 100));
 
   return (
-    <section className="rounded-2xl border border-emerald-500/25 bg-surface p-5 sm:p-6 shadow-xs space-y-6">
+    <section className="space-y-6 rounded-2xl border border-border-subtle bg-surface p-5 sm:p-6 shadow-xs">
       {/* Cabeçalho e stepper */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border-subtle pb-4">
-        <div className="space-y-1">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-500">
-            <Sparkles size={12} />
-            {isConnected
-              ? es
+        <div className="space-y-1.5">
+          <StatusBadge
+            tone={isConnected ? "success" : "accent"}
+            label={
+              isConnected
                 ? "Canal Conectado"
-                : "Canal Conectado"
-              : es
-                ? `Asistente de Conexión · Etapa ${step} de 2`
-                : `Assistente de Conexão · Etapa ${step} de 2`}
-          </div>
+                : es
+                  ? `Asistente de Conexión · Etapa ${step} de 2`
+                  : `Assistente de Conexão · Etapa ${step} de 2`
+            }
+          />
           <h2 className="text-base sm:text-lg font-bold text-ink">
             {isConnected
               ? es
@@ -173,25 +173,27 @@ export function WhatsAppConnectionWizard({
 
         <div className="flex items-center gap-2">
           {!isConnected && (
-            <div className="flex items-center gap-1.5">
+            <div className="inline-flex items-center gap-1 rounded-xl border border-border-subtle bg-canvas/50 p-1">
               <button
                 type="button"
+                aria-pressed={step === 1}
                 onClick={() => setStep(1)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer sm:min-h-8 ${
                   step === 1
-                    ? "bg-emerald-500 text-slate-950"
-                    : "bg-subtle text-ink-secondary hover:text-ink"
+                    ? "bg-accent text-accent-ink shadow-xs"
+                    : "text-ink-secondary hover:bg-subtle hover:text-ink"
                 }`}
               >
-                1. {es ? "Modo" : "Modo"}
+                1. Modo
               </button>
               <button
                 type="button"
+                aria-pressed={step === 2}
                 onClick={() => setStep(2)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer sm:min-h-8 ${
                   step === 2
-                    ? "bg-emerald-500 text-slate-950"
-                    : "bg-subtle text-ink-secondary hover:text-ink"
+                    ? "bg-accent text-accent-ink shadow-xs"
+                    : "text-ink-secondary hover:bg-subtle hover:text-ink"
                 }`}
               >
                 2. {es ? "Conexión" : "Conexão"}
@@ -204,7 +206,7 @@ export function WhatsAppConnectionWizard({
               variant="outline"
               size="sm"
               onClick={onClose}
-              className="rounded-xl text-xs font-semibold"
+              className="min-h-11 rounded-xl text-xs font-semibold cursor-pointer sm:min-h-9"
             >
               {es ? "Ocultar" : "Ocultar"}
             </Button>
@@ -215,10 +217,10 @@ export function WhatsAppConnectionWizard({
       {/* TELA DE SUCESSO QUANDO CONECTADO */}
       {isConnected ? (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-5 space-y-4">
+          <div className="space-y-4 rounded-2xl border border-border-subtle bg-subtle/40 p-5">
             <div className="flex items-start gap-3">
-              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-emerald-500/20 text-emerald-500">
-                <CheckCircle2 size={22} />
+              <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-border-subtle bg-surface text-ink-secondary">
+                <CheckCircle2 size={20} aria-hidden="true" />
               </span>
               <div className="space-y-1">
                 <p className="text-sm font-bold text-ink">
@@ -231,8 +233,8 @@ export function WhatsAppConnectionWizard({
                     ? "Número activo respondiendo en tiempo real:"
                     : "Número ativo operando em tempo real:"}
                 </p>
-                <p className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-canvas/70 px-3 py-1 font-mono text-sm font-semibold text-emerald-500">
-                  {phoneNumber ?? (es ? "Número sincronizado" : "Número sincronizado")}
+                <p className="inline-flex items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 py-1 text-sm font-semibold text-ink tabular-nums">
+                  {phoneNumber ?? "Número sincronizado"}
                 </p>
               </div>
             </div>
@@ -243,7 +245,7 @@ export function WhatsAppConnectionWizard({
                 variant="outline"
                 size="sm"
                 onClick={() => setStep(1)}
-                className="rounded-xl text-xs font-semibold"
+                className="min-h-11 rounded-xl text-xs font-semibold cursor-pointer sm:min-h-9"
               >
                 {es ? "Cambiar modo (IA / Recordatorios)" : "Alterar modo (IA / Lembretes)"}
               </Button>
@@ -252,19 +254,19 @@ export function WhatsAppConnectionWizard({
                 variant="outline"
                 size="sm"
                 onClick={() => void onRefreshStatus()}
-                className="rounded-xl text-xs font-semibold"
+                className="min-h-11 rounded-xl text-xs font-semibold cursor-pointer sm:min-h-9"
               >
-                <RefreshCw size={13} />
-                {es ? "Sincronizar" : "Sincronizar"}
+                <RefreshCw size={13} aria-hidden="true" />
+                Sincronizar
               </Button>
             </div>
           </div>
 
           {/* Card de Contatos Silenciados (não clientes) */}
-          <div className="rounded-2xl border border-border-subtle bg-canvas/40 p-5 space-y-3.5">
+          <div className="space-y-3.5 rounded-2xl border border-border-subtle bg-canvas/40 p-5">
             <div className="flex items-start gap-2.5">
-              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-subtle text-ink-secondary">
-                <VolumeX size={16} />
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-border-subtle bg-subtle text-ink-secondary">
+                <VolumeX size={16} aria-hidden="true" />
               </span>
               <div>
                 <h3 className="text-sm font-bold text-ink">
@@ -289,7 +291,7 @@ export function WhatsAppConnectionWizard({
                 value={mutedLabel}
                 onChange={(e) => setMutedLabel(e.target.value)}
                 placeholder={es ? "Nombre (ej. Proveedor)" : "Nome (ex.: Fornecedor)"}
-                className="h-9 rounded-xl border border-border-subtle bg-surface px-3 text-xs text-ink placeholder:text-ink-muted focus:border-emerald-500 focus:outline-none"
+                className="h-10 rounded-xl border border-border-subtle bg-surface px-3 text-xs text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none sm:h-9"
               />
               <input
                 type="tel"
@@ -297,25 +299,25 @@ export function WhatsAppConnectionWizard({
                 value={mutedPhone}
                 onChange={(e) => setMutedPhone(e.target.value)}
                 placeholder="+55 11 99999-0000"
-                className="h-9 rounded-xl border border-border-subtle bg-surface px-3 font-mono text-xs text-ink placeholder:text-ink-muted focus:border-emerald-500 focus:outline-none"
+                className="h-10 rounded-xl border border-border-subtle bg-surface px-3 text-xs text-ink tabular-nums placeholder:text-ink-muted focus:border-accent focus:outline-none sm:h-9"
               />
               <Button
                 type="submit"
                 size="sm"
                 disabled={addingMuted}
-                className="h-9 rounded-xl bg-emerald-500 text-slate-950 hover:bg-emerald-400 text-xs font-semibold"
+                className="min-h-11 rounded-xl bg-accent text-xs font-semibold text-accent-ink hover:bg-accent-hover cursor-pointer sm:min-h-9"
               >
                 {addingMuted ? (
-                  <Loader2 size={13} className="animate-spin" />
+                  <Loader2 size={13} className="animate-spin" aria-hidden="true" />
                 ) : (
-                  <Plus size={14} />
+                  <Plus size={14} aria-hidden="true" />
                 )}
-                {es ? "Silenciar" : "Silenciar"}
+                Silenciar
               </Button>
             </form>
 
             {mutedContacts.length === 0 ? (
-              <p className="text-[11px] text-ink-muted">
+              <p className="text-xs text-ink-muted">
                 {es
                   ? "Ningún contacto silenciado todavía."
                   : "Nenhum contato silenciado ainda."}
@@ -329,17 +331,17 @@ export function WhatsAppConnectionWizard({
                   >
                     <div className="min-w-0">
                       <span className="font-semibold text-ink">{item.label}</span>
-                      <span className="ml-2 font-mono text-[11px] text-ink-muted">
+                      <span className="ml-2 text-xs text-ink-muted tabular-nums">
                         {item.phone}
                       </span>
                     </div>
                     <button
                       type="button"
                       onClick={() => onRemoveMutedContact(item.id)}
-                      className="text-ink-muted hover:text-rose-500 transition-colors cursor-pointer"
+                      className="rounded-lg p-1.5 text-ink-muted hover:bg-subtle hover:text-[var(--status-danger)] transition-colors cursor-pointer"
                       aria-label={es ? "Eliminar" : "Remover"}
                     >
-                      <Trash2 size={13} />
+                      <Trash2 size={13} aria-hidden="true" />
                     </button>
                   </li>
                 ))}
@@ -354,20 +356,21 @@ export function WhatsAppConnectionWizard({
             {/* Opção A: Recepcionista IA */}
             <button
               type="button"
+              aria-pressed={selectedMode === "AI"}
               onClick={() => setSelectedMode("AI")}
-              className={`group flex flex-col justify-between rounded-2xl border p-5 text-left transition-all cursor-pointer ${
+              className={`group flex flex-col justify-between rounded-2xl border p-5 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                 selectedMode === "AI"
-                  ? "border-emerald-500 bg-emerald-500/10 ring-2 ring-emerald-500/20"
-                  : "border-border-subtle bg-canvas/40 hover:border-border-strong"
+                  ? "border-border-strong bg-subtle shadow-xs"
+                  : "border-border-subtle bg-surface hover:border-border-strong"
               }`}
             >
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="grid size-10 place-items-center rounded-xl bg-emerald-500/20 text-emerald-500">
-                    <Bot size={20} />
+                  <span className="grid size-10 place-items-center rounded-xl border border-border-subtle bg-surface text-ink-secondary">
+                    <Bot size={20} aria-hidden="true" />
                   </span>
-                  <span className="rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-500">
-                    {es ? "Recomendado" : "Recomendado"}
+                  <span className="rounded-full border border-border-subtle bg-surface px-2.5 py-0.5 text-xs font-semibold text-ink-secondary">
+                    Recomendado
                   </span>
                 </div>
                 <div>
@@ -382,19 +385,19 @@ export function WhatsAppConnectionWizard({
                 </div>
                 <ul className="space-y-1.5 pt-1 text-xs text-ink-secondary">
                   <li className="flex items-center gap-2">
-                    <Check size={14} className="text-emerald-500 shrink-0" />
+                    <Check size={14} className="shrink-0 text-ink-secondary" aria-hidden="true" />
                     {es
                       ? "Agendamiento y reprogramación en tiempo real"
                       : "Agendamento, remarcação e cancelamento automáticos"}
                   </li>
                   <li className="flex items-center gap-2">
-                    <Check size={14} className="text-emerald-500 shrink-0" />
+                    <Check size={14} className="shrink-0 text-ink-secondary" aria-hidden="true" />
                     {es
                       ? "Catálogo organizado y planes de suscripción"
                       : "Catálogo enxuto e divulgação de planos de assinatura"}
                   </li>
                   <li className="flex items-center gap-2">
-                    <Check size={14} className="text-emerald-500 shrink-0" />
+                    <Check size={14} className="shrink-0 text-ink-secondary" aria-hidden="true" />
                     {es
                       ? "Consume cuota de conversaciones IA del plan"
                       : "Consome cota de conversas IA do seu plano"}
@@ -406,19 +409,20 @@ export function WhatsAppConnectionWizard({
             {/* Opção B: Apenas Lembretes */}
             <button
               type="button"
+              aria-pressed={selectedMode === "REMINDERS_ONLY"}
               onClick={() => setSelectedMode("REMINDERS_ONLY")}
-              className={`group flex flex-col justify-between rounded-2xl border p-5 text-left transition-all cursor-pointer ${
+              className={`group flex flex-col justify-between rounded-2xl border p-5 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                 selectedMode === "REMINDERS_ONLY"
-                  ? "border-emerald-500 bg-emerald-500/10 ring-2 ring-emerald-500/20"
-                  : "border-border-subtle bg-canvas/40 hover:border-border-strong"
+                  ? "border-border-strong bg-subtle shadow-xs"
+                  : "border-border-subtle bg-surface hover:border-border-strong"
               }`}
             >
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="grid size-10 place-items-center rounded-xl bg-subtle text-ink-secondary">
-                    <BellRing size={20} />
+                  <span className="grid size-10 place-items-center rounded-xl border border-border-subtle bg-surface text-ink-secondary">
+                    <BellRing size={20} aria-hidden="true" />
                   </span>
-                  <span className="rounded-full border border-border-subtle bg-subtle px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-ink-secondary">
+                  <span className="rounded-full border border-border-subtle bg-surface px-2.5 py-0.5 text-xs font-semibold text-ink-secondary">
                     {es ? "Sin consumo IA" : "Sem consumo de IA"}
                   </span>
                 </div>
@@ -434,19 +438,19 @@ export function WhatsAppConnectionWizard({
                 </div>
                 <ul className="space-y-1.5 pt-1 text-xs text-ink-secondary">
                   <li className="flex items-center gap-2">
-                    <Check size={14} className="text-emerald-500 shrink-0" />
+                    <Check size={14} className="shrink-0 text-ink-secondary" aria-hidden="true" />
                     {es
                       ? "Recordatorios automáticos 24h y 2h antes"
                       : "Lembretes automáticos 24h e 2h antes do atendimento"}
                   </li>
                   <li className="flex items-center gap-2">
-                    <Check size={14} className="text-emerald-500 shrink-0" />
+                    <Check size={14} className="shrink-0 text-ink-secondary" aria-hidden="true" />
                     {es
                       ? "Encuesta de satisfacción (NPS 1 a 5) + Google Maps"
                       : "Pesquisa de satisfação (NPS 1 a 5) + link Google Maps"}
                   </li>
                   <li className="flex items-center gap-2">
-                    <Check size={14} className="text-emerald-500 shrink-0" />
+                    <Check size={14} className="shrink-0 text-ink-secondary" aria-hidden="true" />
                     {es
                       ? "0 consumo de cuota IA (tu equipo responde el chat)"
                       : "Zero consumo de cota IA (sua equipe responde o chat)"}
@@ -461,12 +465,12 @@ export function WhatsAppConnectionWizard({
               type="button"
               onClick={() => void handleContinueToStep2()}
               disabled={savingMode}
-              className="rounded-xl bg-emerald-500 text-slate-950 hover:bg-emerald-400 font-semibold text-xs px-5"
+              className="min-h-11 rounded-xl bg-accent px-5 text-xs font-semibold text-accent-ink hover:bg-accent-hover cursor-pointer sm:min-h-9"
             >
               {savingMode ? (
-                <Loader2 size={14} className="animate-spin" />
+                <Loader2 size={14} className="animate-spin" aria-hidden="true" />
               ) : (
-                <ArrowRight size={14} />
+                <ArrowRight size={14} aria-hidden="true" />
               )}
               {es
                 ? "Guardar modo y continuar a la conexión"
@@ -482,27 +486,29 @@ export function WhatsAppConnectionWizard({
             <div className="inline-flex rounded-xl border border-border-subtle bg-canvas/50 p-1">
               <button
                 type="button"
+                aria-pressed={pairMethod === "QR"}
                 onClick={() => setPairMethod("QR")}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer sm:min-h-8 ${
                   pairMethod === "QR"
-                    ? "bg-emerald-500 text-slate-950"
-                    : "text-ink-secondary hover:text-ink"
+                    ? "bg-accent text-accent-ink shadow-xs"
+                    : "text-ink-secondary hover:bg-subtle hover:text-ink"
                 }`}
               >
-                <QrCode size={14} />
+                <QrCode size={14} aria-hidden="true" />
                 {es ? "Leer QR Code" : "Ler QR Code"}
               </button>
               <button
                 type="button"
+                aria-pressed={pairMethod === "PAIRING_CODE"}
                 onClick={() => setPairMethod("PAIRING_CODE")}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer sm:min-h-8 ${
                   pairMethod === "PAIRING_CODE"
-                    ? "bg-emerald-500 text-slate-950"
-                    : "text-ink-secondary hover:text-ink"
+                    ? "bg-accent text-accent-ink shadow-xs"
+                    : "text-ink-secondary hover:bg-subtle hover:text-ink"
                 }`}
               >
-                <KeyRound size={14} />
-                {es ? "Código de Pareamento" : "Código de Pareamento"}
+                <KeyRound size={14} aria-hidden="true" />
+                Código de Pareamento
               </button>
             </div>
 
@@ -511,24 +517,28 @@ export function WhatsAppConnectionWizard({
               variant="outline"
               size="sm"
               onClick={() => setStep(1)}
-              className="rounded-xl text-xs font-semibold"
+              className="min-h-11 rounded-xl text-xs font-semibold cursor-pointer sm:min-h-9"
             >
-              <ArrowLeft size={13} />
+              <ArrowLeft size={13} aria-hidden="true" />
               {es ? "Volver a Etapa 1" : "Voltar para Etapa 1"}
             </Button>
           </div>
 
           {/* Aviso de boas práticas anti-bloqueio */}
-          <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 space-y-3">
+          <div className="space-y-3 rounded-2xl border border-border-subtle bg-subtle/60 p-4">
             <div className="flex items-start gap-2.5">
-              <ShieldAlert size={18} className="mt-0.5 shrink-0 text-amber-500" />
+              <ShieldAlert
+                size={18}
+                className="mt-0.5 shrink-0 text-[var(--status-warning)]"
+                aria-hidden="true"
+              />
               <div className="space-y-1 text-xs">
                 <p className="font-bold text-ink">
                   {es
                     ? "Buenas prácticas anti-bloqueo de WhatsApp"
                     : "Boas práticas anti-bloqueio do WhatsApp"}
                 </p>
-                <p className="text-ink-secondary leading-relaxed">
+                <p className="leading-relaxed text-ink-secondary">
                   {es
                     ? "Usa un número ya calentado (no chip recién estrenado), evita envíos masivos por este canal (usa Datafy/API Oficial para campañas) y mantén activas las respuestas solo para clientes que escriben primero."
                     : "Use um número já ativo (evite chip recém-comprado sem histórico), não faça disparos em massa por este canal (use o canal oficial para campanhas) e responda apenas clientes que iniciarem contato ou tiverem agendamento."}
@@ -536,12 +546,12 @@ export function WhatsAppConnectionWizard({
               </div>
             </div>
 
-            <label className="flex items-center gap-2.5 cursor-pointer select-none rounded-xl border border-amber-500/25 bg-surface/70 px-3 py-2 text-xs font-medium text-ink">
+            <label className="flex min-h-11 cursor-pointer select-none items-center gap-2.5 rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs font-medium text-ink">
               <input
                 type="checkbox"
                 checked={acceptedAntiBan}
                 onChange={(e) => setAcceptedAntiBan(e.target.checked)}
-                className="size-4 rounded accent-emerald-500 cursor-pointer"
+                className="size-4 cursor-pointer rounded accent-accent"
               />
               <span>
                 {es
@@ -552,18 +562,18 @@ export function WhatsAppConnectionWizard({
           </div>
 
           {/* Área de pareamento */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 items-center">
-            <div className="flex flex-col items-center justify-center rounded-2xl border border-border-subtle bg-canvas/50 p-6 text-center space-y-4">
+          <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-2">
+            <div className="flex flex-col items-center justify-center space-y-4 rounded-2xl border border-border-subtle bg-canvas/50 p-6 text-center">
               {!connectResult ? (
                 <>
-                  <span className="grid size-14 place-items-center rounded-2xl bg-emerald-500/15 text-emerald-500">
+                  <span className="grid size-14 place-items-center rounded-2xl border border-border-subtle bg-subtle text-ink-secondary">
                     {pairMethod === "QR" ? (
-                      <QrCode size={28} />
+                      <QrCode size={28} aria-hidden="true" />
                     ) : (
-                      <KeyRound size={28} />
+                      <KeyRound size={28} aria-hidden="true" />
                     )}
                   </span>
-                  <div className="space-y-1 max-w-xs">
+                  <div className="max-w-xs space-y-1">
                     <p className="text-sm font-bold text-ink">
                       {pairMethod === "QR"
                         ? es
@@ -583,14 +593,14 @@ export function WhatsAppConnectionWizard({
                     type="button"
                     disabled={!acceptedAntiBan || connecting}
                     onClick={() => void onGenerateConnection()}
-                    className="rounded-xl bg-emerald-500 text-slate-950 hover:bg-emerald-400 font-semibold text-xs px-5"
+                    className="min-h-11 rounded-xl bg-accent px-5 text-xs font-semibold text-accent-ink hover:bg-accent-hover cursor-pointer sm:min-h-9"
                   >
                     {connecting ? (
-                      <Loader2 size={14} className="animate-spin" />
+                      <Loader2 size={14} className="animate-spin" aria-hidden="true" />
                     ) : pairMethod === "QR" ? (
-                      <QrCode size={14} />
+                      <QrCode size={14} aria-hidden="true" />
                     ) : (
-                      <KeyRound size={14} />
+                      <KeyRound size={14} aria-hidden="true" />
                     )}
                     {pairMethod === "QR"
                       ? es
@@ -604,7 +614,7 @@ export function WhatsAppConnectionWizard({
               ) : pairMethod === "QR" ? (
                 <>
                   {connectResult.qrCodeBase64 ? (
-                    <div className="rounded-2xl border border-border-subtle bg-white p-3 shadow-sm">
+                    <div className="rounded-2xl border border-border-subtle bg-[var(--qr-surface)] p-3 shadow-sm">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={connectResult.qrCodeBase64}
@@ -613,8 +623,12 @@ export function WhatsAppConnectionWizard({
                       />
                     </div>
                   ) : (
-                    <div className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-500">
-                      <AlertTriangle size={15} />
+                    <div className="flex items-center gap-2 rounded-xl border border-border-subtle bg-subtle/60 px-4 py-3 text-xs text-ink">
+                      <AlertTriangle
+                        size={15}
+                        className="shrink-0 text-[var(--status-warning)]"
+                        aria-hidden="true"
+                      />
                       {es
                         ? "QR aún no disponible. Haz clic en renovar."
                         : "QR ainda não retornado. Clique em renovar."}
@@ -623,17 +637,17 @@ export function WhatsAppConnectionWizard({
 
                   {/* Barra de progresso de renovação 20s */}
                   <div className="w-full max-w-[230px] space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px] text-ink-muted">
+                    <div className="flex items-center justify-between text-xs text-ink-muted">
                       <span>
                         {es ? "Renovación automática" : "Renovação automática"}
                       </span>
-                      <span className="font-mono font-semibold text-emerald-500">
+                      <span className="font-semibold text-ink tabular-nums">
                         {secondsLeft}s
                       </span>
                     </div>
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-subtle">
                       <div
-                        className="h-full rounded-full bg-emerald-500 transition-all duration-1000 ease-linear"
+                        className="h-full rounded-full bg-accent transition-[width] duration-1000 ease-linear"
                         style={{ width: `${progressPct}%` }}
                       />
                     </div>
@@ -646,20 +660,21 @@ export function WhatsAppConnectionWizard({
                       size="sm"
                       disabled={connecting}
                       onClick={() => void onGenerateConnection()}
-                      className="rounded-xl text-xs font-semibold"
+                      className="min-h-11 rounded-xl text-xs font-semibold cursor-pointer sm:min-h-9"
                     >
                       <RefreshCw
                         size={13}
                         className={connecting ? "animate-spin" : ""}
+                        aria-hidden="true"
                       />
-                      {es ? "Renovar QR" : "Renovar QR"}
+                      Renovar QR
                     </Button>
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
                       onClick={() => void onRefreshStatus()}
-                      className="rounded-xl text-xs font-semibold"
+                      className="min-h-11 rounded-xl text-xs font-semibold cursor-pointer sm:min-h-9"
                     >
                       {es ? "Ya escaneé" : "Já escaneei"}
                     </Button>
@@ -668,11 +683,11 @@ export function WhatsAppConnectionWizard({
               ) : (
                 <>
                   <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
-                    {es ? "Código de Pareamento" : "Código de Pareamento"}
+                    Código de Pareamento
                   </p>
                   {connectResult.pairingCode ? (
-                    <div className="flex items-center gap-2 rounded-2xl border border-emerald-500/30 bg-surface px-5 py-3">
-                      <span className="font-mono text-xl font-bold tracking-widest text-emerald-500">
+                    <div className="flex items-center gap-2 rounded-2xl border border-border-subtle bg-surface px-5 py-3">
+                      <span className="font-mono text-xl font-bold tracking-widest text-ink">
                         {connectResult.pairingCode}
                       </span>
                       <button
@@ -688,7 +703,7 @@ export function WhatsAppConnectionWizard({
                         className="rounded-lg p-1.5 text-ink-secondary hover:bg-subtle hover:text-ink cursor-pointer"
                         aria-label="Copiar"
                       >
-                        <Copy size={15} />
+                        <Copy size={15} aria-hidden="true" />
                       </button>
                     </div>
                   ) : (
@@ -706,11 +721,12 @@ export function WhatsAppConnectionWizard({
                       size="sm"
                       disabled={connecting}
                       onClick={() => void onGenerateConnection()}
-                      className="rounded-xl text-xs font-semibold"
+                      className="min-h-11 rounded-xl text-xs font-semibold cursor-pointer sm:min-h-9"
                     >
                       <RefreshCw
                         size={13}
                         className={connecting ? "animate-spin" : ""}
+                        aria-hidden="true"
                       />
                       {es ? "Generar nuevo código" : "Gerar novo código"}
                     </Button>
@@ -719,7 +735,7 @@ export function WhatsAppConnectionWizard({
                       variant="outline"
                       size="sm"
                       onClick={() => void onRefreshStatus()}
-                      className="rounded-xl text-xs font-semibold"
+                      className="min-h-11 rounded-xl text-xs font-semibold cursor-pointer sm:min-h-9"
                     >
                       {es ? "Verificar conexión" : "Verificar conexão"}
                     </Button>
@@ -735,7 +751,7 @@ export function WhatsAppConnectionWizard({
               </p>
               <ol className="space-y-3 text-xs text-ink-secondary">
                 <li className="flex items-start gap-3">
-                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-emerald-500/15 font-mono text-xs font-bold text-emerald-500">
+                  <span className="grid size-6 shrink-0 place-items-center rounded-full border border-border-subtle bg-subtle text-xs font-semibold text-ink tabular-nums">
                     1
                   </span>
                   <span>
@@ -748,7 +764,7 @@ export function WhatsAppConnectionWizard({
                   </span>
                 </li>
                 <li className="flex items-start gap-3">
-                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-emerald-500/15 font-mono text-xs font-bold text-emerald-500">
+                  <span className="grid size-6 shrink-0 place-items-center rounded-full border border-border-subtle bg-subtle text-xs font-semibold text-ink tabular-nums">
                     2
                   </span>
                   <span>
@@ -762,7 +778,7 @@ export function WhatsAppConnectionWizard({
                   </span>
                 </li>
                 <li className="flex items-start gap-3">
-                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-emerald-500/15 font-mono text-xs font-bold text-emerald-500">
+                  <span className="grid size-6 shrink-0 place-items-center rounded-full border border-border-subtle bg-subtle text-xs font-semibold text-ink tabular-nums">
                     3
                   </span>
                   <span>

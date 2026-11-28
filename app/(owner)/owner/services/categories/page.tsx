@@ -126,7 +126,7 @@ export default function ServiceCategoriesPage() {
                   <tr key={cat.id} className="hover:bg-canvas/30 transition-colors">
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-2">
-                        <span className="grid size-7 place-items-center rounded-lg bg-accent/15 text-accent">
+                        <span className="grid size-7 place-items-center rounded-lg border border-border-subtle bg-subtle text-ink-secondary">
                           <Tag size={13} />
                         </span>
                         <span className="font-semibold text-ink text-sm">{cat.name}</span>

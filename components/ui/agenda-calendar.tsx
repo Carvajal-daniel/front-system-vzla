@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { ChevronLeft, ChevronRight, LockKeyhole, Plus, TriangleAlert } from "lucide-react";
+import { ChevronLeft, ChevronRight, HelpCircle, LockKeyhole, Plus, TriangleAlert } from "lucide-react";
 import {
   agendaClock,
   agendaMonth,
@@ -27,8 +27,13 @@ import { ProfessionalAvatar, type AgendaPerson } from "./agenda-controls";
 import { BarberOperationsMenu } from "./barber-operations-menu";
 import type { CascadeDelayMinutes } from "@/lib/operations-api";
 
-const arrow = "grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-ink-secondary hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-accent";
-const closedSurface = "bg-[color-mix(in_srgb,var(--status-danger-bg)_60%,var(--surface-elevated))]";
+const arrow = "grid min-h-11 min-w-11 shrink-0 cursor-pointer place-items-center rounded-lg text-ink-secondary transition-colors hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-accent lg:min-h-9 lg:min-w-9 lg:size-9";
+const closedSurface = "bg-subtle/80";
+
+function formatShortHour(minute: number): string {
+  const h = String(Math.floor(minute / 60)).padStart(2, "0");
+  return `${h}h`;
+}
 
 function formatMinute(minute: number): string {
   const h = String(Math.floor(minute / 60)).padStart(2, "0");
@@ -61,21 +66,49 @@ export function AgendaMonthGrid({ month, selected, today, company, counts, avail
   const spacious = !!renderDay;
   const sidebar = !spacious && !booking;
   const monthLabel = formatAgendaDay(start, locale, { month: "long", year: "numeric" });
+  const legendHint = locale === "es"
+    ? "Anillo de acento: hoy · Sólido: seleccionado · Punto neutro: con citas · Tachado: cerrado"
+    : "Anel no acento: hoje · Sólido: selecionado · Ponto neutro: com agendamentos · Tachado: empresa fechada";
 
-  return <section aria-label={`${copy.calendar} · ${monthLabel}`} className={spacious ? "overflow-hidden rounded-2xl border border-border-subtle bg-surface" : "min-w-0"}>
+  return <section aria-label={`${copy.calendar} · ${monthLabel}`} className={spacious ? "min-w-0 overflow-hidden rounded-2xl border border-border-subtle bg-surface" : "min-w-0"}>
     {onMonth && <div className="mb-2 flex items-center justify-between gap-1">
-      <h3 className={`min-w-0 font-semibold text-ink first-letter:uppercase ${sidebar ? "text-xs" : "text-sm"}`}>{monthLabel}</h3>
-      <div className="flex shrink-0">
+      <div className="flex min-w-0 items-center gap-1">
+        <h3 className="min-w-0 truncate text-sm font-semibold text-ink first-letter:uppercase">{monthLabel}</h3>
+        {sidebar && (
+          <span
+            title={legendHint}
+            aria-label={legendHint}
+            tabIndex={0}
+            className="grid size-6 shrink-0 cursor-help place-items-center rounded-md text-ink-muted hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <HelpCircle size={14} aria-hidden="true" />
+          </span>
+        )}
+      </div>
+      <div className="flex shrink-0 items-center gap-0.5">
         <button type="button" className={arrow} aria-label={copy.previous} onClick={() => onMonth(shiftAgendaMonth(month, -1))}><ChevronLeft size={16} /></button>
         <button type="button" className={arrow} aria-label={copy.next} onClick={() => onMonth(shiftAgendaMonth(month, 1))}><ChevronRight size={16} /></button>
       </div>
     </div>}
-    <div className={`grid grid-cols-7 ${spacious ? "border-b border-border-subtle bg-subtle/45" : "gap-px"}`}>
-      {days.slice(0, 7).map((date) => <div key={date} className={`text-center text-[10px] font-semibold uppercase tracking-wide text-ink-muted sm:text-[11px] ${sidebar ? "py-1" : "py-2"}`}>
-        {formatAgendaDay(date, locale, { weekday: "short" }).replace(/\.$/, "")}
-      </div>)}
+    <div className={`grid grid-cols-7 ${spacious ? "border-b border-border-subtle bg-subtle/45" : "gap-0.5"}`}>
+      {days.slice(0, 7).map((date) => {
+        const narrow = formatAgendaDay(date, locale, { weekday: "narrow" }).toUpperCase();
+        const short = formatAgendaDay(date, locale, { weekday: "short" }).replace(/\.$/, "");
+        return (
+          <div key={date} className={`text-center text-xs font-medium text-ink-muted ${sidebar ? "py-1" : "py-2"}`}>
+            {spacious ? (
+              <>
+                <span className="sm:hidden">{narrow}</span>
+                <span className="hidden capitalize sm:inline">{short}</span>
+              </>
+            ) : (
+              narrow
+            )}
+          </div>
+        );
+      })}
     </div>
-    <div className={`grid grid-cols-7 ${spacious ? "gap-px bg-border-subtle" : "gap-px"}`}>
+    <div className={`grid grid-cols-7 ${spacious ? "gap-px bg-border-subtle" : "gap-0.5"}`}>
       {days.map((date) => {
         const { closed } = companyDay(company, date);
         const count = counts?.get(date) ?? 0;
@@ -87,40 +120,63 @@ export function AgendaMonthGrid({ month, selected, today, company, counts, avail
           count > 0 && `${count} ${copy.appointments.toLowerCase()}`,
           booking && !closed && available !== undefined && (hasSlot ? copy.available : copy.unavailable)].filter(Boolean).join(" · ");
         const tone = sidebar
-          ? active ? "bg-accent font-bold text-accent-ink"
-            : date === today ? "bg-accent-soft text-accent"
-            : outside ? "text-ink-muted" : "text-ink"
-          : closed ? `bg-[var(--status-danger-bg)] font-semibold text-[var(--status-danger-ink)] ring-inset focus-visible:outline-[var(--status-danger-ink)] ${active ? "ring-2 ring-[var(--status-danger-ink)]" : "ring-1 ring-[var(--status-danger-border)]"}`
-          : active ? "bg-accent text-accent-ink"
-          : hasSlot || date === today ? "bg-accent-soft text-accent"
-          : outside || disabled ? "text-ink-muted" : "text-ink";
+          ? active
+            ? "bg-accent font-semibold text-accent-ink"
+            : date === today
+              ? "ring-2 ring-inset ring-accent font-semibold text-ink"
+              : closed
+                ? "text-ink-muted line-through opacity-55"
+                : outside
+                  ? "text-ink-muted opacity-55"
+                  : "text-ink hover:bg-subtle"
+          : closed
+            ? `bg-subtle/75 text-ink-muted line-through ${active ? "ring-2 ring-accent" : ""}`
+            : active
+              ? "bg-accent font-semibold text-accent-ink"
+              : date === today
+                ? "ring-2 ring-inset ring-accent font-semibold text-ink"
+                : hasSlot
+                  ? "bg-accent-soft text-accent"
+                  : outside || disabled
+                    ? "text-ink-muted"
+                    : "text-ink hover:bg-subtle";
         const button = <button key={date} type="button" disabled={disabled} aria-label={label} title={label} data-agenda-date={date} data-closed={closed || undefined}
           aria-pressed={active} aria-current={date === today ? "date" : undefined} onClick={() => onSelect(date)}
-          className={`relative flex min-w-0 cursor-pointer items-center justify-center rounded-lg text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-offset-1 disabled:cursor-not-allowed ${sidebar ? "leading-none" : ""} ${closed && !sidebar ? "" : "focus-visible:outline-accent enabled:hover:ring-1 enabled:hover:ring-accent"} ${!closed && (!sidebar || !active) ? "font-medium" : ""} ${tone} ${spacious ? "size-7" : "aspect-square w-full"} ${outside && (sidebar ? !active : !closed) ? "opacity-55" : ""}`}>
+          className={`relative flex min-w-0 cursor-pointer items-center justify-center rounded-lg text-xs tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:cursor-not-allowed ${sidebar ? "h-9 w-full sm:h-10 leading-none" : spacious ? "size-8" : "h-9 w-full sm:h-10"} ${tone}`}>
           {Number(date.slice(-2))}
           {sidebar ? (
-            <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-[12%] flex justify-center gap-0.5">
-              {count > 0 && <i className={`size-1 rounded-full ${active ? "bg-current" : "bg-emerald-500"}`} />}
-              {closed && <i className={`size-1 rounded-full ${active ? "ring-1 ring-inset ring-current" : "bg-[var(--status-danger-ink)]/65"}`} />}
-            </span>
-          ) : count > 0 ? (
+            count > 0 && !closed ? (
+              <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-1 flex justify-center">
+                <i className={`size-1 rounded-full ${active ? "bg-accent-ink" : "bg-ink-muted"}`} />
+              </span>
+            ) : null
+          ) : count > 0 && !closed ? (
             <span
               aria-hidden="true"
-              className={`absolute bottom-0.5 h-1.5 w-1.5 rounded-full bg-[var(--status-success)] shadow-xs ${
-                active && !closed ? "ring-1 ring-white dark:ring-neutral-950" : ""
+              className={`absolute bottom-0.5 size-1 rounded-full ${
+                active ? "bg-accent-ink" : "bg-ink-muted"
               }`}
             />
           ) : hasSlot ? (
-            <span aria-hidden="true" className={`absolute bottom-0.5 h-1.5 w-1.5 rounded-full ${active && !closed ? "bg-current" : "bg-accent"}`} />
+            <span aria-hidden="true" className={`absolute bottom-0.5 size-1 rounded-full ${active ? "bg-accent-ink" : "bg-accent"}`} />
           ) : null}
         </button>;
-        return spacious ? <div key={date} className={`min-h-19 min-w-0 p-1.5 sm:min-h-29 sm:p-2 ${closed ? closedSurface : "bg-surface"}`}>
-          <div className="flex items-center justify-between gap-1">
-            {button}
-            {count > 0 && <span className="rounded-full bg-emerald-500/15 px-1.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">{count}</span>}
+        return spacious ? (
+          <div
+            key={date}
+            onClick={(event) => {
+              if ((event.target as HTMLElement).closest("button")) return;
+              onSelect(date);
+            }}
+            className={`min-h-18 min-w-0 cursor-pointer p-1.5 transition-colors hover:bg-subtle/35 sm:min-h-28 sm:p-2 ${closed ? closedSurface : "bg-surface"}`}
+          >
+            <div className="flex items-center justify-between gap-1">
+              {button}
+              {count > 0 && <span className="hidden rounded-full bg-subtle px-1.5 text-xs font-semibold text-ink-secondary tabular-nums md:inline">{count}</span>}
+            </div>
+            {renderDay(date)}
           </div>
-          {renderDay(date)}
-        </div> : button;
+        ) : button;
       })}
     </div>
   </section>;
@@ -260,22 +316,47 @@ export function AgendaTimeGrid({
   } | null>(null);
   const [selection, setSelection] = useState<{ column: string; start: number; end: number } | null>(null);
 
+  // Ao trocar de visão: Dia inicia sempre em scrollLeft 0; Semana rola apenas o contêiner para manter hoje/selecionado visível sem ficar atrás da coluna de horas.
   useEffect(() => {
     const viewport = viewportRef.current;
-    if (!viewport || days.length < 2) return;
-    function revealDay() {
-      const button = viewport?.querySelector(`button[data-agenda-date="${selected}"]`);
-      if (!viewport || !button) return;
-      const view = viewport.getBoundingClientRect();
-      const day = button.getBoundingClientRect();
-      const gutter = viewport.firstElementChild?.querySelector("[data-agenda-gutter]")?.getBoundingClientRect().width ?? 0;
-      if (day.left < view.left + gutter || day.right > view.right) viewport.scrollLeft += day.left - view.left - gutter;
+    if (!viewport) return;
+
+    if (days.length < 2) {
+      viewport.scrollTo({ left: 0, behavior: "auto" });
+      return;
     }
-    revealDay();
-    const observer = new ResizeObserver(revealDay);
+
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const targetDate = days.includes(selected)
+      ? selected
+      : days.includes(today)
+        ? today
+        : days[0];
+
+    function revealDay(behavior: ScrollBehavior) {
+      if (!viewport || !targetDate) return;
+      const button = viewport.querySelector<HTMLElement>(
+        `button[data-agenda-date="${targetDate}"]`,
+      );
+      if (!button) return;
+      const gutter =
+        viewport.querySelector<HTMLElement>("[data-agenda-gutter]")?.offsetWidth ?? 0;
+      const desiredLeft = Math.max(0, button.offsetLeft - gutter);
+      const visibleLeft = viewport.scrollLeft;
+      const visibleRight = visibleLeft + viewport.clientWidth;
+      const buttonRight = button.offsetLeft + button.offsetWidth;
+      if (desiredLeft < visibleLeft || buttonRight > visibleRight) {
+        viewport.scrollTo({ left: desiredLeft, behavior });
+      }
+    }
+
+    revealDay(prefersReducedMotion ? "auto" : "smooth");
+    const observer = new ResizeObserver(() => revealDay("auto"));
     observer.observe(viewport);
     return () => observer.disconnect();
-  }, [days, selected]);
+  }, [days, selected, today]);
 
   const columnSpecs = dayPeople
     ? dayPeople.map((person) => ({ key: person.id, day: selected, person }))
@@ -320,8 +401,16 @@ export function AgendaTimeGrid({
   const hourLabels = [starts, ...Array.from({ length: 24 }, (_, hour) => hour * 60)
     .filter((minute) => minute - starts >= 15 && ends - minute >= 20)];
   const current = now ? clock(now) : null;
-  const columnWidth = dayPeople ? "13.125rem" : "12rem";
-  const gridStyle = { gridTemplateColumns: `3.25rem repeat(${columns.length}, minmax(${columnWidth}, 1fr))` };
+  const showNowIndicator = Boolean(
+    current && days.includes(current.date) && current.minute >= starts && current.minute < ends,
+  );
+  const isWeekView = !dayPeople && days.length > 1;
+  const gridStyle = isWeekView
+    ? { gridTemplateColumns: `var(--agenda-hours-w) repeat(${columns.length}, minmax(132px, 1fr))` }
+    : { gridTemplateColumns: `var(--agenda-hours-w) repeat(${columns.length}, minmax(var(--agenda-day-col-w), 1fr))` };
+  const innerMinWidth = isWeekView
+    ? `calc(var(--agenda-hours-w) + ${columns.length} * 132px)`
+    : `calc(var(--agenda-hours-w) + ${columns.length} * var(--agenda-day-col-w))`;
 
   function dayRanges(day: string) {
     const { closed, shifts } = companyDay(company, day);
@@ -339,7 +428,9 @@ export function AgendaTimeGrid({
   function handleEventPointerDown(e: React.PointerEvent, appointment: Appointment) {
     if (!isOwner || !blocksReady || e.button !== 0 || dragPendingRef.current) return;
     if ((e.target as Element).closest("[data-agenda-quick-action]")) return;
+    // Trava operacional: bloqueia arraste de atendimentos finalizados/cancelados/no-show ou que já iniciaram (startsAt <= now).
     if (appointment.status !== "PENDING" && appointment.status !== "CONFIRMED") return;
+    if (Date.parse(appointment.startsAt) <= (now || Date.now())) return;
     setHoveredSlot(null);
     setHoveredEvent(null);
     const pointerId = e.pointerId;
@@ -495,14 +586,14 @@ export function AgendaTimeGrid({
   }
 
   return <div ref={viewportRef} onScroll={() => { if (hoveredEvent) setHoveredEvent(null); }} onPointerLeave={() => { if (hoveredEvent) setHoveredEvent(null); }}
-    className={`relative min-h-0 min-w-0 overflow-x-auto overflow-y-auto overscroll-contain rounded-2xl border border-border-subtle bg-surface ${isOwner ? "flex-1" : "max-h-[72dvh]"}`} tabIndex={0} aria-label={copy.calendar}>
-    <div style={{ minWidth: `calc(3.25rem + ${columns.length} * ${columnWidth})` }}>
+    className={`relative min-h-0 min-w-0 [--agenda-hours-w:44px] sm:[--agenda-hours-w:56px] [--agenda-day-col-w:min(260px,74vw)] sm:[--agenda-day-col-w:12.5rem] scroll-pl-[var(--agenda-hours-w)] snap-x snap-proximity overflow-x-auto overflow-y-auto overscroll-x-contain overscroll-y-contain rounded-2xl border border-border-subtle bg-surface ${isOwner ? "flex-1" : "max-h-[72dvh]"}`} tabIndex={0} aria-label={copy.calendar}>
+    <div style={{ minWidth: innerMinWidth }}>
       <div className="sticky top-0 z-20 grid border-b border-border-subtle bg-surface" style={gridStyle}>
-        <div data-agenda-gutter aria-hidden="true" className="sticky left-0 z-30 bg-surface" />
+        <div data-agenda-gutter aria-hidden="true" className="sticky left-0 z-30 border-r border-border-subtle bg-surface" />
         {columns.map(({ key, day, closed, person }) => person ? (
-          <div key={key} className="flex min-w-0 items-center gap-1.5 overflow-hidden border-l border-border-subtle px-2 py-1.5">
-            <ProfessionalAvatar person={person} className="size-6" />
-            <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink" title={person.name}>{person.name}</span>
+          <div key={key} className="snap-start flex min-w-0 items-center gap-2 overflow-hidden border-l border-border-subtle px-2.5 py-2">
+            <ProfessionalAvatar person={person} className="size-7" />
+            <span className="min-w-0 flex-1 truncate text-xs font-semibold text-ink" title={person.name}>{person.name}</span>
             {isOwner && onCascadeDelay && onEmergencyAbsence && (
               <BarberOperationsMenu
                 person={person}
@@ -513,20 +604,28 @@ export function AgendaTimeGrid({
             )}
           </div>
         ) : <button key={key} data-agenda-date={day} type="button" onClick={() => onSelect(day)} aria-pressed={day === selected}
-          className={`flex min-h-16 cursor-pointer items-center justify-center gap-2 border-l border-border-subtle px-1 text-sm hover:bg-subtle ${closed ? `${closedSurface} text-[var(--status-danger-ink)]` : "text-ink-secondary"}`}>
+          className={`snap-start flex min-h-14 cursor-pointer items-center justify-center gap-2 border-l border-border-subtle px-2 text-sm transition-colors hover:bg-subtle ${closed ? `${closedSurface} text-ink-muted line-through` : "text-ink-secondary"}`}>
           <span className="min-w-0 truncate capitalize" title={closed ? copy.closed : undefined}>{formatAgendaDay(day, locale, { weekday: "short" })}</span>
           <strong className={`grid size-7 shrink-0 place-items-center rounded-lg tabular-nums ${day === today && !closed ? "bg-accent text-accent-ink" : day === selected ? "ring-1 ring-current" : ""}`}>{Number(day.slice(-2))}</strong>
         </button>)}
       </div>
 
       <div className="isolate grid" style={gridStyle}>
-        <div className="sticky left-0 z-10 select-none border-r border-border-subtle bg-surface" aria-hidden="true" style={{ height }}>
-          {hourLabels.map((minute) => <div key={minute} className="absolute inset-x-0 pr-2 pt-1 text-right text-[10px] tabular-nums text-ink-muted" style={{ top: (minute - starts) * pixelsPerMinute }}>
-            {formatMinute(minute)}
+        <div className="sticky left-0 z-15 select-none border-r border-border-subtle bg-surface" aria-hidden="true" style={{ height }}>
+          {hourLabels.map((minute) => <div key={minute} className="absolute inset-x-0 pr-1.5 pt-1 text-right text-xs tabular-nums text-ink-muted sm:pr-2" style={{ top: (minute - starts) * pixelsPerMinute }}>
+            <span className="sm:hidden">{formatShortHour(minute)}</span>
+            <span className="hidden sm:inline">{formatMinute(minute)}</span>
           </div>)}
-          <div className="absolute inset-x-0 bottom-0 pb-0.5 pr-2 text-right text-[10px] tabular-nums text-ink-muted">
-            {formatMinute(ends)}
+          <div className="absolute inset-x-0 bottom-0 pb-0.5 pr-1.5 text-right text-xs tabular-nums text-ink-muted sm:pr-2">
+            <span className="sm:hidden">{formatShortHour(ends)}</span>
+            <span className="hidden sm:inline">{formatMinute(ends)}</span>
           </div>
+          {showNowIndicator && current && (
+            <span
+              className="pointer-events-none absolute right-0 z-20 size-2 translate-x-1/2 -translate-y-1/2 rounded-full bg-accent"
+              style={{ top: (current.minute - starts) * pixelsPerMinute }}
+            />
+          )}
         </div>
 
         {columns.map(({ key, day, person, personId, closed, shifts, events: dayEvents }) => (
@@ -535,7 +634,7 @@ export function AgendaTimeGrid({
             data-agenda-column-day={day}
             data-agenda-column-key={key}
             data-agenda-column-person={person?.id}
-            className={`relative isolate border-l border-border-subtle ${isOwner ? "select-none" : ""} ${closed ? closedSurface : ""} ${
+            className={`snap-start relative isolate border-l border-border-subtle ${isOwner ? "select-none" : ""} ${closed ? closedSurface : ""} ${
               isOwner && !dragState ? hoveredSlot?.column === key ? "cursor-pointer" : "cursor-not-allowed" : ""
             }`}
             role={person ? "group" : undefined}
@@ -599,16 +698,16 @@ export function AgendaTimeGrid({
             }}
           >
             {selection?.column === key && (
-              <div className="pointer-events-none absolute inset-x-1 z-10 flex flex-col justify-between overflow-hidden rounded-md border border-blue-500 bg-blue-500/35 text-[11px] font-semibold tabular-nums text-ink"
+              <div className="pointer-events-none absolute inset-x-1 z-10 flex flex-col justify-between overflow-hidden rounded-md border border-accent bg-accent-soft text-xs font-semibold tabular-nums text-ink"
                 style={{ top: (selection.start - starts) * pixelsPerMinute, height: (selection.end - selection.start) * pixelsPerMinute }}>
                 <span className="px-2">{formatMinute(selection.start)}</span>
-                <span className="bg-blue-500/20 px-2">{formatMinute(selection.end)}</span>
+                <span className="bg-accent/15 px-2">{formatMinute(selection.end)}</span>
               </div>
             )}
             {/* Feedback sutil de hover com ícone + e horário em slots livres */}
             {blocksReady && hoveredSlot?.column === key && !dragState && availableSlot(day, hoveredSlot.minute, personId) && (
               <div
-                className="pointer-events-none absolute inset-x-1 z-5 flex items-center gap-1.5 rounded-lg border border-dashed border-accent/45 bg-accent/8 px-2 text-[11px] font-semibold text-accent transition-opacity animate-in fade-in-0 duration-150"
+                className="pointer-events-none absolute inset-x-1 z-5 flex items-center gap-1.5 rounded-lg border border-dashed border-accent/45 bg-accent/8 px-2 text-xs font-semibold text-accent"
                 style={{
                   top: (hoveredSlot.minute - starts) * pixelsPerMinute,
                   height: Math.min(slotInterval, (shiftAt(day, hoveredSlot.minute)?.end ?? hoveredSlot.minute) - hoveredSlot.minute) * pixelsPerMinute,
@@ -625,18 +724,36 @@ export function AgendaTimeGrid({
               if (to <= from) return null;
               const isBreak = index > 0 && index < shifts.length;
               return <div key={index} aria-hidden={!isBreak} aria-label={isBreak ? copy.blockedTime : undefined}
-                className={`pointer-events-none absolute inset-x-0 bg-subtle/65 ${isBreak ? "border-y border-border-strong" : ""}`}
+                className={`pointer-events-none absolute inset-x-0 bg-subtle/80 ${isBreak ? "border-y border-border-subtle" : ""}`}
                 style={{ top: (from - starts) * pixelsPerMinute, height: (to - from) * pixelsPerMinute }} />;
             })}
-            {gridLines.map((minute) => <div key={minute} aria-hidden="true" className={`pointer-events-none absolute inset-x-0 border-t ${minute % 60 === 0 ? "border-border-subtle" : "border-dashed border-border-subtle/75"}`} style={{ top: (minute - starts) * pixelsPerMinute }} />)}
+            {gridLines.map((minute) => (
+              <div
+                key={minute}
+                aria-hidden="true"
+                className={`pointer-events-none absolute inset-x-0 border-t ${
+                  minute % 60 === 0 ? "border-border-subtle/75" : "border-border-subtle/25"
+                }`}
+                style={{ top: (minute - starts) * pixelsPerMinute }}
+              />
+            ))}
+
+            {/* Linha do "agora": fina, no acento, atrás dos cards (z-5 < z-10) para nunca cortar texto */}
+            {current?.date === day && current.minute >= starts && current.minute < ends && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 z-5 border-t border-accent"
+                style={{ top: (current.minute - starts) * pixelsPerMinute }}
+              />
+            )}
 
             {/* Pré-visualização do slot de destino durante o arrasto */}
             {dragState && dragState.targetColumn === key && (
               <div
-                className={`pointer-events-none absolute inset-x-1 z-25 flex flex-col justify-center rounded-lg border-2 border-dashed p-1.5 text-xs font-semibold shadow-sm transition-all ${
+                className={`pointer-events-none absolute inset-x-1 z-25 flex flex-col justify-center rounded-lg border-2 border-dashed p-1.5 text-xs font-semibold shadow-sm transition-colors ${
                   dragState.isInvalid
-                    ? "border-rose-500 bg-rose-500/20 text-rose-600 dark:text-rose-400"
-                    : "border-accent bg-accent/20 text-accent"
+                    ? "border-[var(--status-danger)] bg-[var(--status-danger-bg)] text-[var(--status-danger-ink)]"
+                    : "border-accent bg-accent-soft text-ink"
                 }`}
                 style={{
                   top: (dragState.targetMinute - starts) * pixelsPerMinute,
@@ -654,65 +771,114 @@ export function AgendaTimeGrid({
               </div>
             )}
 
-            {dayEvents.map(({ row, start, end, lane, width }) => {
-              const position = {
-                top: (start - starts) * pixelsPerMinute,
-                height: (end - start) * pixelsPerMinute,
-                left: `${lane * width}%`,
-                width: `${width}%`,
-              };
-              if (!("serviceId" in row)) {
-                const name = row.collaboratorId ? staff.get(row.collaboratorId)?.name ?? copy.professional : copy.blockedCompany;
-                const time = `${formatTimeInTimezone(row.startsAt, company.timezone, locale)} – ${formatTimeInTimezone(row.endsAt, company.timezone, locale)}`;
-                const reason = row.reason?.trim() || copy.noBlockReason;
-                return <div key={row.id} data-agenda-schedule-block={row.id} className="absolute z-10 px-0.5" style={position}>
-                  <div title={`${name} · ${time} · ${reason}`} aria-label={`${name} · ${time} · ${reason}`} role="group"
-                    className="h-full cursor-not-allowed overflow-hidden rounded-md border border-rose-500/45 bg-rose-500/14 px-1 py-px text-[10px] leading-[10px] text-rose-800 dark:text-rose-300">
-                    <span className="flex items-center gap-1 font-semibold"><LockKeyhole size={11} className="shrink-0" aria-hidden="true" /><span className="truncate">{name}</span></span>
-                    <span className="block truncate tabular-nums">{time}</span>
-                    <span className="block truncate">{reason}</span>
-                  </div>
-                </div>;
+            {(() => {
+              // Na visão Semana, exibe no máximo 2 cards lado a lado por faixa horária; excedentes viram chip "+N" que abre o dia.
+              const visibleEvents = isWeekView
+                ? dayEvents.filter((entry) => entry.lane < 2)
+                : dayEvents;
+              const overflowBuckets = new Map<number, number>();
+              if (isWeekView) {
+                for (const entry of dayEvents) {
+                  if (entry.lane >= 2) {
+                    const bucket = Math.floor(entry.start / slotInterval) * slotInterval;
+                    overflowBuckets.set(bucket, (overflowBuckets.get(bucket) ?? 0) + 1);
+                  }
+                }
               }
-              const isBeingDragged = dragState?.appointment.id === row.id;
-              const isDraggable = isOwner && (row.status === "PENDING" || row.status === "CONFIRMED");
-              return (
-                <div
-                  key={row.id}
-                  data-agenda-event-wrapper={row.id}
-                  onPointerDown={(e) => handleEventPointerDown(e, row)}
-                  onPointerEnter={(e) => {
-                    if (dragState) return;
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    setHoveredEvent({
-                      appointment: row,
-                      anchor: { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right },
-                    });
-                  }}
-                  onPointerLeave={() => {
-                    setHoveredEvent((prev) => (prev?.appointment.id === row.id ? null : prev));
-                  }}
-                  onClickCapture={(e) => {
-                    if (dragMovedRef.current) {
-                      e.stopPropagation();
-                      e.preventDefault();
-                    }
-                  }}
-                  className={`absolute z-10 px-0.5 select-none transition-opacity ${
-                    isBeingDragged ? "opacity-35 pointer-events-none" : ""
-                  } ${isDraggable ? "group/agenda-drag cursor-pointer active:cursor-grabbing" : ""} ${isDraggable && dayPeople ? "touch-none" : ""}`}
-                  style={position}
-                >
-                  {renderBlock(row, end - start < 27)}
-                </div>
-              );
-            })}
 
-            {current?.date === day && current.minute >= starts && current.minute < ends && (
-              <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 z-20 border-t border-accent" style={{ top: (current.minute - starts) * pixelsPerMinute }}>
-                <span className="absolute -top-1 left-0 size-2 rounded-full bg-accent" />
-              </div>
-            )}
+              return (
+                <>
+                  {visibleEvents.map(({ row, start, end, lane, width }) => {
+                    const effectiveWidth = isWeekView ? Math.max(width, 50) : width;
+                    const position = {
+                      top: (start - starts) * pixelsPerMinute,
+                      height: (end - start) * pixelsPerMinute,
+                      left: `${lane * effectiveWidth}%`,
+                      width: `${effectiveWidth}%`,
+                    };
+                    if (!("serviceId" in row)) {
+                      const name = row.collaboratorId ? staff.get(row.collaboratorId)?.name ?? copy.professional : copy.blockedCompany;
+                      const time = `${formatTimeInTimezone(row.startsAt, company.timezone, locale)} – ${formatTimeInTimezone(row.endsAt, company.timezone, locale)}`;
+                      const reason = row.reason?.trim() || copy.noBlockReason;
+                      return <div key={row.id} data-agenda-schedule-block={row.id} className="absolute z-10 px-0.5" style={position}>
+                        <div title={`${name} · ${time} · ${reason}`} aria-label={`${name} · ${time} · ${reason}`} role="group"
+                          className="h-full cursor-not-allowed overflow-hidden rounded-md border border-border-strong bg-subtle px-2 py-1 text-xs leading-tight text-ink-secondary">
+                          <span className="flex items-center gap-1 font-semibold text-ink"><LockKeyhole size={12} className="shrink-0" aria-hidden="true" /><span className="truncate">{name}</span></span>
+                          <span className="block truncate tabular-nums">{time}</span>
+                          <span className="block truncate">{reason}</span>
+                        </div>
+                      </div>;
+                    }
+                    const isBeingDragged = dragState?.appointment.id === row.id;
+                    const isTerminalStatus =
+                      row.status === "COMPLETED" ||
+                      row.status === "CANCELED" ||
+                      row.status === "NO_SHOW";
+                    const hasStarted = Date.parse(row.startsAt) <= (now || Date.now());
+                    const isStartedLocked = isOwner && !isTerminalStatus && hasStarted;
+                    const isDraggable = isOwner && !isTerminalStatus && !hasStarted;
+                    return (
+                      <div
+                        key={row.id}
+                        data-agenda-event-wrapper={row.id}
+                        data-agenda-locked={isStartedLocked || isTerminalStatus || undefined}
+                        title={
+                          isStartedLocked
+                            ? "Não é possível mover um atendimento que já iniciou"
+                            : undefined
+                        }
+                        onPointerDown={(e) => handleEventPointerDown(e, row)}
+                        onPointerEnter={(e) => {
+                          if (dragState) return;
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          setHoveredEvent({
+                            appointment: row,
+                            anchor: { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right },
+                          });
+                        }}
+                        onPointerLeave={() => {
+                          setHoveredEvent((prev) => (prev?.appointment.id === row.id ? null : prev));
+                        }}
+                        onClickCapture={(e) => {
+                          if (dragMovedRef.current) {
+                            e.stopPropagation();
+                            e.preventDefault();
+                          }
+                        }}
+                        className={`absolute z-10 px-0.5 select-none transition-opacity ${
+                          isBeingDragged ? "opacity-35 pointer-events-none" : ""
+                        } ${
+                          isDraggable
+                            ? "group/agenda-drag cursor-pointer active:cursor-grabbing"
+                            : isStartedLocked
+                              ? "cursor-not-allowed"
+                              : ""
+                        } ${isDraggable && dayPeople ? "touch-none" : ""}`}
+                        style={position}
+                      >
+                        {renderBlock(row, isWeekView || end - start <= 30)}
+                      </div>
+                    );
+                  })}
+                  {Array.from(overflowBuckets.entries()).map(([bucketMinute, extraCount]) => (
+                    <button
+                      key={`overflow-${bucketMinute}`}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSelect(day);
+                      }}
+                      title={`${extraCount} ${copy.appointments.toLowerCase()}`}
+                      aria-label={`+${extraCount} ${copy.appointments.toLowerCase()}`}
+                      className="absolute right-1 z-15 inline-flex h-6 cursor-pointer items-center rounded-md border border-border-strong bg-surface px-1.5 text-xs font-semibold text-accent shadow-xs hover:bg-subtle focus-visible:outline-2 focus-visible:outline-accent"
+                      style={{ top: (bucketMinute - starts) * pixelsPerMinute + 2 }}
+                    >
+                      +{extraCount}
+                    </button>
+                  ))}
+                </>
+              );
+            })()}
           </div>
         ))}
       </div>

@@ -153,7 +153,7 @@ export function ModuleAiInsightBanner({
                 <p className="text-sm font-semibold text-ink leading-snug">
                   {analysis.headline}
                 </p>
-                <span className="rounded-full border border-accent/25 bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent">
+                <span className="rounded-full border border-border-subtle bg-subtle px-2 py-0.5 text-xs font-semibold text-ink-secondary">
                   {analysis.provider === "GEMINI" ? "Gemini Flash-Lite" : "Análise Local"}
                 </span>
               </div>
@@ -206,7 +206,7 @@ export function ModuleAiInsightBanner({
                   className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-accent/35 bg-surface px-2.5 text-xs font-semibold text-accent hover:bg-accent hover:text-accent-ink transition-colors"
                 >
                   <Bot className="size-3.5" aria-hidden="true" />
-                  <span>Aprofundar no Copiloto IA</span>
+                  <span>Aprofundar no Assistente</span>
                 </button>
               </div>
             </>

@@ -30,6 +30,7 @@ import { toast } from "sonner";
 import { apiRequest } from "@/lib/api-client";
 import { formatDateTimeInTimezone, formatPriceFromCents, formatTimeInTimezone } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { sendInternalWhatsApp } from "@/lib/internal-whatsapp";
 import { useSession } from "@/components/ui/auth-guard";
 import { SensitiveValue } from "@/components/ui/sensitive-value";
 import type { Appointment } from "@/lib/types/appointment";
@@ -446,7 +447,7 @@ export default function FinanceReportAnalyticsPage() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className="grid size-5 place-items-center rounded-full bg-accent/10 text-[10px] font-bold text-accent shrink-0">
+                      <span className="grid size-5 place-items-center rounded-full border border-border-subtle bg-subtle text-xs font-semibold text-ink tabular-nums shrink-0">
                         {index + 1}
                       </span>
                       <p className="text-xs font-semibold text-ink truncate">{collab.name}</p>
@@ -587,7 +588,6 @@ export default function FinanceReportAnalyticsPage() {
               debitClients.map((client) => {
                 const dateStr = formatDateTimeInTimezone(client.date, timezone, locale);
                 const digits = client.clientPhone.replace(/\D/g, "");
-                const waLink = digits ? `https://wa.me/55${digits}` : null;
 
                 return (
                   <div
@@ -608,16 +608,22 @@ export default function FinanceReportAnalyticsPage() {
                           {formatPriceFromCents(client.openDebtCents, locale, currency)}
                         </SensitiveValue>
                       </span>
-                      {waLink && (
-                        <a
-                          href={waLink}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
+                      {digits && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void sendInternalWhatsApp({
+                              to: client.clientPhone,
+                              content: `Olá ${client.clientName}! Identificamos um saldo pendente referente ao atendimento de ${client.serviceName}. Podemos enviar a chave Pix para regularizar?`,
+                              originModule: "CLIENTS",
+                              contactName: client.clientName,
+                            })
+                          }
+                          className="inline-flex cursor-pointer items-center gap-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
                         >
                           <MessageCircle size={11} />
                           Cobrar WhatsApp
-                        </a>
+                        </button>
                       )}
                     </div>
                   </div>

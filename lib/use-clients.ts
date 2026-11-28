@@ -23,12 +23,12 @@ export function clientPhoneKey(phone?: string): string {
   return digits.length >= 8 ? digits : "";
 }
 
+import { normalizePhoneE164 } from "./phone-e164";
+
 export function clientWhatsAppUrl(phone: string, countryCode = "+55"): string | null {
-  const digits = normalizeClientPhoneDigits(phone);
-  if (digits.length < 8 || digits.length > 15) return null;
-  const international = phone.trim().startsWith("+") || digits.length > 11;
-  const national = countryCode === "+58" ? digits.replace(/^0/, "") : digits;
-  return `https://wa.me/${international ? digits : countryCode.replace("+", "") + national}`;
+  const defaultCountry = countryCode === "+58" ? "VE" : "BR";
+  const normalized = normalizePhoneE164(phone, defaultCountry);
+  return normalized ? `tel:${normalized}` : null;
 }
 
 /**
@@ -216,6 +216,7 @@ function mergeBlockedTag(currentTags: string[], isBlocked?: boolean): string[] |
 
 export function useClients(companyId: string) {
   const [apiClients, setApiClients] = useState<ApiClientRecord[]>([]);
+  const [deletedKeys, setDeletedKeys] = useState<string[]>([]);
   const [rawAppointments, setRawAppointments] = useState<Appointment[]>([]);
   const [bookingDetails, setBookingDetails] = useState(
     new Map<string, BookingClientDetails>(),
@@ -236,7 +237,7 @@ export function useClients(companyId: string) {
       if (showLoading) setLoading(true);
       try {
         const [clientsRes, apps, details] = await Promise.all([
-          apiRequest<{ clients: ApiClientRecord[] }>("/v1/clients", {
+          apiRequest<{ clients: ApiClientRecord[]; deletedKeys?: string[] }>("/v1/clients", {
             signal: request.signal,
           }),
           apiRequest<Appointment[]>("/appointments", {
@@ -266,6 +267,7 @@ export function useClients(companyId: string) {
 
         const pMap = new Map(pList.flat().map((item) => [item.appointmentId, item]));
         setApiClients(clientsRes.clients ?? []);
+        setDeletedKeys(clientsRes.deletedKeys ?? []);
         setRawAppointments(apps);
 
         if (details) {
@@ -317,6 +319,7 @@ export function useClients(companyId: string) {
   const clients = useMemo<ClientRecord[]>(() => {
     const clientsById = new Map<string, ClientRecord>();
     const clientIdByPhoneKey = new Map<string, string>();
+    const deletedSet = new Set(deletedKeys);
     const now = Date.now();
 
     // 1. Carrega clientes oficiais persistidos no PostgreSQL (/v1/clients)
@@ -360,9 +363,19 @@ export function useClients(companyId: string) {
 
     for (const app of new Map(rawAppointments.map((app) => [app.id, app])).values()) {
       const phoneKey = clientPhoneKey(app.clientPhone);
-      const matchedId =
-        (phoneKey && clientIdByPhoneKey.get(phoneKey)) ||
-        getCanonicalClientId(app.clientPhone, app.clientName);
+      const registeredId = phoneKey ? clientIdByPhoneKey.get(phoneKey) : undefined;
+      const canonicalId = getCanonicalClientId(app.clientPhone, app.clientName);
+
+      // Se o cliente foi excluído/ocultado pelo administrador e não existe cadastro ativo em /v1/clients,
+      // não ressuscita o registro a partir dos agendamentos históricos (preservando os relatórios financeiros).
+      if (
+        !registeredId &&
+        ((phoneKey && deletedSet.has(phoneKey)) || deletedSet.has(canonicalId))
+      ) {
+        continue;
+      }
+
+      const matchedId = registeredId || canonicalId;
 
       let existing = clientsById.get(matchedId);
       if (!existing) {
@@ -465,7 +478,7 @@ export function useClients(companyId: string) {
     return Array.from(clientsById.values()).sort((a, b) =>
       a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }),
     );
-  }, [apiClients, rawAppointments, paymentsMap, bookingDetails]);
+  }, [apiClients, deletedKeys, rawAppointments, paymentsMap, bookingDetails]);
 
   const fetchClientById = useCallback(async (id: string) => {
     if (!UUID_REGEX.test(id)) return null;
@@ -612,8 +625,25 @@ export function useClients(companyId: string) {
     // Mesclagem de registros já normalizados no banco será tratada em etapa dedicada do CRM.
   }, []);
 
-  const deleteClient = useCallback((_client: ClientRecord) => {
-    // Exclusão definitiva não faz parte do Bloco 1 para preservar integridade histórica.
+  const deleteClient = useCallback(async (client: ClientRecord) => {
+    const phoneKey = clientPhoneKey(client.phone);
+    const canonicalId = getCanonicalClientId(client.phone, client.name);
+    const keysToSuppress = [phoneKey, canonicalId, client.id].filter(Boolean);
+
+    if (UUID_REGEX.test(client.id)) {
+      await apiRequest(`/v1/clients/${encodeURIComponent(client.id)}`, {
+        method: "DELETE",
+      });
+      setApiClients((previous) => previous.filter((item) => item.id !== client.id));
+    } else {
+      await apiRequest("/v1/clients/hide", {
+        method: "POST",
+        body: { phone: client.phone, canonicalId },
+      });
+    }
+
+    setDeletedKeys((previous) => Array.from(new Set([...previous, ...keysToSuppress])));
+    window.dispatchEvent(new Event(clientUpdateEvent));
   }, []);
 
   const hasRegisteredClient = useCallback(

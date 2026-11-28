@@ -12,16 +12,13 @@ import type { ReactNode } from "react";
 export type ThemeMode = "light" | "dark";
 
 export type ThemePalette =
-  | "royal"
-  | "ruby"
-  | "emerald"
-  | "violet"
-  | "matte"
-  | "cyan"
-  | "gold"
-  | "terracotta"
-  | "teal"
   | "indigo"
+  | "royal"
+  | "ocean"
+  | "emerald"
+  | "amber"
+  | "ruby"
+  | "violet"
   | "graphite";
 
 export interface PaletteOption {
@@ -31,17 +28,14 @@ export interface PaletteOption {
 }
 
 export const THEME_PALETTES: PaletteOption[] = [
-  { id: "royal", swatchLight: "#1D4ED8", swatchDark: "#60A5FA" },
-  { id: "ruby", swatchLight: "#BE185D", swatchDark: "#F472B6" },
+  { id: "indigo", swatchLight: "#4F46E5", swatchDark: "#818CF8" },
+  { id: "royal", swatchLight: "#2563EB", swatchDark: "#60A5FA" },
+  { id: "ocean", swatchLight: "#0E7490", swatchDark: "#22D3EE" },
   { id: "emerald", swatchLight: "#047857", swatchDark: "#34D399" },
-  { id: "violet", swatchLight: "#6D28D9", swatchDark: "#A78BFA" },
-  { id: "matte", swatchLight: "#18181B", swatchDark: "#FAFAFA" },
-  { id: "cyan", swatchLight: "#00A8C6", swatchDark: "#67E8F9" },
-  { id: "gold", swatchLight: "#D97706", swatchDark: "#FBBF24" },
-  { id: "terracotta", swatchLight: "#C2410C", swatchDark: "#FDBA74" },
-  { id: "teal", swatchLight: "#0F766E", swatchDark: "#5EEAD4" },
-  { id: "indigo", swatchLight: "#4338CA", swatchDark: "#A5B4FC" },
-  { id: "graphite", swatchLight: "#334155", swatchDark: "#CBD5E1" },
+  { id: "amber", swatchLight: "#B45309", swatchDark: "#FBBF24" },
+  { id: "ruby", swatchLight: "#BE123C", swatchDark: "#FB7185" },
+  { id: "violet", swatchLight: "#7C3AED", swatchDark: "#A78BFA" },
+  { id: "graphite", swatchLight: "#374151", swatchDark: "#D1D5DB" },
 ];
 
 const MODE_STORAGE_KEY = "atelier_agenda_theme_mode";
@@ -51,7 +45,10 @@ const THEME_CHANGE_EVENT = "atelier:theme-change";
 const DEFAULT_MODE: ThemeMode = "light";
 const DEFAULT_PALETTE: ThemePalette = "royal";
 
-const legacyPalettes: Readonly<Record<string, ThemePalette>> = {"cobalt":"royal","rose":"ruby","velvet":"violet","obsidian":"matte","petrol":"teal"};
+const legacyPalettes: Readonly<Record<string, ThemePalette>> = {
+  matte: "graphite", cyan: "ocean", teal: "ocean", gold: "amber", terracotta: "amber",
+  cobalt: "royal", rose: "ruby", velvet: "violet", obsidian: "graphite", petrol: "ocean",
+};
 
 export function applyDashboardTheme(mode: ThemeMode, palette: ThemePalette) {
   const root = document.documentElement;

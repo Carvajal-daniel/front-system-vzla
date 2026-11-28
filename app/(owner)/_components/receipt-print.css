@@ -1,8 +1,16 @@
-/* Estilos de impressão do Recibo / Comprovante de Comanda */
+/* Estilos de impressão do Recibo / Comprovante de Comanda — alto contraste garantido mesmo com tema escuro ativo */
 @media print {
   @page {
     size: auto;
     margin: 10mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+    margin: 0 !important;
+    padding: 0 !important;
   }
 
   body:has(.receipt-print-sheet),
@@ -20,7 +28,8 @@
     border: 0 !important;
     box-shadow: none !important;
     overflow: visible !important;
-    background: white !important;
+    background: #ffffff !important;
+    color: #111827 !important;
   }
 
   dialog::backdrop {
@@ -38,21 +47,29 @@
   }
 
   .receipt-print-sheet {
-    --ink: #0f172a;
-    --ink-secondary: #334155;
-    --ink-muted: #64748b;
-    --subtle: #f8fafc;
-    --border-subtle: #cbd5e1;
+    --ink: #111827 !important;
+    --ink-primary: #111827 !important;
+    --ink-secondary: #374151 !important;
+    --ink-muted: #6b7280 !important;
+    --surface: #ffffff !important;
+    --surface-elevated: #ffffff !important;
+    --subtle: #f9fafb !important;
+    --border-subtle: #e5e7eb !important;
     width: 100% !important;
     max-width: 180mm !important;
     margin: 0 auto !important;
-    padding: 4mm !important;
-    border: 1px solid #cbd5e1 !important;
-    border-radius: 6px !important;
-    background: white !important;
-    color: #0f172a !important;
+    padding: 6mm !important;
+    border: 1px solid #e5e7eb !important;
+    border-radius: 8px !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+    box-shadow: none !important;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
+  }
+
+  .receipt-print-sheet * {
+    border-color: #e5e7eb !important;
   }
 
   .receipt-print-sheet table {

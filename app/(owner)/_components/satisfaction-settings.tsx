@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ExternalLink, ShieldCheck, Sparkles, Star } from "lucide-react";
 import { apiRequest } from "@/lib/api-client";
 import { defaultCompanySettings } from "@/lib/company-settings";
@@ -11,6 +11,7 @@ import { clientWhatsAppUrl } from "@/lib/use-clients";
 import { saveCompanySettings, useCompanySettings } from "@/lib/use-company-settings";
 import { useSession } from "@/components/ui/auth-guard";
 import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
 
 interface Review {
   id: string;
@@ -27,7 +28,9 @@ interface Analysis {
   actions: string[];
 }
 
-export function SatisfactionSettings() {
+export function SatisfactionSettings({ registerSave }: {
+  registerSave?: (form: HTMLFormElement, entry: { dirty: boolean; saving: boolean; submit: () => void } | null) => void;
+} = {}) {
   const { session } = useSession();
   const { settings, refresh } = useCompanySettings(
     session.company.id,
@@ -55,6 +58,7 @@ export function SatisfactionSettings() {
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
+  const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     const request = new AbortController();
@@ -89,8 +93,15 @@ export function SatisfactionSettings() {
     setPending(action);
     setError("");
     setStatus("");
-    try { await fn(); }
-    catch (err) { setError(err instanceof Error ? err.message : t.errors.unexpectedDescription); }
+    try {
+      await fn();
+      if (action === "save") toast.success(es ? "Cambios guardados." : "Alterações salvas.");
+    }
+    catch (err) {
+      const message = err instanceof Error ? err.message : t.errors.unexpectedDescription;
+      setError(message);
+      if (action === "save") toast.error(message);
+    }
     finally { setPending(""); }
   }
 
@@ -101,13 +112,20 @@ export function SatisfactionSettings() {
     postVisitEnabled !== undefined ||
     googleReviewUrlInput !== undefined;
 
+  useEffect(() => {
+    const form = formRef.current;
+    if (!form || !registerSave) return;
+    registerSave(form, { dirty: hasSurveyChanges, saving: pending === "save", submit: () => form.requestSubmit() });
+    return () => registerSave(form, null);
+  }, [hasSurveyChanges, pending, registerSave]);
+
   const reviewed = new Set(invitationReviews.map((review) => review.appointmentId));
   const available = appointments.filter((appointment) => !reviewed.has(appointment.id));
   const card = "space-y-4 rounded-2xl border border-border-subtle bg-surface p-4 sm:p-6";
   return <>
     <section className={card}>
       <h2 className="text-title-sm font-bold text-ink">{es ? "Encuesta de satisfacción" : "Pesquisa de Satisfação"}</h2>
-      <form className="space-y-4" onSubmit={(event) => {
+      <form ref={formRef} className="space-y-4" onSubmit={(event) => {
         event.preventDefault();
         if (!hasSurveyChanges) return;
         const trimmedUrl = currentGoogleReviewUrl.trim();
@@ -132,7 +150,7 @@ export function SatisfactionSettings() {
         });
       }}>
         <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
-          <input type="checkbox" role="switch" className="size-4 cursor-pointer accent-accent" checked={enabled ?? settings.surveyEnabled} onChange={(event) => setEnabled(event.target.checked)} />
+          <input type="checkbox" role="switch" className="settings-switch" checked={enabled ?? settings.surveyEnabled} onChange={(event) => setEnabled(event.target.checked)} />
           {es ? "Activar encuesta manual por enlace" : "Ativar pesquisa manual por link"}
         </label>
 
@@ -156,7 +174,7 @@ export function SatisfactionSettings() {
             <input
               type="checkbox"
               role="switch"
-              className="size-4 cursor-pointer accent-accent"
+              className="settings-switch"
               checked={currentPostVisit}
               onChange={(event) => setPostVisitEnabled(event.target.checked)}
             />
@@ -189,7 +207,6 @@ export function SatisfactionSettings() {
           </label>
         </div>
 
-        <Button className="cursor-pointer" type="submit" disabled={!!pending || !hasSurveyChanges}>{t.common.save}</Button>
       </form>
       {settings.surveyEnabled && <div className="space-y-3 border-t border-border-subtle pt-4">
         <label className="grid gap-2 text-sm font-medium">

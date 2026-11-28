@@ -511,11 +511,8 @@ export interface Dictionary {
       ruby: string;
       emerald: string;
       violet: string;
-      matte: string;
-      cyan: string;
-      gold: string;
-      terracotta: string;
-      teal: string;
+      ocean: string;
+      amber: string;
       indigo: string;
       graphite: string;
     };

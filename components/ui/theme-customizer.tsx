@@ -8,7 +8,7 @@ import type { ThemePalette } from "@/lib/theme-context";
 
 /**
  * Controle compacto de tema: alternância Claro/Escuro + popover visual com
- * as 11 paletas em círculos de cor (alvos táteis confortáveis, acessível por teclado).
+ * as oito paletas em círculos de cor (alvos táteis confortáveis, acessível por teclado).
  */
 export function ThemeCustomizer({ className = "" }: { className?: string }) {
   const { mode, palette, toggleMode, setPalette } = useTheme();
@@ -95,8 +95,7 @@ export function ThemeCustomizer({ className = "" }: { className?: string }) {
               const swatch =
                 mode === "dark" ? item.swatchDark : item.swatchLight;
               const label = t.theme.palettes[item.id];
-              const useDarkCheck =
-                mode === "dark" || item.id === "cyan" || item.id === "gold";
+              const useDarkCheck = mode === "dark" || item.id === "amber";
               return (
                 <button
                   key={item.id}

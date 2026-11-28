@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AlertCircle, AlertTriangle, Gauge, Sparkles } from "lucide-react";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { useSession } from "@/components/ui/auth-guard";
+import { StatusBadge, StatusDot } from "@/components/ui/status-badge";
 import { usePlanLimits } from "@/lib/use-plan-limits";
 import {
   intelligenceApi,
@@ -27,34 +28,27 @@ function UsageBar({
       ? Math.min(100, Math.max(0, percentageOverride))
       : Math.min(100, limit > 0 ? (used / limit) * 100 : 0);
   const isBlocked = limit > 0 && used >= limit;
-  const isWarning = !isBlocked && percent >= 80;
+  const isNearLimit = !isBlocked && percent >= 90;
+  const isElevated = !isBlocked && !isNearLimit && percent > 80;
 
   return (
     <div className="space-y-1.5">
       <div className="flex justify-between gap-3 text-xs">
         <span className="text-ink-secondary">{label}</span>
-        <span
-          className={`font-mono font-semibold tabular-nums ${
-            isBlocked
-              ? "text-[var(--status-danger-ink)]"
-              : isWarning
-                ? "text-[var(--status-warning-ink)]"
-                : "text-ink"
-          }`}
-        >
+        <span className="font-semibold tabular-nums text-ink">
           {used}/{limit}
         </span>
       </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-subtle border border-border-subtle/60">
+      <div className="h-1.5 overflow-hidden rounded-full border border-border-subtle bg-subtle">
         <div
-          className={`h-full rounded-full transition-all duration-300 ${
+          className={`motion-bar-grow-x h-full w-full origin-left rounded-full transition-transform duration-300 ${
             isBlocked
               ? "bg-[var(--status-danger)]"
-              : isWarning
+              : isNearLimit || isElevated
                 ? "bg-[var(--status-warning)]"
                 : "bg-accent"
           }`}
-          style={{ width: `${percent}%` }}
+          style={{ transform: `scaleX(${percent / 100})` }}
         />
       </div>
     </div>
@@ -62,7 +56,8 @@ function UsageBar({
 }
 
 export function PlanUsagePopover() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const es = locale === "es";
   const { session } = useSession();
   const [open, setOpen] = useState(false);
   const { limits, activeProfessionals, isOverProfessionalsLimit } =
@@ -75,7 +70,7 @@ export function PlanUsagePopover() {
       const data = await intelligenceApi.getBillingUsage(signal);
       setBillingUsage(data);
     } catch {
-      // Mantém fallback gracioso dos limites locais caso o endpoint esteja temporariamente indisponível
+      // Falha silenciosa: não exibe dados inventados se o endpoint estiver indisponível
     }
   }, []);
 
@@ -112,38 +107,139 @@ export function PlanUsagePopover() {
     billingUsage?.outboundMessages.percentage ??
     (outboundLimit > 0 ? Math.round((outboundUsed / outboundLimit) * 100) : 0);
 
-  const isQuotaBlocked = Boolean(billingUsage?.isBlocked) || isOverProfessionalsLimit;
-  const isQuotaWarning =
-    !isQuotaBlocked && (aiPercent >= 80 || outboundPercent >= 80);
+  const profLimit = limits.maxProfessionals;
+  const profPercent =
+    profLimit > 0 ? Math.round((activeProfessionals / profLimit) * 100) : 0;
+
+  // Seleciona a métrica com maior percentual de consumo para rotular explicitamente no chip do header
+  const metrics = [
+    {
+      label: es ? "Sesiones IA" : "Sessões IA",
+      used: aiUsed,
+      limit: aiLimit,
+      percent: aiPercent,
+    },
+    {
+      label: es ? "Envíos" : "Disparos",
+      used: outboundUsed,
+      limit: outboundLimit,
+      percent: outboundPercent,
+    },
+    {
+      label: t.product.professionals,
+      used: activeProfessionals,
+      limit: profLimit,
+      percent: profPercent,
+    },
+  ];
+  const peakMetric = metrics.reduce((best, current) =>
+    current.percent > best.percent ? current : best,
+  );
+  const peakPercent = Math.min(100, Math.max(0, Math.round(peakMetric.percent)));
+  const planName = billingUsage?.planName ?? limits.name;
+
+  // Exibe "Assine Agora" somente quando o contrato real (/v1/billing/usage) confirma plano Trial.
+  const isTrialPlan =
+    billingUsage !== null &&
+    billingUsage.planName.trim().toLowerCase() === "trial";
+
+  // Regra B4: usado > limite = "Acima do limite" com tooltip descritivo; 90%–100% = "Quase no limite"
+  const isOverLimit =
+    isOverProfessionalsLimit ||
+    (peakMetric.limit > 0 && peakMetric.used > peakMetric.limit);
+  const isQuotaBlocked = Boolean(billingUsage?.isBlocked) || isOverLimit;
+  const isNearLimit =
+    !isOverLimit && (Boolean(billingUsage?.isBlocked) || peakPercent >= 90);
+  const isOver80 = !isOverLimit && !isNearLimit && peakPercent > 80;
+
+  const statusText = isOverLimit
+    ? es
+      ? "Por encima del límite"
+      : "Acima do limite"
+    : isNearLimit
+      ? es
+        ? "Casi al límite"
+        : "Quase no limite"
+      : null;
+
+  const tooltipText = isOverLimit
+    ? es
+      ? `Usas ${peakMetric.used} ${peakMetric.label.toLowerCase()}; el plan ${planName} incluye ${peakMetric.limit}`
+      : `Você usa ${peakMetric.used} ${peakMetric.label.toLowerCase()}; o plano ${planName} inclui ${peakMetric.limit}`
+    : billingUsage
+      ? `${peakMetric.label}: ${peakMetric.used}/${peakMetric.limit} (${peakPercent}%)${statusText ? ` — ${statusText}` : ""}`
+      : t.product.usageShort;
 
   return (
-    <div className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((value) => !value)}
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        title={t.product.usageShort}
-        aria-label={t.product.usageShort}
-        className={`relative grid min-h-11 min-w-11 md:min-h-9 md:min-w-9 md:h-9 md:w-9 place-items-center rounded-lg border bg-surface text-ink-secondary hover:text-ink hover:border-border-strong transition-colors cursor-pointer ${
-          isQuotaBlocked
-            ? "border-[var(--status-danger-border)] text-[var(--status-danger)]"
-            : isQuotaWarning
-              ? "border-[var(--status-warning-border)] text-[var(--status-warning)]"
-              : "border-border-subtle"
-        }`}
-      >
-        <Gauge className="size-4" aria-hidden="true" />
-        {(isQuotaBlocked || isQuotaWarning) && (
-          <span
-            className={`absolute right-1.5 top-1.5 size-2 rounded-full ring-2 ring-surface ${
-              isQuotaBlocked
-                ? "bg-[var(--status-danger)]"
-                : "bg-[var(--status-warning)]"
-            }`}
+    <div className="relative inline-flex items-center">
+      <div className="inline-flex items-center rounded-lg border border-border-subtle bg-surface p-0.5 shadow-xs">
+        <button
+          type="button"
+          onClick={() => setOpen((value) => !value)}
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          title={tooltipText}
+          aria-label={tooltipText}
+          className="inline-flex min-h-10 min-w-10 items-center justify-center gap-2 rounded-md px-2 text-xs font-medium text-ink transition-colors hover:bg-subtle cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-8 sm:min-w-8 sm:px-2.5"
+        >
+          <Gauge
+            className="size-4 shrink-0 text-ink-secondary"
+            aria-hidden="true"
           />
+
+          {billingUsage || isOverLimit ? (
+            <>
+              {/* Abaixo de md: ícone + percentual ou status curto */}
+              <span className="text-xs font-semibold text-ink tabular-nums md:hidden">
+                {peakPercent}%
+              </span>
+
+              {/* A partir de md: métrica medida + barra; acima do limite ou 90–100% exibe indicador textual */}
+              <span className="hidden items-center gap-2 md:inline-flex">
+                <span className="whitespace-nowrap text-xs font-medium text-ink-secondary">
+                  {peakMetric.label}{" "}
+                  <strong className="font-semibold text-ink tabular-nums">
+                    {peakMetric.used}/{peakMetric.limit}
+                  </strong>
+                </span>
+                <span className="h-1.5 w-12 overflow-hidden rounded-full bg-subtle border border-border-subtle">
+                  <span
+                    className={`motion-bar-grow-x block h-full w-full origin-left rounded-full transition-transform duration-300 ${
+                      isQuotaBlocked
+                        ? "bg-[var(--status-danger)]"
+                        : isNearLimit || isOver80
+                          ? "bg-[var(--status-warning)]"
+                          : "bg-accent"
+                    }`}
+                    style={{ transform: `scaleX(${peakPercent / 100})` }}
+                  />
+                </span>
+                {statusText && (
+                  <StatusDot
+                    tone={isQuotaBlocked ? "danger" : "warning"}
+                    label={statusText}
+                    className="hidden lg:inline-flex"
+                  />
+                )}
+              </span>
+            </>
+          ) : (
+            <span className="text-xs font-medium text-ink-secondary">
+              {t.product.usageShort}
+            </span>
+          )}
+        </button>
+
+        {isTrialPlan && (
+          <Link
+            href="/configuracoes/meu-plano"
+            className="hidden min-h-8 items-center gap-1.5 rounded-md bg-accent px-2.5 text-xs font-semibold text-accent-ink hover:bg-accent-hover transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent xl:inline-flex"
+          >
+            <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
+            <span>{es ? "Suscribirse ahora" : "Assine Agora"}</span>
+          </Link>
         )}
-      </button>
+      </div>
 
       {open && (
         <>
@@ -151,7 +247,7 @@ export function PlanUsagePopover() {
           <section
             role="dialog"
             aria-label={t.product.planTitle}
-            className="absolute right-0 top-12 z-50 w-[min(22rem,calc(100vw-1.5rem))] space-y-3.5 rounded-xl border border-border-subtle bg-surface p-4 shadow-xl animate-in fade-in duration-150"
+            className="motion-popover absolute right-0 top-12 z-50 w-[min(22rem,calc(100vw-1.5rem))] space-y-3.5 rounded-xl border border-border-subtle bg-surface p-4 shadow-xl"
           >
             <div className="flex items-start justify-between gap-3 border-b border-border-subtle pb-3">
               <div>
@@ -161,17 +257,23 @@ export function PlanUsagePopover() {
                 <p className="mt-0.5 text-xs text-ink-muted">
                   {billingUsage?.periodMonth
                     ? `Ciclo ${billingUsage.periodMonth}`
-                    : t.product.trialDays}
+                    : es
+                      ? "Uso del período actual"
+                      : "Consumo do período atual"}
                 </p>
               </div>
-              <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-semibold text-accent">
-                {billingUsage?.planName ?? limits.name}
-              </span>
+              <StatusBadge
+                tone={isQuotaBlocked ? "danger" : isNearLimit || isOver80 ? "warning" : "accent"}
+                label={billingUsage?.planName ?? limits.name}
+              />
             </div>
 
             {isQuotaBlocked && (
-              <div className="flex items-start gap-2 rounded-lg border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] p-2.5 text-xs text-[var(--status-danger-ink)]">
-                <AlertCircle className="size-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="flex items-start gap-2 rounded-lg border border-border-subtle bg-subtle/60 p-2.5 text-xs text-ink">
+                <AlertCircle
+                  className="mt-0.5 size-4 shrink-0 text-[var(--status-danger)]"
+                  aria-hidden="true"
+                />
                 <span>
                   {billingUsage?.isBlocked
                     ? "Você atingiu 100% da cota mensal de IA ou disparos WhatsApp. Faça upgrade para liberar novos atendimentos automáticos."
@@ -180,24 +282,29 @@ export function PlanUsagePopover() {
               </div>
             )}
 
-            {isQuotaWarning && (
-              <div className="flex items-start gap-2 rounded-lg border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] p-2.5 text-xs text-[var(--status-warning-ink)]">
-                <AlertTriangle className="size-4 shrink-0 mt-0.5" aria-hidden="true" />
+            {(isNearLimit || isOver80) && (
+              <div className="flex items-start gap-2 rounded-lg border border-border-subtle bg-subtle/60 p-2.5 text-xs text-ink">
+                <AlertTriangle
+                  className="mt-0.5 size-4 shrink-0 text-[var(--status-warning)]"
+                  aria-hidden="true"
+                />
                 <span>
-                  Seu consumo mensal de IA ou WhatsApp ultrapassou 80% da cota do plano. Considere fazer upgrade para evitar pausas.
+                  {isNearLimit
+                    ? "Seu consumo está quase no limite (90% ou mais). Considere fazer upgrade para evitar pausas."
+                    : "Seu consumo mensal de IA ou WhatsApp ultrapassou 80% da cota do plano. Considere fazer upgrade para evitar pausas."}
                 </span>
               </div>
             )}
 
             <div className="space-y-3">
               <UsageBar
-                label="Atendimentos IA"
+                label={es ? "Sesiones IA" : "Sessões IA"}
                 used={aiUsed}
                 limit={aiLimit}
                 percentageOverride={aiPercent}
               />
               <UsageBar
-                label="Disparos WhatsApp"
+                label={es ? "Envíos WhatsApp" : "Disparos WhatsApp"}
                 used={outboundUsed}
                 limit={outboundLimit}
                 percentageOverride={outboundPercent}
@@ -212,12 +319,18 @@ export function PlanUsagePopover() {
             <p className="sr-only">{session.company.companyName}</p>
 
             <Link
-              href="/owner/settings"
+              href="/configuracoes/meu-plano"
               onClick={() => setOpen(false)}
-              className="flex min-h-10 items-center justify-center gap-2 rounded-lg bg-accent px-3.5 text-xs font-semibold text-accent-ink hover:bg-accent-hover transition-colors shadow-xs"
+              className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-accent px-3.5 text-xs font-semibold text-accent-ink hover:bg-accent-hover transition-colors shadow-xs cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-10"
             >
               <Sparkles className="size-3.5" aria-hidden="true" />
-              <span>{t.product.upgradeAction}</span>
+              <span>
+                {isTrialPlan
+                  ? es
+                    ? "Suscribirse ahora"
+                    : "Assine Agora"
+                  : t.product.upgradeAction}
+              </span>
             </Link>
           </section>
         </>

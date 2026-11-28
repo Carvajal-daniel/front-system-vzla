@@ -271,7 +271,7 @@ A liberdade cinematográfica é total. A implementação precisa respeitar o cic
 
 ### 12.2 Fontes com `next/font`
 
-- Use `next/font/google` ou `next/font/local`, declarado no `layout.tsx` e exposto como variável CSS para o tema.
+- Use `next/font/local`, declarado no `layout.tsx` e exposto como variável CSS para o tema.
 - Carregue apenas os pesos e subconjuntos necessários e prefira fontes variáveis.
 - `display: swap` e fallback coerente para reduzir layout shift.
 - Não importe fontes por `<link>` manual nem por `@import` em CSS.

@@ -10,6 +10,8 @@ export interface AvatarPickerProps {
   id: string;
   value: string | null;
   onChange: (next: string | null) => void;
+  label?: string;
+  shape?: "circle" | "rounded";
 }
 
 /**
@@ -45,9 +47,10 @@ function resizeImageToDataUrl(file: File): Promise<string> {
   });
 }
 
-export function AvatarPicker({ id, value, onChange }: AvatarPickerProps) {
+export function AvatarPicker({ id, value, onChange, label, shape = "circle" }: AvatarPickerProps) {
   const { t } = useLocale();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const resolvedLabel = label ?? t.common.avatarLabel;
 
   const handleFileChange = async (
     event: React.ChangeEvent<HTMLInputElement>,
@@ -66,14 +69,14 @@ export function AvatarPicker({ id, value, onChange }: AvatarPickerProps) {
 
   return (
     <div className="space-y-2.5">
-      <Label htmlFor={id}>{t.common.avatarLabel}</Label>
+      <Label htmlFor={id}>{resolvedLabel}</Label>
       <div className="flex items-center gap-4">
-        <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-full border border-border-subtle bg-subtle flex items-center justify-center">
+        <div className={`relative h-16 w-16 shrink-0 overflow-hidden ${shape === "rounded" ? "rounded-xl" : "rounded-full"} border border-border-subtle bg-subtle flex items-center justify-center`}>
           {value ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={value}
-              alt={t.common.avatarLabel}
+              alt={resolvedLabel}
               className="h-full w-full object-cover"
             />
           ) : (
@@ -98,7 +101,7 @@ export function AvatarPicker({ id, value, onChange }: AvatarPickerProps) {
             className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border-strong bg-surface px-4 text-xs font-semibold text-ink transition-colors hover:bg-subtle cursor-pointer"
           >
             <Camera className="h-4 w-4" aria-hidden="true" />
-            {t.common.avatarLabel}
+            {resolvedLabel}
           </button>
 
           {value && (

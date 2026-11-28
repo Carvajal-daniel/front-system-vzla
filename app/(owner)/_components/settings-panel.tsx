@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { FormEvent, ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { FormEvent, InputHTMLAttributes, ReactNode } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { Building2, CalendarClock, Users, Star, Globe2, KeyRound, Palette, Copy, QrCode, Bell, CreditCard, Package, Link2 } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowLeft, Building2, CalendarClock, Users, KeyRound, Palette, Copy, QrCode, Bell, Package, Link2, Check, ChevronRight, Eye, EyeOff } from "lucide-react";
+import { toast } from "sonner";
 import { ApiError, apiRequest } from "@/lib/api-client";
 import { companyWeekday } from "@/lib/agenda";
 import { clientFieldOptions, countryDefaults, selectedClientFields, addressFields, agendaIntervals, bookingIntervals, formatCompanyAddress, leadTimes, type BrazilianAddress, type VenezuelanAddress, type CompanyAddress, type CompanyCountry, type CompanyDocuments, type CompanySettings, type OwnerAppearance, type ReminderSettings } from "@/lib/company-settings";
@@ -12,6 +13,7 @@ import { DEFAULT_CUSTOM_REMINDER_MESSAGES, REMINDER_VARIABLES, renderReminderMes
 import { formatPhoneToE164, isValidInternationalPhone, stripNonDigits } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { applyDashboardTheme, THEME_PALETTES, useTheme } from "@/lib/theme-context";
+import type { ThemePalette } from "@/lib/theme-context";
 import { IANA_TIMEZONES } from "@/lib/timezones";
 import { saveCompanySettings, useCompanySettings } from "@/lib/use-company-settings";
 import type { PhoneCountryCode } from "@/lib/types/public-booking";
@@ -22,113 +24,211 @@ import { Button } from "@/components/ui/button";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { PasswordRecovery, validNewPassword } from "@/components/ui/password-recovery";
 import { CompanyRating } from "@/components/ui/company-rating";
+import { StatusDot } from "@/components/ui/status-badge";
+import { initializeNotificationAudio, NOTIFICATION_SOUND_CHANGE_EVENT, readNotificationSoundEnabled, readNotificationSoundVolume, setNotificationSoundPreferences, testNotificationSound } from "@/lib/notification-sound";
 import { OnlinePaymentSettingsPanel } from "./online-payment-settings";
 import { SatisfactionSettings } from "./satisfaction-settings";
 
-const sectionGroups = [
-  {
-    pt: "Operação",
-    es: "Operación",
-    items: [
-      ["company", "Empresa", "Empresa", Building2],
-      ["agenda", "Horários e Intervalos", "Horarios e intervalos", CalendarClock],
-      ["reminders", "Lembretes", "Recordatorios", Bell],
-    ],
-  },
-  {
-    pt: "Clientes e Reservas",
-    es: "Clientes y Reservas",
-    items: [
-      ["clients", "Dados de Clientes & Anamnese", "Datos de clientes y anamnesis", Users],
-      ["booking", "Link de Agendamento", "Enlace de reservas", Link2],
-      ["survey", "Pesquisa de Satisfação", "Encuesta de satisfacción", Star],
-    ],
-  },
-  {
-    pt: "Finanças e Vendas",
-    es: "Finanzas y Ventas",
-    items: [
-      ["payment", "Pagto. Online", "Pago en línea", CreditCard],
-      ["packages", "Venda de Pacotes", "Venta de paquetes", Package],
-    ],
-  },
-  {
-    pt: "Conta e Aparência",
-    es: "Cuenta y Apariencia",
-    items: [
-      ["region", "Fuso Horário & Moeda", "Zona horaria y moneda", Globe2],
-      ["security", "Segurança & Senha", "Seguridad y contraseña", KeyRound],
-      ["appearance", "Tema & Aparência", "Tema y apariencia", Palette],
-    ],
-  },
+const settingsAreas = [
+  { id: "company", pt: "Empresa", es: "Empresa", description: "Dados, endereço, fuso horário e moeda", descriptionEs: "Datos, dirección, zona horaria y moneda", Icon: Building2 },
+  { id: "hours", pt: "Horários", es: "Horarios", description: "Dias de funcionamento e intervalos", descriptionEs: "Días de atención e intervalos", Icon: CalendarClock },
+  { id: "online", pt: "Agendamento online", es: "Reservas en línea", description: "Link, regras e pagamento online", descriptionEs: "Enlace, reglas y pago en línea", Icon: Link2 },
+  { id: "clients", pt: "Clientes e avaliações", es: "Clientes y evaluaciones", description: "Dados de clientes e pesquisa de satisfação", descriptionEs: "Datos de clientes y encuesta de satisfacción", Icon: Users },
+  { id: "communication", pt: "Comunicação", es: "Comunicación", description: "Lembretes enviados aos clientes", descriptionEs: "Recordatorios enviados a clientes", Icon: Bell },
+  { id: "packages", pt: "Pacotes", es: "Paquetes", description: "Disponibilidade para vender pacotes", descriptionEs: "Disponibilidad para vender paquetes", Icon: Package },
+  { id: "security", pt: "Segurança", es: "Seguridad", description: "Senha e PIN de autorização", descriptionEs: "Contraseña y PIN de autorización", Icon: KeyRound },
+  { id: "appearance", pt: "Aparência", es: "Apariencia", description: "Tema, idioma, paleta e notificações", descriptionEs: "Tema, idioma, paleta y notificaciones", Icon: Palette },
 ] as const;
+type SettingsAreaId = (typeof settingsAreas)[number]["id"];
+type SettingsTab = "company" | "region" | "link" | "rules" | "payment" | "clients" | "survey";
+const legacySettingsTabs: Record<string, { area: SettingsAreaId; tab?: SettingsTab }> = {
+  company: { area: "company", tab: "company" }, region: { area: "company", tab: "region" },
+  agenda: { area: "hours" }, booking: { area: "online", tab: "link" }, link: { area: "online", tab: "link" },
+  rules: { area: "online", tab: "rules" }, payment: { area: "online", tab: "payment" }, payments: { area: "online", tab: "payment" },
+  clients: { area: "clients", tab: "clients" }, survey: { area: "clients", tab: "survey" },
+  reminders: { area: "communication" }, packages: { area: "packages" }, security: { area: "security" }, appearance: { area: "appearance" },
+};
 
-type SettingsSectionId = (typeof sectionGroups)[number]["items"][number][0];
+type SaveEntry = { dirty: boolean; saving: boolean; submit: () => void };
+type SettingsSaveContextValue = { register: (form: HTMLFormElement, entry: SaveEntry | null) => void };
+const SettingsSaveContext = createContext<SettingsSaveContextValue | null>(null);
 
 const ownerCountryCodes = ["+55", "+58", "+1", "+34", "+351"] as const;
 const field = "min-h-11 w-full min-w-0 rounded-xl border border-border-strong bg-surface px-3 text-sm text-ink";
 
 export function SettingsPanel() {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const requestedTab = searchParams.get("tab");
-  const initialSection: SettingsSectionId =
-    requestedTab === "payments" || requestedTab === "payment" ? "payment" : "company";
-  const [active, setActive] = useState<SettingsSectionId>(initialSection);
+  const requested = requestedTab ? legacySettingsTabs[requestedTab] : undefined;
+  const [activeArea, setActiveArea] = useState<SettingsAreaId | null>(requested?.area ?? null);
+  const [activeTab, setActiveTab] = useState<SettingsTab>(requested?.tab ?? "company");
+  const [panelRevision, setPanelRevision] = useState(0);
+  const [saveEntries, setSaveEntries] = useState<Map<HTMLFormElement, SaveEntry>>(() => new Map());
   const { locale, t } = useLocale();
   const es = locale === "es";
   const { session } = useSession();
   const { settings } = useCompanySettings(session.company.id, undefined, true, true);
+  const area = activeArea ?? "company";
+  const dirty = [...saveEntries.values()].some((entry) => entry.dirty);
 
-  // Sincroniza a aba ativa ao retornar de fluxos externos como o OAuth do Mercado Pago (?tab=payments).
+  const registerSave = useCallback((form: HTMLFormElement, entry: SaveEntry | null) => {
+    setSaveEntries((current) => {
+      const next = new Map(current);
+      if (entry) next.set(form, entry);
+      else next.delete(form);
+      return next;
+    });
+  }, []);
+  const saveContext = useMemo(() => ({ register: registerSave }), [registerSave]);
+  const resetPanel = useCallback(() => {
+    setSaveEntries(new Map());
+    setPanelRevision((revision) => revision + 1);
+  }, []);
+  const leaveWithPrompt = () => !dirty || window.confirm(es
+    ? "Tienes cambios sin guardar. ¿Quieres descartarlos?"
+    : "Há alterações não salvas. Deseja descartá-las?");
+
   useEffect(() => {
-    if (requestedTab === "payments" || requestedTab === "payment") {
-      setActive("payment");
+    const mapping = requestedTab ? legacySettingsTabs[requestedTab] : undefined;
+    if (mapping) {
+      setActiveArea(mapping.area);
+      if (mapping.tab) setActiveTab(mapping.tab);
     }
   }, [requestedTab]);
 
+  useEffect(() => {
+    const mapping = legacySettingsTabs[window.location.hash.replace(/^#/, "")];
+    if (mapping) {
+      setActiveArea(mapping.area);
+      if (mapping.tab) setActiveTab(mapping.tab);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    const protectInternalNavigation = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const link = target.closest<HTMLAnchorElement>("a[href]");
+      if (!link || link.target === "_blank" || link.hasAttribute("download")) return;
+      const destination = new URL(link.href, window.location.href);
+      if (destination.origin === window.location.origin && destination.pathname !== window.location.pathname && !leaveWithPrompt()) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    };
+    window.addEventListener("beforeunload", warn);
+    window.addEventListener("click", protectInternalNavigation, true);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      window.removeEventListener("click", protectInternalNavigation, true);
+    };
+  }, [dirty, es]);
+
+  function selectArea(next: SettingsAreaId) {
+    if (!leaveWithPrompt()) return;
+    resetPanel();
+    setActiveArea(next);
+    const defaults: Partial<Record<SettingsAreaId, SettingsTab>> = { company: "company", online: "link", clients: "clients" };
+    const nextTab = defaults[next];
+    if (nextTab) setActiveTab(nextTab);
+    router.replace("/owner/settings", { scroll: false });
+  }
+
+  function selectTab(next: SettingsTab, legacyKey: string) {
+    if (!leaveWithPrompt()) return;
+    resetPanel();
+    setActiveTab(next);
+    router.replace(`/owner/settings?tab=${legacyKey}`, { scroll: false });
+  }
+
+  let areaContent: ReactNode;
+  switch (area) {
+    case "company": areaContent = <>
+      <SettingsTabs active={activeTab === "region" ? "region" : "company"} onSelect={(tab) => selectTab(tab, tab)} labels={es ? ["Empresa", "Zona y moneda"] : ["Dados da empresa", "Fuso e moeda"]} values={["company", "region"]} />
+      {activeTab === "region" ? <RegionPanel /> : <CompanyPanel settings={settings} />}
+    </>; break;
+    case "hours": areaContent = <AgendaPanel />; break;
+    case "online": areaContent = <>
+      <SettingsTabs active={activeTab === "payment" ? "payment" : activeTab === "rules" ? "rules" : "link"} onSelect={(tab) => selectTab(tab, tab === "payment" ? "payments" : tab)} labels={es ? ["Enlace", "Reglas", "Pago en línea"] : ["Link", "Regras", "Pagamento online"]} values={["link", "rules", "payment"]} />
+      {activeTab === "payment" ? <PaymentSettingsArea /> : <AgendaPanel publicLink tab={activeTab === "rules" ? "rules" : "link"} />}
+    </>; break;
+    case "clients": areaContent = <>
+      <SettingsTabs active={activeTab === "survey" ? "survey" : "clients"} onSelect={(tab) => selectTab(tab, tab)} labels={es ? ["Datos de clientes", "Encuesta de satisfacción"] : ["Dados de Clientes", "Pesquisa de Satisfação"]} values={["clients", "survey"]} />
+      {activeTab === "survey" ? <SurveySettingsArea /> : <ClientsPanel />}
+    </>; break;
+    case "communication": areaContent = <RemindersPanel />; break;
+    case "packages": areaContent = <PackagesPanel />; break;
+    case "security": areaContent = <SecurityPanel />; break;
+    case "appearance": areaContent = <AppearancePanel />; break;
+  }
+  const activeAreaInfo = settingsAreas.find((item) => item.id === area)!;
+
   return (
-    <div className="grid min-w-0 gap-5 lg:grid-cols-[15.5rem_minmax(0,1fr)]">
-      <header className="lg:col-span-2">
-        <h1 className="text-title-sm font-bold text-ink">{t.owner.settingsTitle}</h1>
-        <div className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-ink-secondary">
-          {session.company.companyName}<CompanyRating rating={settings.rating} />
-        </div>
-      </header>
-      <nav aria-label={t.owner.settingsTitle} className="self-start rounded-2xl border border-border-subtle bg-surface p-2.5 lg:sticky lg:top-20 space-y-3">
-        {sectionGroups.map((group) => (
-          <div key={group.pt} className="space-y-1">
-            <p className="px-3 pt-1 text-xs font-semibold uppercase tracking-wide text-ink-muted">
-              {es ? group.es : group.pt}
-            </p>
-            <ul className="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-1">
-              {group.items.map(([id, pt, spanish, Icon]) => (
-                <li key={id}>
-                  <button type="button" aria-current={active === id ? "page" : undefined} aria-controls="settings-content"
-                    onClick={() => setActive(id)}
-                    className="flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-semibold text-ink-secondary hover:bg-subtle aria-[current=page]:bg-accent-soft aria-[current=page]:text-ink">
-                    <Icon className="size-4 shrink-0" aria-hidden="true" />{es ? spanish : pt}
-                  </button>
-                </li>
+    <SettingsSaveContext.Provider value={saveContext}>
+      <div className="min-w-0">
+        <div className="grid min-w-0 gap-5 lg:grid-cols-[232px_minmax(0,1fr)]">
+          <nav aria-label={t.owner.settingsTitle} className={`self-start rounded-2xl border border-border-subtle bg-surface p-2 lg:sticky lg:top-20 ${activeArea ? "hidden lg:block" : "block"}`}>
+            <h1 className="px-3 py-3 text-base font-semibold text-ink lg:hidden">{t.owner.settingsTitle}</h1>
+            <ul className="space-y-1">
+              {settingsAreas.map(({ id, Icon, pt, es: esName }) => (
+                <li key={id}><button type="button" aria-current={area === id ? "page" : undefined} aria-controls="settings-content" onClick={() => selectArea(id)}
+                  className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-xl border border-transparent px-3 text-left text-sm font-medium text-ink-secondary hover:bg-subtle aria-[current=page]:border-border-subtle aria-[current=page]:bg-surface aria-[current=page]:text-ink aria-[current=page]:shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+                  <Icon className={`size-4 shrink-0 ${area === id ? "text-accent" : ""}`} aria-hidden="true" />{es ? esName : pt}<ChevronRight className="ml-auto size-4 text-ink-muted lg:hidden" aria-hidden="true" />
+                </button></li>
               ))}
             </ul>
-          </div>
-        ))}
-      </nav>
-      <div id="settings-content" className="min-w-0 space-y-4 [&_a]:cursor-pointer [&_button:not(:disabled)]:cursor-pointer [&_input:not(:disabled)]:cursor-pointer [&_select:not(:disabled)]:cursor-pointer [&_textarea:not(:disabled)]:cursor-pointer">
-        {active === "company" && <CompanyPanel settings={settings} />}
-        {active === "agenda" && <AgendaPanel />}
-        {active === "reminders" && <RemindersPanel />}
-        {active === "clients" && <ClientsPanel />}
-        {active === "payment" && <OnlinePaymentSettingsPanel />}
-        {active === "packages" && <PackagesPanel />}
-        {active === "booking" && <AgendaPanel publicLink />}
-        {active === "survey" && <SatisfactionSettings />}
-        {active === "region" && <RegionPanel />}
-        {active === "security" && <SecurityPanel />}
-        {active === "appearance" && <AppearancePanel />}
+          </nav>
+          <main id="settings-content" className={`${activeArea ? "block" : "hidden lg:block"} min-w-0`}>
+            <div className="mx-auto max-w-[760px] space-y-5 pb-24 [&_a]:cursor-pointer [&_button:not(:disabled)]:cursor-pointer [&_input:not(:disabled)]:cursor-pointer [&_select:not(:disabled)]:cursor-pointer [&_textarea:not(:disabled)]:cursor-pointer">
+              {activeArea && <button type="button" onClick={() => { if (!leaveWithPrompt()) return; resetPanel(); setActiveArea(null); router.replace("/owner/settings", { scroll: false }); }} className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium text-ink-secondary hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:hidden"><ArrowLeft className="size-4" />{es ? "Volver a ajustes" : "Voltar às configurações"}</button>}
+              <header className="space-y-1">
+                <h1 className="text-2xl font-semibold tracking-tight text-ink">{es ? activeAreaInfo.es : activeAreaInfo.pt}</h1>
+                <p className="text-sm text-ink-secondary">{es ? activeAreaInfo.descriptionEs : activeAreaInfo.description}</p>
+                {area === "company" && <div className="flex items-center gap-2 text-sm text-ink-muted">{session.company.companyName}<CompanyRating rating={settings.rating} /></div>}
+              </header>
+              <div key={panelRevision} className="space-y-4">{areaContent}</div>
+            </div>
+          </main>
+        </div>
+        <SaveBar entries={saveEntries} dirty={dirty} onDiscard={resetPanel} es={es} />
+      </div>
+    </SettingsSaveContext.Provider>
+  );
+}
+
+function PaymentSettingsArea() {
+  const context = useContext(SettingsSaveContext);
+  return <OnlinePaymentSettingsPanel registerSave={context?.register} />;
+}
+
+function SurveySettingsArea() {
+  const context = useContext(SettingsSaveContext);
+  return <SatisfactionSettings registerSave={context?.register} />;
+}
+
+function SettingsTabs<T extends string>({ active, onSelect, labels, values }: { active: T; onSelect: (tab: T) => void; labels: string[]; values: readonly T[] }) {
+  return <div role="tablist" className="flex flex-wrap gap-1 border-b border-border-subtle">
+    {values.map((value, index) => <button key={value} type="button" role="tab" aria-selected={active === value} onClick={() => onSelect(value)} className="min-h-11 cursor-pointer border-b-2 px-3 text-sm font-medium text-ink-secondary aria-selected:border-accent aria-selected:text-ink focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">{labels[index]}</button>)}
+  </div>;
+}
+
+function SaveBar({ entries, dirty, onDiscard, es }: { entries: Map<HTMLFormElement, SaveEntry>; dirty: boolean; onDiscard: () => void; es: boolean }) {
+  if (!dirty) return null;
+  const pending = [...entries.entries()].filter(([, entry]) => entry.dirty);
+  const saving = pending.some(([, entry]) => entry.saving);
+  return <div className="fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-50 border-t border-border-subtle bg-surface/95 px-3 py-3 shadow-lg backdrop-blur-md lg:bottom-0">
+    <div className="mx-auto flex max-w-[760px] flex-wrap items-center justify-between gap-3">
+      <span className="text-sm font-medium text-ink-secondary">{es ? "Cambios sin guardar" : "Alterações não salvas"}</span>
+      <div className="flex items-center gap-2">
+        <button type="button" onClick={() => { if (window.confirm(es ? "¿Descartar los cambios?" : "Descartar as alterações?")) onDiscard(); }} className="min-h-11 cursor-pointer px-3 text-sm font-medium text-ink-secondary hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">{es ? "Descartar" : "Descartar"}</button>
+        <button type="button" disabled={saving || pending.length === 0} onClick={() => pending.forEach(([form]) => form.requestSubmit())} className="min-h-11 cursor-pointer rounded-lg bg-accent px-4 text-sm font-semibold text-accent-ink hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50">{saving ? (es ? "Guardando…" : "Salvando…") : es ? "Guardar" : "Salvar"}</button>
       </div>
     </div>
-  );
+  </div>;
 }
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
@@ -143,7 +243,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function useSave() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
@@ -154,9 +254,12 @@ function useSave() {
     try {
       await action();
       setSaved(true);
+      toast.success(locale === "es" ? "Cambios guardados." : "Alterações salvas.");
     } catch (err) {
-      setError(err instanceof ApiError && (err.code === "FINANCE_CURRENCY_LOCKED" || err.message === "FINANCE_CURRENCY_LOCKED")
-        ? t.finance.FINANCE_CURRENCY_LOCKED : err instanceof Error ? err.message : t.errors.unexpectedDescription);
+      const message = err instanceof ApiError && (err.code === "FINANCE_CURRENCY_LOCKED" || err.message === "FINANCE_CURRENCY_LOCKED")
+        ? t.finance.FINANCE_CURRENCY_LOCKED : err instanceof Error ? err.message : t.errors.unexpectedDescription;
+      setError(message);
+      toast.error(message);
     } finally {
       setSaving(false);
     }
@@ -165,11 +268,53 @@ function useSave() {
 }
 
 function Save({ state, disabled }: { state: ReturnType<typeof useSave>; disabled?: boolean }) {
-  const { t, locale } = useLocale();
-  return <div className="flex flex-wrap items-center gap-3">
-    <Button type="submit" className="min-h-11 cursor-pointer px-4" disabled={state.saving || disabled}>{state.saving ? t.common.saving : t.common.save}</Button>
-    {state.saved && <span role="status" className="text-sm text-ink-secondary">{locale === "es" ? "Cambios guardados." : "Alterações salvas."}</span>}
-    {state.error && <span role="alert" className="text-sm text-[var(--status-danger-ink)]">{state.error}</span>}
+  const saveContext = useContext(SettingsSaveContext);
+  const anchor = useRef<HTMLSpanElement>(null);
+  const baseline = useRef<string | null>(null);
+  useEffect(() => {
+    const form = anchor.current?.closest("form");
+    if (!form || !saveContext) return;
+    const signature = () => JSON.stringify(Array.from(form.elements).filter((element): element is HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement =>
+      element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement,
+    ).map((element) => [element.name, element.type, element.value, element instanceof HTMLInputElement ? element.checked : null]));
+    if (baseline.current === null || state.saved) baseline.current = signature();
+    const update = () => {
+      const dirty = !disabled && baseline.current !== signature();
+      saveContext.register(form, { dirty, saving: state.saving, submit: () => form.requestSubmit() });
+    };
+    const updateAfterAction = () => window.setTimeout(update, 0);
+    form.addEventListener("input", update);
+    form.addEventListener("change", update);
+    form.addEventListener("click", updateAfterAction);
+    update();
+    return () => {
+      form.removeEventListener("input", update);
+      form.removeEventListener("change", update);
+      form.removeEventListener("click", updateAfterAction);
+      saveContext.register(form, null);
+    };
+  }, [disabled, saveContext, state.saved, state.saving]);
+  return <span ref={anchor} hidden aria-hidden="true" />;
+}
+
+function SettingRow({ label, description, children }: { label: string; description?: string; children: ReactNode }) {
+  return <div className="flex flex-col gap-2 border-b border-border-subtle py-3 last:border-b-0 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+    <div className="min-w-0"><p className="text-sm font-medium text-ink">{label}</p>{description && <p className="mt-0.5 text-sm text-ink-secondary">{description}</p>}</div>
+    <div className="flex shrink-0 items-center gap-2">{children}</div>
+  </div>;
+}
+
+function SecretInput({ es, ...props }: InputHTMLAttributes<HTMLInputElement> & { es: boolean }) {
+  const [visible, setVisible] = useState(false);
+  const { className, ...inputProps } = props;
+  return <div className="relative">
+    <input {...inputProps} type={visible ? "text" : "password"} className={`${className ?? field} pr-12`} />
+    <button type="button" aria-label={visible ? (es ? "Ocultar" : "Ocultar") : (es ? "Mostrar" : "Mostrar")}
+      title={visible ? (es ? "Ocultar" : "Ocultar") : (es ? "Mostrar" : "Mostrar")}
+      onClick={() => setVisible((value) => !value)}
+      className="absolute inset-y-0 right-1 grid min-h-11 min-w-11 cursor-pointer place-items-center rounded-lg text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">
+      {visible ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+    </button>
   </div>;
 }
 
@@ -370,7 +515,7 @@ function CompanyAddressCard({ countryCode, settings, disabled }: {
         setEditingAddress(false);
       });
     }}>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div data-motion="fade" className="grid gap-3 sm:grid-cols-2">
         {"postalCode" in address ? addressFields.map((key, index) => <Field key={key} label={addressLabels[index]}>
           <input className={field} value={address[key]} maxLength={key === "postalCode" ? 9 : 120} required={key === "street" || key === "city"}
             ref={key === "number" ? numberField : undefined} inputMode={key === "postalCode" ? "numeric" : undefined}
@@ -438,7 +583,7 @@ function SchedulePanel() {
 
   return <Card title={es ? "Días y horarios de atención" : "Dias e horários de funcionamento"}>
     <form className="space-y-4" onSubmit={submitSchedule}>
-      <div className="space-y-2">
+      <div className="divide-y divide-border-subtle">
         <Button type="button" variant="outline" className="min-h-10 cursor-pointer" disabled={!firstOpenDay}
           onClick={() => firstOpenDay && setSchedule((rows) => rows.map((day) => day.isOpen ? { ...day, shifts: firstOpenDay.shifts } : day))}>
           {es ? "Aplicar a todos los días abiertos" : "Aplicar para todos os dias ativos"}
@@ -461,13 +606,13 @@ function SchedulePanel() {
             const time = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
             update({ shifts: [{ start: first.start, end: time(breakStart) }, { start: time(breakStart + pause), end: first.end }] });
           }
-          return <div key={day.dayOfWeek} className="grid items-start gap-2 rounded-xl border border-border-subtle p-2.5 min-[480px]:grid-cols-[8rem_minmax(0,1fr)]">
-            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
-              <input type="checkbox" role="switch" className="size-4 cursor-pointer accent-accent" checked={day.isOpen} onChange={(event) => update({ isOpen: event.target.checked })} />{label}
+          return <div key={day.dayOfWeek} className="grid min-h-14 grid-cols-[8.25rem_minmax(0,1fr)] items-center gap-2 py-1">
+            <label className="flex min-h-11 min-w-0 cursor-pointer items-center gap-2 text-sm font-medium">
+              <input type="checkbox" role="switch" className="settings-switch" checked={day.isOpen} onChange={(event) => update({ isOpen: event.target.checked })} />{label}
             </label>
             <div className="space-y-2">
-              {day.shifts.map((shift, index) => <div key={index} className="flex flex-wrap items-center gap-2">
-                {(["start", "end"] as const).map((edge) => <input key={edge} className={field.replace("w-full", "w-28") + " disabled:opacity-50"}
+              {day.shifts.map((shift, index) => <div key={index} className="flex flex-wrap items-center gap-1.5">
+                {(["start", "end"] as const).map((edge) => <input key={edge} className={field.replace("w-full", "w-[4.25rem] sm:w-24").replace("px-3", "px-1.5") + " disabled:opacity-50"}
                   aria-label={`${label}, turno ${index + 1}, ${edge === "start" ? (es ? "inicio" : "início") : (es ? "fin" : "fim")}`}
                   type="time" step={60} required={day.isOpen} disabled={!day.isOpen} value={shift[edge]}
                   onChange={(event) => update({ shifts: day.shifts.map((part, partIndex) => partIndex === index ? { ...part, [edge]: event.target.value } : part) })} />)}
@@ -480,6 +625,7 @@ function SchedulePanel() {
               {day.isOpen && day.shifts.length === 1 && <Button type="button" variant="ghost" className="min-h-10 cursor-pointer" disabled={!canSplit} onClick={addBreak}>
                 {es ? "+ Pausa" : "+ Intervalo"}
               </Button>}
+              {!day.isOpen && <span className="text-sm text-ink-muted">{es ? "Cerrado" : "Fechado"}</span>}
             </div>
           </div>;
         })}
@@ -502,11 +648,12 @@ function Options<T extends string | number>({ label, values, value, onChange, re
   </fieldset>;
 }
 
-function AgendaPanel({ publicLink = false }: { publicLink?: boolean }) {
+function AgendaPanel({ publicLink = false, tab = "link" }: { publicLink?: boolean; tab?: "link" | "rules" }) {
   const { session } = useSession();
   const { settings } = useCompanySettings(session.company.id, undefined, true, true);
   const { locale, t } = useLocale();
   const es = locale === "es";
+  const linkTab = publicLink && tab === "link";
   const save = useSave();
   const [draft, setDraft] = useState<Partial<Pick<CompanySettings,
     "slug" | "agendaInterval" | "bookingInterval" | "leadTime" | "maxAdvanceBookingDays" | "allowClientCancel" |
@@ -533,11 +680,10 @@ function AgendaPanel({ publicLink = false }: { publicLink?: boolean }) {
   const cancelOptions = [...new Set([...leadTimes, cancelLeadTime])].sort((a, b) => a - b);
 
   function toggle(key: "allowClientCancel" | "allowClientConfirm" | "allowClientReschedule" | "newBookingCancelsPrevious", label: string) {
-    return <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm font-medium text-ink">
-      {label}
-      <input type="checkbox" role="switch" className="size-4 shrink-0 cursor-pointer accent-accent"
+    return <SettingRow label={label}>
+      <input type="checkbox" role="switch" aria-label={label} className="settings-switch shrink-0"
         checked={values[key]} onChange={(event) => setDraft({ ...draft, [key]: event.target.checked })} />
-    </label>;
+    </SettingRow>;
   }
 
   function limit(key: "maxAdvanceBookingDays" | "maxActiveBookingsPerClient", label: string, options: number[]) {
@@ -563,7 +709,7 @@ function AgendaPanel({ publicLink = false }: { publicLink?: boolean }) {
       <Options label={es ? "Intervalo de la cuadrícula interna" : "Intervalo da grade interna"} values={agendaIntervals} value={values.agendaInterval} render={minutes} onChange={(agendaInterval) => setDraft({ ...draft, agendaInterval })} />
       <Save state={save} disabled={!Object.keys(draft).length} />
     </Card>}
-    {publicLink && <>
+    {linkTab && <>
       <Card title={es ? "Dirección del Portal Público" : "Endereço do Portal Público"}>
         <Field label={es ? "Slug personalizado" : "Slug personalizado"}>
           <div className="flex items-center overflow-hidden rounded-xl border border-border-strong bg-surface focus-within:border-accent">
@@ -582,8 +728,31 @@ function AgendaPanel({ publicLink = false }: { publicLink?: boolean }) {
             {es ? "Usa letras minúsculas, números y guiones. Se normaliza automáticamente al guardar." : "Use letras minúsculas, números e hífens. O endereço é normalizado automaticamente ao salvar."}
           </p>
         </Field>
+        <section aria-label={es ? "Enlace público y código QR" : "Link público e QR Code"} className="space-y-3 border-t border-border-subtle pt-4">
+          <Link href={path} target="_blank" rel="noopener noreferrer" className="block break-all text-sm text-accent underline">{url}</Link>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" className="cursor-pointer" variant="outline" onClick={async () => {
+              try { await navigator.clipboard.writeText(url); setLinkStatus(t.common.copied); }
+              catch { setLinkStatus(es ? "Selecciona y copia el enlace." : "Selecione e copie o link."); }
+            }}><Copy className="size-4" />{es ? "Copiar enlace" : "Copiar link"}</Button>
+            <Button type="button" className="cursor-pointer" variant="outline" onClick={async () => {
+              if (qr) { setQr(""); return; }
+              try { const { toDataURL } = await import("qrcode"); setQr(await toDataURL(url, { width: 320, margin: 4, errorCorrectionLevel: "M" })); }
+              catch { setLinkStatus(es ? "No se pudo generar el código QR." : "Não foi possível gerar o QR Code."); }
+            }}><QrCode className="size-4" />{qr ? (es ? "Ocultar código QR" : "Ocultar QR Code") : (es ? "Ver código QR" : "Visualizar QR Code")}</Button>
+          </div>
+          {linkStatus && <p role="status" className="text-sm text-ink-secondary">{linkStatus}</p>}
+          {qr && <div className="space-y-2">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={qr} alt={es ? "Código QR del enlace de reservas" : "QR Code do link de agendamento"} width={200} height={200} className="rounded-xl" />
+            <a className="text-sm font-semibold text-accent underline" download="atelier-agenda-agendamento.png" href={qr}>{es ? "Descargar PNG" : "Baixar PNG"}</a>
+          </div>}
+        </section>
+        <Save state={save} disabled={!Object.keys(draft).length} />
       </Card>
-      <Card title={es ? "Horarios del enlace" : "Horários do link"}>
+    </>}
+    {publicLink && tab === "rules" && <>
+      <Card title={es ? "Disponibilidad de reservas" : "Disponibilidade do agendamento"}>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={es ? "Intervalo entre horarios" : "Intervalo entre horários"}>
             <select value={values.bookingInterval} className={selectClass} onChange={(event) => setDraft({ ...draft, bookingInterval: Number(event.target.value) as CompanySettings["bookingInterval"] })}>
@@ -611,34 +780,12 @@ function AgendaPanel({ publicLink = false }: { publicLink?: boolean }) {
         {toggle("allowClientConfirm", es ? "Permitir confirmar la reserva" : "Permitir confirmar agendamento")}
         {toggle("allowClientReschedule", es ? "Permitir reprogramar la reserva" : "Permitir reagendar")}
       </Card>
-      <Card title={es ? "Reglas de reserva" : "Regras de agendamento"}>
+      <Card title={es ? "Límites de reserva" : "Limites de agendamento"}>
         <div className="sm:max-w-sm">{limit("maxActiveBookingsPerClient", es ? "Máximo de reservas activas por cliente" : "Máximo de agendamentos ativos por cliente", [1, 2, 3, 4, 5, 10])}</div>
         {toggle("newBookingCancelsPrevious", es ? "Una nueva reserva cancela la anterior" : "Novo agendamento cancela o anterior")}
       </Card>
       <Save state={save} disabled={!Object.keys(draft).length} />
     </>}
-    {publicLink && <section aria-label={es ? "Enlace público y código QR" : "Link público e QR Code"} className="space-y-3">
-      <Link href={path} target="_blank" rel="noopener noreferrer" className="block break-all text-sm text-accent underline">{url}</Link>
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" className="cursor-pointer" variant="outline" onClick={async () => {
-          try { await navigator.clipboard.writeText(url); setLinkStatus(t.common.copied); }
-          catch { setLinkStatus(es ? "Selecciona y copia el enlace." : "Selecione e copie o link."); }
-        }}><Copy className="size-4" />{es ? "Copiar enlace" : "Copiar link"}</Button>
-        <Button type="button" className="cursor-pointer" variant="outline" onClick={async () => {
-          if (qr) { setQr(""); return; }
-          try {
-            const { toDataURL } = await import("qrcode");
-            setQr(await toDataURL(url, { width: 320, margin: 4, errorCorrectionLevel: "M" }));
-          } catch { setLinkStatus(es ? "No se pudo generar el código QR." : "Não foi possível gerar o QR Code."); }
-        }}><QrCode className="size-4" />{qr ? (es ? "Ocultar código QR" : "Ocultar QR Code") : (es ? "Ver código QR" : "Visualizar QR Code")}</Button>
-      </div>
-      {linkStatus && <p role="status" className="text-sm text-ink-secondary">{linkStatus}</p>}
-      {qr && <div className="space-y-2">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={qr} alt={es ? "Código QR del enlace de reservas" : "QR Code do link de agendamento"} width={200} height={200} className="rounded-xl" />
-        <a className="text-sm font-semibold text-accent underline" download="atelier-agenda-agendamento.png" href={qr}>{es ? "Descargar PNG" : "Baixar PNG"}</a>
-      </div>}
-    </section>}
   </form>
   {!publicLink && <SchedulePanel />}
   </>;
@@ -690,10 +837,9 @@ function ClientsPanel() {
       {slots.length < 32 && slots.length < Math.max(4, options.length) && <Button type="button" variant="ghost" className="min-h-10" onClick={() => setDraft([...slots, null])}>
         {es ? "+ Añadir otro campo" : "+ Adicionar outro campo"}
       </Button>}
-      <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
-        <input type="checkbox" role="switch" checked={radar ?? settings.birthdayRadar} className="size-4 accent-accent" onChange={(event) => setRadar(event.target.checked)} />
-        {es ? "Activar recordatorio de cumpleaños en el CRM" : "Ativar radar de aniversariantes no CRM"}
-      </label>
+      <SettingRow label={es ? "Activar recordatorio de cumpleaños en el CRM" : "Ativar radar de aniversariantes no CRM"}>
+        <input type="checkbox" role="switch" aria-label={es ? "Activar recordatorio de cumpleaños en el CRM" : "Ativar radar de aniversariantes no CRM"} checked={radar ?? settings.birthdayRadar} className="settings-switch" onChange={(event) => setRadar(event.target.checked)} />
+      </SettingRow>
       <Save state={save} disabled={!draft && radar === undefined} />
     </form>
   </Card>;
@@ -772,10 +918,9 @@ function RemindersPanel() {
           setDraft({});
         });
       }}>
-        <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
-          <input type="checkbox" role="switch" className="size-4 accent-accent" checked={current.enabled} onChange={(event) => apply({ enabled: event.target.checked })} />
-          {es ? "Activar recordatorios de citas" : "Ativar lembretes de agendamento"}
-        </label>
+        <SettingRow label={es ? "Activar recordatorios de citas" : "Ativar lembretes de agendamento"}>
+          <input type="checkbox" role="switch" aria-label={es ? "Activar recordatorios de citas" : "Ativar lembretes de agendamento"} className="settings-switch" checked={current.enabled} onChange={(event) => apply({ enabled: event.target.checked })} />
+        </SettingRow>
         <Options label={es ? "Anticipación" : "Antecedência"} values={[1, 2, 4, 24] as const} value={current.hours}
           onChange={(hours) => apply({ hours })} render={(hours) => `${hours}h`} />
         <Field label={es ? "Plantilla de mensaje" : "Modelo de mensagem"}>
@@ -832,11 +977,10 @@ function PackagesPanel() {
       event.preventDefault();
       void save.run(async () => { await saveCompanySettings(session.company.id, { packageSales: current }); setDraft({}); });
     }}>
-      <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
-        <input className="size-4 accent-accent" type="checkbox" role="switch" checked={current.enabled}
+      <SettingRow label={es ? "Permitir nuevas ventas de paquetes" : "Permitir novas vendas de pacotes"}>
+        <input className="settings-switch" type="checkbox" role="switch" aria-label={es ? "Permitir nuevas ventas de paquetes" : "Permitir novas vendas de pacotes"} checked={current.enabled}
           onChange={(event) => setDraft({ ...draft, enabled: event.target.checked })} />
-        {es ? "Permitir nuevas ventas de paquetes" : "Permitir novas vendas de pacotes"}
-      </label>
+      </SettingRow>
       <Field label={es ? "Observaciones internas" : "Observações internas"}>
         <textarea className={field + " py-2"} rows={3} maxLength={1000} value={current.notes}
           onChange={(event) => setDraft({ ...draft, notes: event.target.value })} />
@@ -927,9 +1071,9 @@ function SecurityPanel() {
           form.reset();
         });
       }}>
-        <Field label={t.common.currentPassword}><input className={field} type="password" name="currentPassword" autoComplete="current-password" required /></Field>
-        <Field label={t.common.newPassword}><input className={field} type="password" name="newPassword" aria-describedby="settings-password-hint" autoComplete="new-password" minLength={6} maxLength={15} required /></Field>
-        <Field label={es ? "Confirmar nueva contraseña" : "Confirmar nova senha"}><input className={field} type="password" name="confirmation" autoComplete="new-password" minLength={6} maxLength={15} required /></Field>
+        <Field label={t.common.currentPassword}><SecretInput es={es} name="currentPassword" autoComplete="current-password" required /></Field>
+        <Field label={t.common.newPassword}><SecretInput es={es} name="newPassword" aria-describedby="settings-password-hint" autoComplete="new-password" minLength={6} maxLength={15} required /></Field>
+        <Field label={es ? "Confirmar nueva contraseña" : "Confirmar nova senha"}><SecretInput es={es} name="confirmation" autoComplete="new-password" minLength={6} maxLength={15} required /></Field>
         <Save state={save} />
       </form>
       <PasswordRecovery />
@@ -944,17 +1088,7 @@ function SecurityPanel() {
             : "Defina um PIN numérico de 4 a 6 dígitos para autorizar a reabertura e edição de comandas fechadas/pagas."}
         </p>
         {hasPin !== null && (
-          <span
-            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-              hasPin
-                ? "border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                : "border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400"
-            }`}
-          >
-            {hasPin
-              ? (es ? "PIN configurado" : "PIN configurado")
-              : (es ? "PIN no configurado" : "PIN não configurado")}
-          </span>
+          <StatusDot tone={hasPin ? "success" : "neutral"} label={hasPin ? "PIN configurado" : es ? "PIN no configurado" : "PIN não configurado"} />
         )}
       </div>
 
@@ -997,9 +1131,8 @@ function SecurityPanel() {
         }}
       >
         <Field label={t.common.currentPassword}>
-          <input
-            className={field}
-            type="password"
+          <SecretInput
+            es={es}
             name="pinCurrentPassword"
             autoComplete="current-password"
             required
@@ -1007,9 +1140,8 @@ function SecurityPanel() {
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={hasPin ? (es ? "Nuevo PIN (4 a 6 dígitos)" : "Novo PIN (4 a 6 dígitos)") : (es ? "PIN del Dueño (4 a 6 dígitos)" : "PIN do Dono (4 a 6 dígitos)")}>
-            <input
-              className={field}
-              type="password"
+            <SecretInput
+              es={es}
               name="ownerPin"
               inputMode="numeric"
               pattern="\d{4,6}"
@@ -1021,9 +1153,8 @@ function SecurityPanel() {
             />
           </Field>
           <Field label={es ? "Confirmar PIN" : "Confirmar PIN"}>
-            <input
-              className={field}
-              type="password"
+            <SecretInput
+              es={es}
               name="ownerPinConfirmation"
               inputMode="numeric"
               pattern="\d{4,6}"
@@ -1085,11 +1216,8 @@ function AppearancePanel() {
         render={(value) => value === "light" ? "Claro" : es ? "Oscuro" : "Escuro"} />
       <Options label={t.common.languageLabel} values={["pt-BR", "es"] as const} value={locale} onChange={(locale) => update({ locale })}
         render={(value) => value === "pt-BR" ? "Português (PT-BR)" : "Español (ES)"} />
-      <Options label={t.theme.paletteLabel} values={THEME_PALETTES.map((item) => item.id)} value={palette} onChange={(palette) => update({ palette })}
-        render={(value) => {
-          const option = THEME_PALETTES.find((item) => item.id === value);
-          return <><span aria-hidden="true" className="size-4 shrink-0 rounded-full border border-border-strong" style={{ backgroundColor: mode === "dark" ? option?.swatchDark : option?.swatchLight }} />{t.theme.palettes[value]}</>;
-        }} />
+      <PaletteSelector mode={mode} palette={palette} onChange={(palette) => update({ palette })} label={t.theme.paletteLabel} es={es} />
+      <NotificationSoundSettings es={es} />
       <div aria-live="polite" className="text-sm text-ink-secondary">
         {status === "saving" && t.common.saving}
         {status === "saved" && (es ? "Cambios guardados." : "Alterações salvas.")}
@@ -1100,4 +1228,89 @@ function AppearancePanel() {
       </div>
     </div>
   </Card>;
+}
+
+function NotificationSoundSettings({ es }: { es: boolean }) {
+  const subscribe = useCallback((callback: () => void) => {
+    window.addEventListener("storage", callback);
+    window.addEventListener(NOTIFICATION_SOUND_CHANGE_EVENT, callback);
+    return () => {
+      window.removeEventListener("storage", callback);
+      window.removeEventListener(NOTIFICATION_SOUND_CHANGE_EVENT, callback);
+    };
+  }, []);
+  const enabled = useSyncExternalStore(subscribe, readNotificationSoundEnabled, () => true);
+  const volume = useSyncExternalStore(subscribe, readNotificationSoundVolume, () => 60);
+  const update = (nextEnabled: boolean, nextVolume: number) => setNotificationSoundPreferences(nextEnabled, nextVolume);
+
+  return <section className="space-y-3 border-t border-border-subtle pt-4">
+    <h3 className="text-base font-semibold text-ink">{es ? "Notificaciones" : "Notificações"}</h3>
+    <label className="flex min-h-12 cursor-pointer items-center justify-between gap-4">
+      <span className="text-sm font-medium text-ink">{es ? "Sonido de notificaciones" : "Som de notificações"}</span>
+      <span className="flex items-center gap-2 text-xs text-ink-secondary">
+        <span>{enabled ? (es ? "Activado" : "Ativado") : (es ? "Desactivado" : "Desligado")}</span>
+        <input type="checkbox" role="switch" checked={enabled} onChange={(event) => update(event.target.checked, volume)} className="settings-switch" />
+      </span>
+    </label>
+    <label className="flex flex-wrap items-center gap-3 text-sm text-ink">
+      <span className="min-w-24">{es ? "Volumen" : "Volume"}</span>
+      <input aria-label={es ? "Volumen del sonido" : "Volume do som"} type="range" min={0} max={100} value={volume} onChange={(event) => update(enabled, Number(event.target.value))} className="min-w-32 flex-1 accent-accent" />
+      <output className="w-10 text-right text-sm tabular-nums text-ink-secondary">{volume}%</output>
+    </label>
+    <button type="button" onClick={() => { initializeNotificationAudio(); testNotificationSound(volume); }} className="min-h-11 cursor-pointer rounded-xl border border-border-subtle px-4 text-sm font-medium text-ink hover:bg-subtle focus-visible:outline-2 focus-visible:outline-accent">{es ? "Probar sonido" : "Testar som"}</button>
+    <p className="text-xs text-ink-muted">{es ? "El sonido solo se reproduce después de interactuar con la página (regla del navegador)." : "O som só toca depois que você interage com a página (regra do navegador)."}</p>
+  </section>;
+}
+
+const paletteLabels: Record<ThemePalette, { pt: string; es: string }> = {
+  indigo: { pt: "Índigo", es: "Índigo" },
+  royal: { pt: "Azul Royal", es: "Azul Royal" },
+  ocean: { pt: "Oceano", es: "Océano" },
+  emerald: { pt: "Esmeralda", es: "Esmeralda" },
+  amber: { pt: "Âmbar", es: "Ámbar" },
+  ruby: { pt: "Rubi", es: "Rubí" },
+  violet: { pt: "Violeta", es: "Violeta" },
+  graphite: { pt: "Grafite", es: "Grafito" },
+};
+
+function PaletteSelector({ mode, palette, onChange, label, es }: {
+  mode: "light" | "dark";
+  palette: ThemePalette;
+  onChange: (palette: ThemePalette) => void;
+  label: string;
+  es: boolean;
+}) {
+  const [hovered, setHovered] = useState<ThemePalette | null>(null);
+  const previewId = hovered ?? palette;
+  const preview = THEME_PALETTES.find((option) => option.id === previewId) ?? THEME_PALETTES[0];
+  const previewColor = mode === "dark" ? preview.swatchDark : preview.swatchLight;
+
+  return <div className="space-y-3">
+    <p className="text-sm font-medium text-ink">{label}</p>
+    <div className="grid grid-cols-4 gap-x-3 gap-y-4 sm:grid-cols-8" role="group" aria-label={label}>
+      {THEME_PALETTES.map((option) => {
+        const selected = palette === option.id;
+        const color = mode === "dark" ? option.swatchDark : option.swatchLight;
+        return <button key={option.id} type="button" aria-pressed={selected}
+          onMouseEnter={() => setHovered(option.id)} onMouseLeave={() => setHovered(null)}
+          onFocus={() => setHovered(option.id)} onBlur={() => setHovered(null)} onClick={() => onChange(option.id)}
+          className="group flex min-h-11 cursor-pointer flex-col items-center gap-1.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+          <span className={`relative grid size-8 place-items-center rounded-full border-2 ${selected ? "border-accent ring-2 ring-accent/20 ring-offset-2 ring-offset-surface" : "border-transparent"}`} style={{ backgroundColor: color }}>
+            {selected && <Check className="size-4 text-white drop-shadow" aria-hidden="true" />}
+          </span>
+          <span className="text-xs font-medium text-ink-secondary">{es ? paletteLabels[option.id].es : paletteLabels[option.id].pt}</span>
+        </button>;
+      })}
+    </div>
+    <div className="rounded-xl border border-border-subtle bg-surface p-3" aria-label={es ? "Vista previa del tema" : "Prévia do tema"}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex min-h-9 items-center rounded-lg px-3 text-xs font-semibold" style={{ backgroundColor: previewColor, color: mode === "dark" ? "#09090B" : "#FFFFFF" }}>{es ? "Primario" : "Primário"}</span>
+        <span className="rounded-full border border-border-subtle px-2.5 py-1 text-xs text-ink-secondary">{es ? "Etiqueta" : "Chip"}</span>
+        <span className="flex min-w-32 flex-1 items-center gap-2 rounded-lg bg-canvas px-2.5 py-2 text-xs text-ink-secondary"><span className="size-2 rounded-full" style={{ backgroundColor: previewColor }} />{es ? "Elemento de lista" : "Linha da lista"}</span>
+      </div>
+      <div className="mt-3 flex h-8 items-end gap-1.5 border-b border-border-subtle px-1">
+        {[40, 66, 50, 85, 61, 100, 73].map((height, index) => <span key={index} className="w-4 rounded-t-sm" style={{ height: `${height}%`, backgroundColor: previewColor, opacity: 0.4 + index * 0.08 }} />)}
+      </div>
+    </div>
+  </div>;
 }

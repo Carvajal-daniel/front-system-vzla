@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { sendInternalWhatsApp } from "@/lib/internal-whatsapp";
 import { useSession } from "@/components/ui/auth-guard";
 import { useClients } from "@/lib/use-clients";
 
@@ -254,12 +255,7 @@ export default function ClientBirthdaysPage() {
               <tbody className="divide-y divide-border-subtle/50">
                 {birthdayClients.map((client) => {
                   const phoneDigits = client.phone.replace(/\D/g, "");
-                  const congratulationsMsg = encodeURIComponent(
-                    `Parabéns, ${client.name}! 🎂🎉\n\nToda a equipe do ${session.company.companyName} deseja a você um novo ciclo repleto de saúde, beleza e muitas conquistas!\n\nPara comemorar, preparamos um carinho especial para o seu próximo atendimento conosco. Venha celebrar com a gente!`,
-                  );
-                  const waLink = phoneDigits
-                    ? `https://wa.me/55${phoneDigits}?text=${congratulationsMsg}`
-                    : null;
+                  const congratulationsText = `Parabéns, ${client.name}! 🎂🎉\n\nToda a equipe do ${session.company.companyName} deseja a você um novo ciclo repleto de saúde, beleza e muitas conquistas!\n\nPara comemorar, preparamos um carinho especial para o seu próximo atendimento conosco. Venha celebrar com a gente!`;
 
                   return (
                     <tr
@@ -298,16 +294,22 @@ export default function ClientBirthdaysPage() {
                       </td>
 
                       <td className="py-3 px-4 text-right whitespace-nowrap space-x-2">
-                        {waLink && (
-                          <a
-                            href={waLink}
-                            target="_blank"
-                            rel="noopener noreferrer"
+                        {phoneDigits && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void sendInternalWhatsApp({
+                                to: client.phone,
+                                content: congratulationsText,
+                                originModule: "CLIENTS",
+                                contactName: client.name,
+                              })
+                            }
                             className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors cursor-pointer shadow-xs"
                           >
                             <MessageCircle size={13} />
                             Enviar Parabéns
-                          </a>
+                          </button>
                         )}
 
                         <Link

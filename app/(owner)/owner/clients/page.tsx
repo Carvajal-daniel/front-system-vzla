@@ -10,7 +10,6 @@ import {
   FileUp,
   GitMerge,
   Loader2,
-  MessageCircle,
   Pencil,
   Plus,
   RefreshCw,
@@ -26,16 +25,17 @@ import { useLocale } from "@/lib/i18n/locale-context";
 import { useSession } from "@/components/ui/auth-guard";
 import { AgendaDialog } from "@/components/ui/agenda-controls";
 import { Button } from "@/components/ui/button";
-import { ModuleAiInsightBanner } from "@/components/ui/module-ai-insight-banner";
+import { InternalWhatsAppModal } from "@/components/ui/internal-whatsapp-modal";
 import { SensitiveValue } from "@/components/ui/sensitive-value";
 import { ClientDataFields } from "@/components/ui/client-data-fields";
+import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 import { clientFields, selectedClientFields } from "@/lib/company-settings";
 import { useCompanySettings } from "@/lib/use-company-settings";
 import { ApiError, apiRequest } from "@/lib/api-client";
 import { dateValue, moneyCents, readCsv } from "@/lib/owner-spreadsheet";
 import { paymentMethods, type PaymentMethod } from "@/lib/types/finance";
 import {
-  clientPhoneKey, clientWhatsAppUrl, getClientDuplicateGroups, rememberCompanyBookingPhone,
+  clientPhoneKey, getClientDuplicateGroups, rememberCompanyBookingPhone,
   useClients, type ClientInput, type ClientRecord,
 } from "@/lib/use-clients";
 
@@ -154,6 +154,14 @@ export default function ClientsPage() {
   const [editingClient, setEditingClient] = useState<ClientRecord | null>(null);
   const [payingClient, setPayingClient] = useState<ClientRecord | null>(null);
   const [deletingClient, setDeletingClient] = useState<ClientRecord | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
+  const [whatsAppDraft, setWhatsAppDraft] = useState<{
+    title: string;
+    contactName: string;
+    phone: string;
+    initialMessage: string;
+    purpose: "INDIVIDUAL" | "REMINDER";
+  } | null>(null);
   const [mergeOpen, setMergeOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [formData, setFormData] = useState(emptyForm);
@@ -357,6 +365,23 @@ export default function ClientsPage() {
     }
   }
 
+  function openClientWhatsApp(client: ClientRecord, custom?: { title?: string; message?: string; purpose?: "INDIVIDUAL" | "REMINDER" }) {
+    const companyName = session.company.companyName;
+    const hasDebt = client.pendingDebtCents > 0;
+    const formattedDebt = formatPriceFromCents(client.pendingDebtCents, locale, currency);
+    const defaultMsg = hasDebt
+      ? `Olá ${client.name}! Tudo bem? Passando para lembrar com carinho que há um saldo em aberto de ${formattedDebt} referente aos seus atendimentos na ${companyName}. Se preferir, podemos enviar a chave Pix por aqui para facilitar!`
+      : `Olá ${client.name}! Tudo bem? Aqui é da equipe ${companyName}. Sentimos sua falta por aqui! Gostaria de agendar seu próximo horário?`;
+
+    setWhatsAppDraft({
+      title: custom?.title ?? (hasDebt ? "Cobrar débito via WhatsApp" : "Enviar WhatsApp"),
+      contactName: client.name,
+      phone: client.phone,
+      initialMessage: custom?.message ?? defaultMsg,
+      purpose: custom?.purpose ?? (hasDebt ? "REMINDER" : "INDIVIDUAL"),
+    });
+  }
+
   return (
     <div className="space-y-6">
       {/* Cabeçalho */}
@@ -378,7 +403,7 @@ export default function ClientsPage() {
 
           <Button type="button" size="lg" variant="outline" onClick={() => setMergeOpen(true)} disabled={loading || duplicateCount === 0} className="rounded-xl border-border-subtle bg-surface text-xs font-semibold text-ink hover:border-accent">
             <GitMerge aria-hidden="true" size={14} /> Mesclar duplicados
-            {duplicateCount > 0 && <span className="rounded-full bg-accent/15 px-1.5 text-accent tabular-nums">{numberFormatter.format(duplicateCount)}</span>}
+            {duplicateCount > 0 && <span className="rounded-full border border-border-subtle bg-subtle px-1.5 text-ink tabular-nums">{numberFormatter.format(duplicateCount)}</span>}
           </Button>
 
           <button
@@ -412,10 +437,8 @@ export default function ClientsPage() {
         </div>
       </div>
 
-      <ModuleAiInsightBanner module="CLIENTS" />
-
       {/* 3 KPIs */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div data-motion="stagger" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="flex min-h-24 flex-col justify-between gap-2 rounded-2xl border border-border-subtle bg-surface px-4 py-3 shadow-xs">
           <span className="text-xs font-semibold text-ink-muted">
             Total de clientes
@@ -504,14 +527,14 @@ export default function ClientsPage() {
           </div>
         ) : (
           <div role="region" aria-label="Tabela de clientes" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
-            <table className="w-full min-w-[60rem] table-fixed text-left text-xs">
+            <table className="w-full min-w-[64rem] table-fixed text-left text-xs">
               <colgroup>
-                <col className="w-[24%]" />
-                <col className="w-[15%]" />
+                <col className="w-[22%]" />
+                <col className="w-[14%]" />
                 <col className="w-[14%]" />
                 <col className="w-[11%]" />
                 <col className="w-[11%]" />
-                <col className="w-[25%]" />
+                <col className="w-[28%]" />
               </colgroup>
               <thead className="border-b border-border-subtle bg-subtle text-ink-secondary">
                 <tr>
@@ -523,18 +546,20 @@ export default function ClientsPage() {
                   <th scope="col" className="py-2.5 pr-3 pl-1 text-right font-semibold">Ações</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border-subtle/50">
+              <tbody data-motion="list" className="divide-y divide-border-subtle/50">
                 {filteredClients.map((client) => {
-                  const waLink = clientWhatsAppUrl(client.phone, timezone === "America/Caracas" ? "+58" : "+55");
+                  const hasPhone = Boolean(clientPhoneKey(client.phone));
                   const birthday = settings.birthdayRadar && birthdayClients.has(client.id);
-                  const birthdayMessage = locale === "es" ? `¡Feliz cumpleaños, ${client.name}!` : `Feliz aniversário, ${client.name}!`;
+                  const birthdayMessage = locale === "es"
+                    ? `¡Feliz cumpleaños, ${client.name}! Todo el equipo de ${session.company.companyName} te desea un excelente día.`
+                    : `Feliz aniversário, ${client.name}! Toda a equipe ${session.company.companyName} deseja um excelente dia para você!`;
                   const profileUrl = `/owner/clients/${client.id}`;
 
                   return (
                     <tr key={client.id} className="hover:bg-canvas/30 transition-colors">
                       <th scope="row" className="px-4 py-2.5 font-normal">
                         <div className="flex items-center gap-2.5">
-                          <span className="grid size-8 place-items-center rounded-full bg-accent/15 text-xs font-bold text-accent shrink-0">
+                          <span className="grid size-8 place-items-center rounded-full border border-border-subtle bg-subtle text-xs font-semibold text-ink shrink-0">
                             {getClientInitials(client.name)}
                           </span>
                           <div className="min-w-0 flex-1">
@@ -605,24 +630,35 @@ export default function ClientsPage() {
 
                       <td className="py-2.5 pr-3 pl-1">
                         <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
-                          {waLink && (
-                            <a
-                              href={waLink}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="grid size-8 shrink-0 place-items-center rounded-lg border border-border-subtle bg-surface text-emerald-600 transition-colors hover:border-emerald-500 focus-visible:outline-2 focus-visible:outline-accent dark:text-emerald-400"
-                              aria-label={`Conversar com ${client.name} no WhatsApp`}
-                              title="Conversar no WhatsApp"
+                          {hasPhone && (
+                            <button
+                              type="button"
+                              onClick={() => openClientWhatsApp(client)}
+                              className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg border border-emerald-500/35 bg-emerald-500/10 text-[#25D366] transition-colors hover:border-[#25D366] hover:bg-emerald-500/20 focus-visible:outline-2 focus-visible:outline-accent"
+                              aria-label={`Enviar WhatsApp para ${client.name}`}
+                              title="Enviar WhatsApp"
                             >
-                              <MessageCircle aria-hidden="true" size={14} />
-                            </a>
+                              <WhatsAppIcon className="size-4" color="#25D366" />
+                            </button>
                           )}
-                          {waLink && birthday && (
-                            <a className={actionClass} href={`${waLink}?text=${encodeURIComponent(birthdayMessage)}`}
-                              target="_blank" rel="noopener noreferrer" title={locale === "es" ? "Felicitar por WhatsApp" : "Felicitar pelo WhatsApp"}
-                              aria-label={birthdayMessage}><span aria-hidden="true">🎂</span></a>
+                          {hasPhone && birthday && (
+                            <button
+                              type="button"
+                              className={actionClass}
+                              onClick={() =>
+                                openClientWhatsApp(client, {
+                                  title: locale === "es" ? "Felicitar por WhatsApp" : "Felicitar pelo WhatsApp",
+                                  message: birthdayMessage,
+                                  purpose: "INDIVIDUAL",
+                                })
+                              }
+                              title={locale === "es" ? "Felicitar por WhatsApp" : "Felicitar pelo WhatsApp"}
+                              aria-label={birthdayMessage}
+                            >
+                              <span aria-hidden="true">🎂</span>
+                            </button>
                           )}
-                          <button type="button" className={actionClass} title="Registrar pagamento" aria-label={"Registrar pagamento de " + client.name}
+                          <button type="button" className={actionClass} title={client.pendingDebtCents > 0 ? "Cobrar débito / Registrar pagamento" : "Sem débito em aberto"} aria-label={"Cobrar débito de " + client.name}
                             onClick={() => setPayingClient(client)} disabled={client.pendingDebtCents <= 0}>
                             <DollarSign aria-hidden="true" size={15} />
                           </button>
@@ -630,7 +666,7 @@ export default function ClientsPage() {
                             onClick={() => openClientForm(client)}>
                             <Pencil aria-hidden="true" size={14} />
                           </button>
-                          <button type="button" className={actionClass + " hover:border-rose-500 hover:text-rose-500"} title="Excluir" aria-label={"Excluir " + client.name}
+                          <button type="button" className={actionClass + " text-rose-600 hover:border-rose-500 hover:bg-rose-500/10 hover:text-rose-600 dark:text-rose-400"} title="Excluir cliente" aria-label={"Excluir " + client.name}
                             onClick={() => setDeletingClient(client)}>
                             <Trash2 aria-hidden="true" size={14} />
                           </button>
@@ -728,27 +764,63 @@ export default function ClientsPage() {
       )}
 
       {payingClient && (
-        <ClientPaymentDialog client={clients.find((client) => client.id === payingClient.id) ?? payingClient} timezone={timezone}
-          currency={currency} onClose={() => setPayingClient(null)} onChanged={() => refresh(false)} />
+        <ClientPaymentDialog
+          client={clients.find((client) => client.id === payingClient.id) ?? payingClient}
+          timezone={timezone}
+          currency={currency}
+          onClose={() => setPayingClient(null)}
+          onChanged={() => refresh(false)}
+          onSendWhatsAppReminder={(target) => {
+            setPayingClient(null);
+            openClientWhatsApp(target, {
+              title: "Enviar cobrança via WhatsApp",
+              purpose: "REMINDER",
+            });
+          }}
+        />
+      )}
+
+      {whatsAppDraft && (
+        <InternalWhatsAppModal
+          open={true}
+          title={whatsAppDraft.title}
+          contactName={whatsAppDraft.contactName}
+          phone={whatsAppDraft.phone}
+          initialMessage={whatsAppDraft.initialMessage}
+          originModule="CLIENTS"
+          purpose={whatsAppDraft.purpose}
+          defaultCountry={timezone === "America/Caracas" ? "VE" : "BR"}
+          onClose={() => setWhatsAppDraft(null)}
+        />
       )}
 
       {deletingClient && (
-        <AgendaDialog title="Excluir cliente?" onClose={() => setDeletingClient(null)}>
+        <AgendaDialog title="Excluir cliente?" onClose={() => !deletingBusy && setDeletingClient(null)} closeDisabled={deletingBusy}>
           <p className="text-sm text-ink-secondary">
-            <strong className="text-ink">{deletingClient.name}</strong> será removido da base de clientes.
-            Os agendamentos e recebimentos vinculados serão preservados.
+            Tem certeza que deseja excluir <strong className="text-ink">{deletingClient.name}</strong>? Esta ação não pode ser desfeita.
+            Os registros contábeis de agendamentos e recebimentos históricos serão preservados.
           </p>
           <div className="mt-4 flex flex-wrap justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setDeletingClient(null)}>Cancelar</Button>
-            <Button type="button" variant="destructive" onClick={() => {
-              try {
-                deleteClient(deletingClient);
-                setDeletingClient(null);
-                toast.success("Cliente excluído.");
-              } catch {
-                toast.error("Não foi possível excluir o cliente.");
-              }
-            }}>Excluir cliente</Button>
+            <Button type="button" variant="outline" disabled={deletingBusy} onClick={() => setDeletingClient(null)}>Cancelar</Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={deletingBusy}
+              onClick={async () => {
+                setDeletingBusy(true);
+                try {
+                  await deleteClient(deletingClient);
+                  setDeletingClient(null);
+                  toast.success("Cliente excluído com sucesso.");
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : "Não foi possível excluir o cliente.");
+                } finally {
+                  setDeletingBusy(false);
+                }
+              }}
+            >
+              {deletingBusy ? "Excluindo..." : "Excluir cliente"}
+            </Button>
           </div>
         </AgendaDialog>
       )}
@@ -864,12 +936,13 @@ type ReceiptPlan = {
   pending: { appointmentId: string; amountInCents: number; requestKey: string }[];
 };
 
-function ClientPaymentDialog({ client, timezone, currency, onClose, onChanged }: {
+function ClientPaymentDialog({ client, timezone, currency, onClose, onChanged, onSendWhatsAppReminder }: {
   client: ClientRecord;
   timezone: string;
   currency: string;
   onClose: () => void;
   onChanged: () => Promise<void>;
+  onSendWhatsAppReminder?: (client: ClientRecord) => void;
 }) {
   const { locale, t } = useLocale();
   const available = client.collectiblePayments.reduce((total, item) => total + item.openInCents, 0);
@@ -970,11 +1043,25 @@ function ClientPaymentDialog({ client, timezone, currency, onClose, onChanged }:
           </label>
         </div>
         {error && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{error}</p>}
-        <div className="flex flex-wrap justify-end gap-2 border-t border-border-subtle pt-4">
-          <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Fechar</Button>
-          <Button type="submit" disabled={busy || (!available && !retrying)}>
-            {busy ? "Registrando…" : retrying ? "Tentar novamente" : "Registrar pagamento"}
-          </Button>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-4">
+          {onSendWhatsAppReminder && clientPhoneKey(client.phone) ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => onSendWhatsAppReminder(client)}
+              className="border-emerald-500/40 text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300"
+            >
+              <WhatsAppIcon className="size-4" color="#25D366" />
+              Enviar cobrança via WhatsApp
+            </Button>
+          ) : <span />}
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Fechar</Button>
+            <Button type="submit" disabled={busy || (!available && !retrying)}>
+              {busy ? "Registrando…" : retrying ? "Tentar novamente" : "Registrar pagamento"}
+            </Button>
+          </div>
         </div>
       </form>
     </AgendaDialog>

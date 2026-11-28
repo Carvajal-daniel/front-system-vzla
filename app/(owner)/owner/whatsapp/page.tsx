@@ -6,6 +6,7 @@ import {
   Bot,
   CalendarCheck2,
   CheckCircle2,
+  Clock,
   FlaskConical,
   Loader2,
   MessageSquare,
@@ -13,13 +14,13 @@ import {
   Search,
   Send,
   Settings,
-  Sparkles,
   UserRound,
 } from "lucide-react";
 import { toast } from "sonner";
 import { AgendaDialog } from "@/components/ui/agenda-controls";
 import { useSession } from "@/components/ui/auth-guard";
 import { Button } from "@/components/ui/button";
+import { StatusBadge, StatusDot } from "@/components/ui/status-badge";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 import { agendaClock, parseAgendaDate } from "@/lib/agenda";
 import { ApiError } from "@/lib/api-client";
@@ -77,11 +78,11 @@ function formatToolLabel(
 ): string | null {
   switch (tool) {
     case "listar_servicos_e_profissionais":
-      return es ? "Catálogo consultado" : "Catálogo consultado";
+      return "Catálogo consultado";
     case "consultar_horarios_livres":
       return es ? "Disponibilidad consultada" : "Horários consultados";
     case "criar_agendamento":
-      return es ? "Cita creada en agenda" : "Agendamento criado na agenda";
+      return es ? "Cita creada en agenda" : "Agendamento criado";
     case "reagendar_agendamento":
       return es ? "Cita reagendada" : "Agendamento reagendado";
     case "cancelar_agendamento":
@@ -96,15 +97,20 @@ function bookingAgendaHref(
   message: string,
   clock: ReturnType<typeof agendaClock>,
 ) {
-  const data = action.data && typeof action.data === "object"
-    ? action.data as Record<string, unknown>
-    : undefined;
-  const appointmentId = [data?.appointmentId, data?.id, action.input?.appointmentId]
-    .find((id): id is string => typeof id === "string" && id.trim().length > 0);
+  const data =
+    action.data && typeof action.data === "object"
+      ? (action.data as Record<string, unknown>)
+      : undefined;
+  const appointmentId = [
+    data?.appointmentId,
+    data?.id,
+    action.input?.appointmentId,
+  ].find((id): id is string => typeof id === "string" && id.trim().length > 0);
 
   let date: string | undefined;
   for (const metadata of [data, action.input]) {
-    date = parseAgendaDate(metadata?.date) ?? parseAgendaDate(metadata?.localDate);
+    date =
+      parseAgendaDate(metadata?.date) ?? parseAgendaDate(metadata?.localDate);
     if (date) break;
 
     const startsAt = metadata?.startsAt;
@@ -118,14 +124,20 @@ function bookingAgendaHref(
 
     const instant = Date.parse(startsAt);
     if (Number.isFinite(instant)) {
-      date = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(startsAt) ? clock(instant).date : localDate;
+      date = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(startsAt)
+        ? clock(instant).date
+        : localDate;
       break;
     }
   }
 
   if (!date) {
-    for (const [, day, month, year] of message.matchAll(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g)) {
-      date = parseAgendaDate(`${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`);
+    for (const [, day, month, year] of message.matchAll(
+      /\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g,
+    )) {
+      date = parseAgendaDate(
+        `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`,
+      );
       if (date) break;
     }
   }
@@ -146,10 +158,14 @@ export default function WhatsAppInboxPage() {
   const clock = useMemo(() => agendaClock(timezone), [timezone]);
   const es = locale === "es";
 
-  const [conversations, setConversations] = useState<WhatsAppConversationItem[]>([]);
+  const [conversations, setConversations] = useState<WhatsAppConversationItem[]>(
+    [],
+  );
   const [loadingList, setLoadingList] = useState(true);
   const [search, setSearch] = useState("");
-  const [modeFilter, setModeFilter] = useState<"ALL" | WhatsAppAssignedMode>("ALL");
+  const [modeFilter, setModeFilter] = useState<"ALL" | WhatsAppAssignedMode>(
+    "ALL",
+  );
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const initialConversationIdRef = useRef<string | null>(null);
@@ -182,7 +198,10 @@ export default function WhatsAppInboxPage() {
         setConversations(res.conversations);
         setSelectedId((current) => {
           const requestedId = initialConversationIdRef.current;
-          if (requestedId && res.conversations.some((c) => c.id === requestedId)) {
+          if (
+            requestedId &&
+            res.conversations.some((c) => c.id === requestedId)
+          ) {
             initialConversationIdRef.current = null;
             return requestedId;
           }
@@ -283,9 +302,16 @@ export default function WhatsAppInboxPage() {
 
     setSending(true);
     try {
-      const res = await whatsappInboxApi.sendOwnerMessage(selectedId, draft.trim());
+      const res = await whatsappInboxApi.sendOwnerMessage(
+        selectedId,
+        draft.trim(),
+      );
       setDraft("");
-      const humanConversation = { ...res.conversation, assignedMode: "HUMAN" as const, aiPausedUntil: null };
+      const humanConversation = {
+        ...res.conversation,
+        assignedMode: "HUMAN" as const,
+        aiPausedUntil: null,
+      };
       setActiveConversation(humanConversation);
       setMessages((prev) => [...prev, res.message]);
       setConversations((prev) =>
@@ -321,15 +347,18 @@ export default function WhatsAppInboxPage() {
     return false;
   }
 
-  async function handleToggleMode() {
+  async function handleSelectConversationMode(targetMode: "AI" | "MANUAL") {
     if (!activeConversation || togglingMode) return;
     const currentlyPaused = isConversationAiPaused(activeConversation);
+    if (targetMode === "AI" && !currentlyPaused) return;
+    if (targetMode === "MANUAL" && currentlyPaused) return;
 
     setTogglingMode(true);
     try {
-      const updated = currentlyPaused
-        ? await whatsappInboxApi.resumeAi(activeConversation.id)
-        : await whatsappInboxApi.pauseAi(activeConversation.id);
+      const updated =
+        targetMode === "AI"
+          ? await whatsappInboxApi.resumeAi(activeConversation.id)
+          : await whatsappInboxApi.pauseAi(activeConversation.id);
 
       // Faz merge apenas dos campos de estado atualizados para preservar messages e dados locais da conversa.
       setActiveConversation((prev) =>
@@ -358,7 +387,7 @@ export default function WhatsAppInboxPage() {
         ),
       );
       toast.success(
-        currentlyPaused
+        targetMode === "AI"
           ? es
             ? "IA reactivada para esta conversación."
             : "IA reativada para esta conversa!"
@@ -445,13 +474,17 @@ export default function WhatsAppInboxPage() {
     [es],
   );
 
+  const activeIsPaused = activeConversation
+    ? isConversationAiPaused(activeConversation)
+    : false;
+
   return (
     <div className="space-y-4">
       {/* Cabeçalho da Inbox */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-0.5">
           <h1 className="flex items-center gap-2.5 text-xl sm:text-2xl font-bold tracking-tight text-ink">
-            <span className="grid size-9 place-items-center rounded-xl bg-[#25D366]/15 text-[#25D366]">
+            <span className="grid size-9 place-items-center rounded-xl border border-border-subtle bg-subtle text-ink-secondary">
               <WhatsAppIcon className="size-5" />
             </span>
             {es ? "Inbox & Atención WhatsApp" : "Inbox & Atendimento WhatsApp"}
@@ -467,45 +500,47 @@ export default function WhatsAppInboxPage() {
           <Button
             type="button"
             onClick={() => setSimulatorOpen(true)}
-            className="rounded-xl bg-accent text-accent-ink hover:bg-accent-hover text-xs font-semibold shadow-xs"
+            className="min-h-11 rounded-xl bg-accent text-xs font-semibold text-accent-ink hover:bg-accent-hover shadow-xs cursor-pointer sm:min-h-9"
           >
-            <FlaskConical size={14} />
-            {es ? "Simular Cliente" : "Simular Cliente"}
+            <FlaskConical size={14} aria-hidden="true" />
+            Simular Cliente
           </Button>
 
           <Link
             href="/owner/settings/whatsapp"
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 text-xs font-semibold text-ink-secondary hover:border-accent hover:text-ink transition-colors"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 text-xs font-semibold text-ink-secondary hover:border-border-strong hover:text-ink transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-9"
           >
-            <Settings size={14} />
+            <Settings size={14} aria-hidden="true" />
             {es ? "Conexión e IA" : "Conexão & IA"}
           </Link>
 
           <Button
             type="button"
             variant="outline"
+            aria-label={es ? "Actualizar" : "Atualizar"}
             onClick={() => {
               void loadConversations(false);
               if (selectedId) void loadMessages(selectedId, false);
             }}
-            className="rounded-xl border-border-subtle bg-surface text-xs font-semibold text-ink"
+            className="min-h-11 min-w-11 rounded-xl border-border-subtle bg-surface text-xs font-semibold text-ink cursor-pointer sm:min-h-9 sm:min-w-9"
           >
-            <RefreshCw size={14} />
+            <RefreshCw size={14} aria-hidden="true" />
           </Button>
         </div>
       </div>
 
-      {/* Barra de abas compartilhada (Inbox | Intelligence) */}
+      {/* Barra de abas compartilhada (Inbox & Atendimento | Recepcionista IA) */}
       <WhatsAppTabs active="inbox" />
 
       {/* Container 2 Colunas: Lista de Conversas + Chat */}
-      <div className="grid min-h-[68vh] grid-cols-1 overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs lg:grid-cols-[340px_1fr]">
+      <div className="grid min-h-[68vh] grid-cols-1 overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs lg:h-[72vh] lg:grid-cols-[340px_1fr]">
         {/* Coluna Esquerda: Lista de Conversas */}
-        <aside className="flex flex-col border-b border-border-subtle lg:border-r lg:border-b-0">
+        <aside className="flex min-h-0 flex-col border-b border-border-subtle lg:border-r lg:border-b-0">
           <div className="space-y-2.5 border-b border-border-subtle p-3">
             <div className="relative">
               <Search
                 size={15}
+                aria-hidden="true"
                 className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
               />
               <input
@@ -517,26 +552,27 @@ export default function WhatsAppInboxPage() {
                     ? "Buscar por nombre o teléfono..."
                     : "Buscar por nome ou telefone..."
                 }
-                className="h-9 w-full rounded-xl border border-border-subtle bg-canvas/50 pl-9 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+                className="h-10 w-full rounded-xl border border-border-subtle bg-canvas/50 pl-9 pr-3 text-xs text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none sm:h-9"
               />
             </div>
 
-            <div className="grid grid-cols-3 gap-1 rounded-xl bg-canvas/60 p-1 text-[11px] font-semibold">
+            <div className="grid grid-cols-3 gap-1 rounded-xl border border-border-subtle bg-canvas/60 p-1 text-xs font-semibold">
               {(
                 [
-                  { id: "ALL", label: es ? "Todas" : "Todas" },
+                  { id: "ALL", label: "Todas" },
                   { id: "AI_AUTOPILOT", label: es ? "IA Activa" : "IA Ativa" },
-                  { id: "HUMAN", label: es ? "Manual" : "Manual" },
+                  { id: "HUMAN", label: "Manual" },
                 ] as const
               ).map((tab) => (
                 <button
                   key={tab.id}
                   type="button"
+                  aria-pressed={modeFilter === tab.id}
                   onClick={() => setModeFilter(tab.id)}
-                  className={`rounded-lg py-1.5 transition-colors cursor-pointer ${
+                  className={`min-h-11 rounded-lg py-1.5 transition-[color,background-color] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-8 ${
                     modeFilter === tab.id
-                      ? "bg-surface text-ink shadow-xs"
-                      : "text-ink-muted hover:text-ink"
+                      ? "bg-accent text-accent-ink shadow-xs"
+                      : "text-ink-secondary hover:bg-subtle hover:text-ink"
                   }`}
                 >
                   {tab.label}
@@ -545,7 +581,7 @@ export default function WhatsAppInboxPage() {
             </div>
           </div>
 
-          <div className="max-h-[38vh] flex-1 overflow-y-auto divide-y divide-border-subtle/60 lg:max-h-[62vh]">
+          <div data-motion="list" className="max-h-[38vh] flex-1 divide-y divide-border-subtle/60 overflow-y-auto lg:max-h-none">
             {loadingList ? (
               <div className="flex flex-col items-center justify-center py-14 text-xs text-ink-muted">
                 <Loader2 className="mb-2 size-5 animate-spin text-accent" />
@@ -557,7 +593,7 @@ export default function WhatsAppInboxPage() {
                 <p className="text-xs font-semibold text-ink">
                   {es ? "Sin conversaciones todavía" : "Nenhuma conversa ainda"}
                 </p>
-                <p className="mt-1 text-[11px] text-ink-muted">
+                <p className="mt-1 text-xs text-ink-muted">
                   {es
                     ? "Usa 'Simular Cliente' arriba para probar el agente de agendamiento ahora mismo."
                     : "Use 'Simular Cliente' acima para testar o agente de agendamento agora mesmo."}
@@ -566,55 +602,50 @@ export default function WhatsAppInboxPage() {
             ) : (
               conversations.map((conv) => {
                 const isSelected = conv.id === selectedId;
-                const isAi = conv.assignedMode === "AI_AUTOPILOT";
+                const isAi = !isConversationAiPaused(conv);
                 return (
                   <button
                     key={conv.id}
                     type="button"
                     onClick={() => setSelectedId(conv.id)}
-                    className={`flex w-full items-start gap-3 p-3 text-left transition-colors cursor-pointer ${
+                    className={`relative flex w-full items-start gap-3 p-3 text-left transition-[color,background-color] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${
                       isSelected
-                        ? "bg-accent/10"
-                        : "hover:bg-subtle/70"
+                        ? "bg-subtle/80"
+                        : "hover:bg-subtle/40"
                     }`}
                   >
-                    <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent/15 text-xs font-bold text-accent">
+                    {isSelected && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-accent"
+                      />
+                    )}
+                    <span className="grid size-10 shrink-0 place-items-center rounded-full border border-border-subtle bg-subtle text-xs font-semibold text-ink">
                       {getInitials(conv.contactName, conv.phone)}
                     </span>
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="truncate text-xs font-bold text-ink">
+                        <p className="truncate text-xs font-semibold text-ink">
                           {conv.contactName || conv.phone}
                         </p>
-                        <span className="shrink-0 text-[10px] text-ink-muted">
+                        <span className="shrink-0 text-xs text-ink-muted tabular-nums">
                           {formatConversationTime(conv.lastMessageAt, locale)}
                         </span>
                       </div>
 
-                      <p className="truncate text-[11px] text-ink-muted">
+                      <p className="truncate text-xs text-ink-muted">
                         {conv.lastMessagePreview || conv.phone}
                       </p>
 
                       <div className="flex items-center justify-between gap-2 pt-0.5">
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
-                            isAi
-                              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                              : "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
-                          }`}
-                        >
-                          {isAi ? <Bot size={10} /> : <UserRound size={10} />}
-                          {isAi
-                            ? es
-                              ? "IA Activa"
-                              : "IA Ativa"
-                            : es
-                              ? "Manual"
-                              : "Manual"}
-                        </span>
+                        <StatusDot
+                          tone={isAi ? "success" : "warning"}
+                          label={isAi ? (es ? "IA activa" : "IA ativa") : "Manual"}
+                          className="text-xs text-ink-secondary"
+                        />
 
                         {conv.unreadCount > 0 && (
-                          <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-[#25D366] px-1.5 py-0.5 text-[10px] font-bold text-[#0F172A]">
+                          <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-accent px-1.5 py-0.5 text-xs font-semibold text-accent-ink tabular-nums">
                             {conv.unreadCount}
                           </span>
                         )}
@@ -627,11 +658,11 @@ export default function WhatsAppInboxPage() {
           </div>
         </aside>
 
-        {/* Coluna Direita: Chat em Tempo Real */}
-        <section className="flex min-h-[55vh] flex-col bg-canvas/30">
+        {/* Coluna Direita: Chat em Tempo Real com composer fixo na base */}
+        <section className="flex min-h-[55vh] flex-col bg-canvas/30 lg:min-h-0">
           {!activeConversation ? (
             <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
-              <div className="mb-3 grid size-14 place-items-center rounded-2xl bg-[#25D366]/10 text-[#25D366]">
+              <div className="mb-3 grid size-14 place-items-center rounded-2xl border border-border-subtle bg-subtle text-ink-secondary">
                 <WhatsAppIcon className="size-7" />
               </div>
               <h2 className="text-sm font-bold text-ink">
@@ -647,18 +678,18 @@ export default function WhatsAppInboxPage() {
               <Button
                 type="button"
                 onClick={() => setSimulatorOpen(true)}
-                className="mt-4 rounded-xl bg-accent text-accent-ink hover:bg-accent-hover text-xs font-semibold"
+                className="mt-4 min-h-11 rounded-xl bg-accent text-xs font-semibold text-accent-ink hover:bg-accent-hover cursor-pointer sm:min-h-9"
               >
-                <FlaskConical size={14} />
+                <FlaskConical size={14} aria-hidden="true" />
                 {es ? "Probar con Simulador" : "Testar com Simulador"}
               </Button>
             </div>
           ) : (
             <>
-              {/* Header do Chat */}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle bg-surface px-4 py-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent/15 text-xs font-bold text-accent">
+              {/* Header do Chat: nome + telefone e controle segmentado IA | Manual */}
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border-subtle bg-surface px-4 py-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-full border border-border-subtle bg-subtle text-xs font-semibold text-ink">
                     {getInitials(
                       activeConversation.contactName,
                       activeConversation.phone,
@@ -667,81 +698,68 @@ export default function WhatsAppInboxPage() {
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <p className="truncate text-sm font-bold text-ink">
-                        {activeConversation.contactName || activeConversation.phone}
+                        {activeConversation.contactName ||
+                          activeConversation.phone}
                       </p>
                       {activeConversation.status === "CONVERTED" && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                          <CalendarCheck2 size={10} />
-                          {es ? "Agendado" : "Agendado"}
-                        </span>
+                        <StatusBadge tone="success" label="Agendado" />
                       )}
                     </div>
-                    <p className="truncate font-mono text-[11px] text-ink-muted">
+                    <p className="truncate text-xs text-ink-muted tabular-nums">
                       {activeConversation.phone}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${
-                      !isConversationAiPaused(activeConversation)
-                        ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                        : "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                {/* Controle segmentado IA | Manual */}
+                <div
+                  role="group"
+                  aria-label={
+                    es ? "Modo de atención" : "Modo de atendimento da conversa"
+                  }
+                  className="inline-flex items-center gap-1 rounded-xl border border-border-subtle bg-canvas/60 p-1"
+                >
+                  <button
+                    type="button"
+                    disabled={togglingMode}
+                    aria-pressed={!activeIsPaused}
+                    onClick={() => void handleSelectConversationMode("AI")}
+                    className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-[color,background-color] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60 sm:min-h-8 ${
+                      !activeIsPaused
+                        ? "bg-accent text-accent-ink shadow-xs"
+                        : "text-ink-secondary hover:bg-subtle hover:text-ink"
                     }`}
                   >
-                    {!isConversationAiPaused(activeConversation) ? (
-                      <>
-                        <Bot size={13} />
-                        {es ? "IA Activa" : "IA Ativa"}
-                      </>
+                    {togglingMode && activeIsPaused ? (
+                      <Loader2 size={13} className="animate-spin" aria-hidden="true" />
                     ) : (
-                      <>
-                        <UserRound size={13} />
-                        {es ? "IA Pausada" : "IA Pausada"}
-                      </>
+                      <Bot size={13} aria-hidden="true" />
                     )}
-                  </span>
-
-                  <Button
+                    <span>IA</span>
+                  </button>
+                  <button
                     type="button"
-                    variant="outline"
                     disabled={togglingMode}
-                    onClick={() => void handleToggleMode()}
-                    className="cursor-pointer rounded-xl border-border-subtle text-xs font-semibold"
+                    aria-pressed={activeIsPaused}
+                    onClick={() => void handleSelectConversationMode("MANUAL")}
+                    className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-[color,background-color] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60 sm:min-h-8 ${
+                      activeIsPaused
+                        ? "bg-accent text-accent-ink shadow-xs"
+                        : "text-ink-secondary hover:bg-subtle hover:text-ink"
+                    }`}
                   >
-                    {togglingMode ? (
-                      <Loader2 size={13} className="animate-spin" />
-                    ) : !isConversationAiPaused(activeConversation) ? (
-                      <UserRound size={13} />
+                    {togglingMode && !activeIsPaused ? (
+                      <Loader2 size={13} className="animate-spin" aria-hidden="true" />
                     ) : (
-                      <Sparkles size={13} />
+                      <UserRound size={13} aria-hidden="true" />
                     )}
-                    {!isConversationAiPaused(activeConversation)
-                      ? es
-                        ? "Asumir conversación"
-                        : "Assumir conversa"
-                      : es
-                        ? "Reactivar IA"
-                        : "Reativar IA"}
-                  </Button>
+                    <span>Manual</span>
+                  </button>
                 </div>
               </div>
 
-              {isConversationAiPaused(activeConversation) && (
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-500/20 bg-amber-500/10 px-4 py-3">
-                  <p className="text-xs font-semibold text-amber-800 dark:text-amber-200">
-                    {es ? "IA pausada — Atención humana activa" : "IA pausada — Atendimento humano ativo"}
-                  </p>
-                  <Button type="button" variant="outline" disabled={togglingMode} onClick={() => void handleToggleMode()} className="cursor-pointer rounded-lg border-amber-500/30 text-xs font-semibold">
-                    {togglingMode ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
-                    {es ? "Reactivar IA" : "Reativar IA"}
-                  </Button>
-                </div>
-              )}
-
               {/* Lista de Mensagens */}
-              <div className="flex-1 space-y-3 overflow-y-auto p-4 max-h-[54vh]">
+              <div className="flex-1 space-y-3 overflow-y-auto p-4">
                 {loadingMessages ? (
                   <div className="flex items-center justify-center py-12 text-xs text-ink-muted">
                     <Loader2 className="mr-2 size-4 animate-spin text-accent" />
@@ -758,92 +776,123 @@ export default function WhatsAppInboxPage() {
                     ).filter((action) => Boolean(formatToolLabel(action?.tool, es)));
 
                     return (
-                      <div
-                        key={msg.id}
-                        className={`flex flex-col ${
-                          isInbound ? "items-start" : "items-end"
-                        }`}
-                      >
+                      <div key={msg.id} className="space-y-2">
+                        {/* Bolha de mensagem */}
                         <div
-                          className={`max-w-[85%] sm:max-w-[72%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-xs whitespace-pre-wrap ${
-                            isInbound
-                              ? "rounded-tl-sm border border-border-subtle bg-surface text-ink"
-                              : isAi
-                                ? "rounded-tr-sm border border-emerald-500/25 bg-emerald-500/12 text-ink"
-                                : "rounded-tr-sm bg-accent text-accent-ink"
+                          className={`flex flex-col ${
+                            isInbound ? "items-start" : "items-end"
                           }`}
                         >
-                          <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[10px] font-bold opacity-80">
-                            {isInbound ? (
-                              <span>
-                                {activeConversation.contactName ||
-                                  (es ? "Cliente" : "Cliente")}
-                              </span>
-                            ) : isAi ? (
-                              <>
-                                <Bot size={11} />
+                          <div
+                            className={`max-w-[85%] sm:max-w-[72%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-xs whitespace-pre-wrap ${
+                              isInbound
+                                ? "rounded-tl-sm border border-border-subtle bg-subtle/70 text-ink"
+                                : isAi
+                                  ? "rounded-tr-sm border border-border-strong bg-subtle text-ink"
+                                  : "rounded-tr-sm border border-border-subtle bg-surface text-ink"
+                            }`}
+                          >
+                            <div className="mb-1 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-ink-secondary">
+                              {isInbound ? (
                                 <span>
-                                  {es ? "Agente IA" : "Agente IA"}
-                                  {msg.metadata?.aiProvider
-                                    ? ` · ${msg.metadata.aiProvider}`
-                                    : ""}
+                                  {activeConversation.contactName || "Cliente"}
                                 </span>
-                              </>
-                            ) : (
-                              <>
-                                <UserRound size={11} />
-                                <span>{es ? "Tú (Manual)" : "Você (Manual)"}</span>
-                              </>
-                            )}
-                            {isInbound && msg.metadata?.inputKind === "AUDIO" && (
-                              <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[9px] font-semibold text-sky-700 dark:text-sky-300">
-                                {es ? "Audio transcrito" : "Áudio transcrito"}
-                              </span>
-                            )}
+                              ) : isAi ? (
+                                <>
+                                  <Bot
+                                    size={12}
+                                    className="text-accent"
+                                    aria-hidden="true"
+                                  />
+                                  <span>
+                                    Agente IA
+                                    {msg.metadata?.aiProvider
+                                      ? ` · ${msg.metadata.aiProvider}`
+                                      : ""}
+                                  </span>
+                                </>
+                              ) : (
+                                <>
+                                  <UserRound size={12} aria-hidden="true" />
+                                  <span>{es ? "Tú" : "Você"}</span>
+                                </>
+                              )}
+                              {isInbound && msg.metadata?.inputKind === "AUDIO" && (
+                                <StatusBadge
+                                  tone="neutral"
+                                  label={
+                                    es ? "Audio transcrito" : "Áudio transcrito"
+                                  }
+                                />
+                              )}
+                            </div>
+
+                            <p className="text-ink">{msg.content}</p>
+
+                            <p className="mt-1 text-right text-xs text-ink-muted tabular-nums">
+                              {formatMessageTime(msg.sentAt, locale)}
+                            </p>
                           </div>
+                        </div>
 
-                          <p>{msg.content}</p>
-
-                          {validActions.length > 0 && (
-                            <div className="mt-2 space-y-1 border-t border-border-subtle/50 pt-2">
-                              {validActions.map((action, idx) => {
-                                const label = formatToolLabel(action.tool, es);
-                                if (!label) return null;
-                                return (
-                                  <div
-                                    key={`${msg.id}-act-${idx}`}
-                                    className="flex items-center justify-between gap-2 rounded-lg bg-canvas/70 px-2 py-1 text-[10px] text-ink"
-                                  >
-                                    <span className="inline-flex items-center gap-1 font-semibold">
+                        {/* Eventos da IA como linhas centralizadas pequenas com ícone e link "Ver agenda" */}
+                        {validActions.length > 0 && (
+                          <div className="space-y-1">
+                            {validActions.map((action, idx) => {
+                              const label = formatToolLabel(action.tool, es);
+                              if (!label) return null;
+                              const isBooking =
+                                action.tool === "criar_agendamento" && action.ok;
+                              const isHours =
+                                action.tool === "consultar_horarios_livres";
+                              return (
+                                <div
+                                  key={`${msg.id}-act-${idx}`}
+                                  className="mx-auto flex flex-wrap items-center justify-center gap-2 py-0.5 text-xs text-ink-muted"
+                                >
+                                  <span className="inline-flex items-center gap-1.5">
+                                    {isBooking ? (
+                                      <CalendarCheck2
+                                        size={13}
+                                        aria-hidden="true"
+                                        className="text-[var(--status-success)]"
+                                      />
+                                    ) : isHours ? (
+                                      <Clock
+                                        size={13}
+                                        aria-hidden="true"
+                                        className="text-ink-muted"
+                                      />
+                                    ) : (
                                       <CheckCircle2
-                                        size={11}
+                                        size={13}
+                                        aria-hidden="true"
                                         className={
                                           action.ok
-                                            ? "text-emerald-500"
-                                            : "text-rose-500"
+                                            ? "text-[var(--status-success)]"
+                                            : "text-[var(--status-danger)]"
                                         }
                                       />
-                                      {label}
-                                    </span>
-                                    {action.tool === "criar_agendamento" &&
-                                      action.ok && (
-                                        <Link
-                                          href={bookingAgendaHref(action, msg.content, clock)}
-                                          className="font-semibold text-accent underline"
-                                        >
-                                          Ver agenda
-                                        </Link>
+                                    )}
+                                    <span>{label}</span>
+                                  </span>
+                                  {isBooking && (
+                                    <Link
+                                      href={bookingAgendaHref(
+                                        action,
+                                        msg.content,
+                                        clock,
                                       )}
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-
-                          <p className="mt-1 text-right text-[10px] opacity-65">
-                            {formatMessageTime(msg.sentAt, locale)}
-                          </p>
-                        </div>
+                                      className="font-semibold text-accent underline underline-offset-2 hover:opacity-80 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                                    >
+                                      Ver agenda
+                                    </Link>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
                     );
                   })
@@ -851,10 +900,10 @@ export default function WhatsAppInboxPage() {
                 <div ref={messagesEndRef} />
               </div>
 
-              {/* Barra de Envio Manual */}
+              {/* Composer fixo na base */}
               <form
                 onSubmit={handleSendManualMessage}
-                className="border-t border-border-subtle bg-surface p-3"
+                className="mt-auto shrink-0 border-t border-border-subtle bg-surface p-3"
               >
                 <div className="flex items-center gap-2">
                   <input
@@ -875,14 +924,14 @@ export default function WhatsAppInboxPage() {
                   <Button
                     type="submit"
                     disabled={sending || !draft.trim()}
-                    className="h-10 shrink-0 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-ink hover:bg-accent-hover"
+                    className="h-10 shrink-0 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-ink hover:bg-accent-hover cursor-pointer"
                   >
                     {sending ? (
-                      <Loader2 size={14} className="animate-spin" />
+                      <Loader2 size={14} className="animate-spin" aria-hidden="true" />
                     ) : (
-                      <Send size={14} />
+                      <Send size={14} aria-hidden="true" />
                     )}
-                    {es ? "Enviar" : "Enviar"}
+                    Enviar
                   </Button>
                 </div>
               </form>
@@ -895,11 +944,7 @@ export default function WhatsAppInboxPage() {
       {simulatorOpen && (
         <AgendaDialog
           centered
-          title={
-            es
-              ? "Simulador de Cliente (WhatsApp IA)"
-              : "Simulador de Cliente (WhatsApp IA)"
-          }
+          title="Simulador de Cliente (WhatsApp IA)"
           onClose={() => setSimulatorOpen(false)}
         >
           <form onSubmit={handleSimulateInbound} className="space-y-4">
@@ -960,7 +1005,7 @@ export default function WhatsAppInboxPage() {
                     key={prompt}
                     type="button"
                     onClick={() => setSimContent(prompt)}
-                    className="rounded-lg border border-border-subtle bg-subtle/70 px-2 py-1 text-[11px] font-medium text-ink-secondary hover:border-accent hover:text-ink transition-colors cursor-pointer"
+                    className="min-h-11 rounded-lg border border-border-subtle bg-subtle/70 px-2.5 py-1.5 text-xs font-medium text-ink-secondary hover:border-border-strong hover:text-ink transition-colors cursor-pointer sm:min-h-8"
                   >
                     {prompt}
                   </button>
@@ -973,21 +1018,21 @@ export default function WhatsAppInboxPage() {
                 type="button"
                 variant="outline"
                 onClick={() => setSimulatorOpen(false)}
-                className="rounded-xl text-xs font-semibold"
+                className="min-h-11 rounded-xl text-xs font-semibold cursor-pointer sm:min-h-9"
               >
-                {es ? "Cancelar" : "Cancelar"}
+                Cancelar
               </Button>
               <Button
                 type="submit"
                 disabled={simulating || !simContent.trim()}
-                className="rounded-xl bg-[#25D366] text-[#0F172A] hover:bg-[#20bd5a] text-xs font-bold"
+                className="min-h-11 rounded-xl bg-accent text-xs font-semibold text-accent-ink hover:bg-accent-hover cursor-pointer sm:min-h-9"
               >
                 {simulating ? (
-                  <Loader2 size={14} className="animate-spin" />
+                  <Loader2 size={14} className="animate-spin" aria-hidden="true" />
                 ) : (
-                  <Send size={14} />
+                  <Send size={14} aria-hidden="true" />
                 )}
-                {es ? "Enviar como Cliente" : "Enviar como Cliente"}
+                Enviar como Cliente
               </Button>
             </div>
           </form>

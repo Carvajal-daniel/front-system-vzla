@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -8,7 +8,6 @@ import {
   ExternalLink,
   Globe2,
   QrCode,
-  Save,
   Shield,
   Zap,
 } from "lucide-react";
@@ -17,11 +16,14 @@ import type { PaymentConnectionStatus } from "@/lib/online-payments";
 import { toast } from "sonner";
 import { saveCompanySettings, useCompanySettings } from "@/lib/use-company-settings";
 import { useSession } from "@/components/ui/auth-guard";
+import { StatusDot } from "@/components/ui/status-badge";
 import { PaymentGatewaySettings } from "./payment-gateway-settings";
 
 const STORAGE_PREFIX = "salao_online_payment_config_";
 
-export function OnlinePaymentSettingsPanel() {
+export function OnlinePaymentSettingsPanel({ registerSave }: {
+  registerSave?: (form: HTMLFormElement, entry: { dirty: boolean; saving: boolean; submit: () => void } | null) => void;
+} = {}) {
   const { session } = useSession();
   const companyId = session.company.id;
   const { settings } = useCompanySettings(companyId, undefined, true, true);
@@ -34,6 +36,7 @@ export function OnlinePaymentSettingsPanel() {
   });
   const [draft, setDraft] = useState<Partial<OnlinePaymentSettings>>({});
   const [saving, setSaving] = useState(false);
+  const paymentForm = useRef<HTMLFormElement>(null);
   const [connectionStatus, setConnectionStatus] = useState<PaymentConnectionStatus | null>(null);
   const current = {
     enabled: false, depositPercentage: 30, pixKeyType: "CNPJ", pixKey: "", autoRefundHours: 24,
@@ -43,6 +46,13 @@ export function OnlinePaymentSettingsPanel() {
   const { enabled, depositPercentage, pixKeyType, pixKey, autoRefundHours, noShowPolicy } = current;
   const update = (patch: Partial<OnlinePaymentSettings>) => setDraft((previous) => ({ ...previous, ...patch }));
   const publicPortalPath = settings.slug ? `/${encodeURIComponent(settings.slug)}` : null;
+
+  useEffect(() => {
+    const form = paymentForm.current;
+    if (!form || !registerSave) return;
+    registerSave(form, { dirty: Object.keys(draft).length > 0, saving, submit: () => form.requestSubmit() });
+    return () => registerSave(form, null);
+  }, [draft, registerSave, saving]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,7 +86,7 @@ export function OnlinePaymentSettingsPanel() {
 
       <PaymentGatewaySettings onStatusChange={setConnectionStatus} />
 
-      <form onSubmit={handleSave} className="space-y-6">
+      <form ref={paymentForm} onSubmit={handleSave} className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-ink">Regras do sinal anti-no-show</h3>
@@ -84,17 +94,12 @@ export function OnlinePaymentSettingsPanel() {
               Defina o percentual de adiantamento e o prazo de reembolso aplicados no Portal Público.
             </p>
           </div>
-          <button type="submit" disabled={saving}
-            className="flex cursor-pointer items-center gap-2 rounded-xl bg-accent px-4 py-2 text-xs font-bold text-accent-ink transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60">
-            <Save size={14} aria-hidden />
-            {saving ? "Salvando…" : "Salvar regras do sinal"}
-          </button>
         </div>
 
         {connectionStatus?.connected && enabled && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-700 dark:text-emerald-300">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-surface px-4 py-3 text-xs text-ink">
             <div className="flex items-center gap-2 font-medium">
-              <CheckCircle2 size={16} className="shrink-0" aria-hidden />
+              <CheckCircle2 size={16} className="shrink-0 text-[var(--status-success)]" aria-hidden />
               <span>
                 Tudo pronto! O sinal de {depositPercentage}% já está ativo para reservas no seu Portal Público
                 {publicPortalPath ? ` (${publicPortalPath})` : ""}.
@@ -105,7 +110,7 @@ export function OnlinePaymentSettingsPanel() {
                 href={publicPortalPath}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex cursor-pointer items-center gap-1 font-bold underline"
+                className="inline-flex cursor-pointer items-center gap-1 font-bold text-accent underline"
               >
                 Abrir portal público
                 <ExternalLink size={13} aria-hidden />
@@ -117,8 +122,8 @@ export function OnlinePaymentSettingsPanel() {
         <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
             <div
-              className={`grid size-10 place-items-center rounded-xl shrink-0 ${
-                enabled ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" : "bg-canvas text-ink-muted"
+              className={`grid size-10 place-items-center rounded-xl shrink-0 bg-subtle ${
+                enabled ? "text-[var(--status-success)]" : "text-ink-muted"
               }`}
             >
               <Zap size={20} />
@@ -133,21 +138,20 @@ export function OnlinePaymentSettingsPanel() {
             </div>
           </div>
 
-          <label className="flex items-center gap-2 cursor-pointer self-start sm:self-auto">
+          <div className="flex min-h-11 items-center gap-2 self-start sm:min-h-0 sm:self-auto">
             <input
               type="checkbox"
               checked={enabled}
               onChange={(e) => update({ enabled: e.target.checked })}
-              className="size-5 rounded-md accent-accent cursor-pointer"
+              className="settings-switch"
+              role="switch"
+              aria-label="Exigir pagamento online no agendamento público"
             />
-            <span
-              className={`text-xs font-bold ${
-                enabled ? "text-emerald-600 dark:text-emerald-400" : "text-ink-muted"
-              }`}
-            >
-              {enabled ? "Ativado" : "Desativado"}
-            </span>
-          </label>
+            <StatusDot
+              tone={enabled ? "success" : "neutral"}
+              label={enabled ? "Ativado" : "Desativado"}
+            />
+          </div>
         </div>
 
         {/* Grade de Configurações */}
@@ -168,10 +172,11 @@ export function OnlinePaymentSettingsPanel() {
                   <button
                     key={pct}
                     type="button"
+                    aria-pressed={depositPercentage === pct}
                     onClick={() => update({ depositPercentage: pct })}
-                    className={`cursor-pointer rounded-xl border py-2.5 text-xs font-bold transition-all ${
+                    className={`min-h-11 cursor-pointer rounded-xl border py-2.5 text-xs font-bold transition-colors sm:min-h-10 ${
                       depositPercentage === pct
-                        ? "border-accent bg-accent/15 text-accent shadow-xs"
+                        ? "border-accent bg-accent-soft text-ink shadow-xs"
                         : "border-border-subtle bg-canvas/40 text-ink-secondary hover:text-ink"
                     }`}
                   >
@@ -179,7 +184,7 @@ export function OnlinePaymentSettingsPanel() {
                   </button>
                 ))}
               </div>
-              <p className="text-[11px] text-ink-muted mt-1.5">
+              <p className="text-xs text-ink-muted mt-1.5">
                 Exemplo: Para um serviço de R$ 100, o cliente pagará R$ {depositPercentage},00 para confirmar o horário.
               </p>
             </div>
@@ -194,8 +199,9 @@ export function OnlinePaymentSettingsPanel() {
                   <button
                     key={type}
                     type="button"
+                    aria-pressed={pixKeyType === type}
                     onClick={() => update({ pixKeyType: type })}
-                    className={`cursor-pointer rounded-lg border py-1.5 text-[11px] font-semibold transition-colors ${
+                    className={`min-h-11 cursor-pointer rounded-lg border py-1.5 text-xs font-semibold transition-colors sm:min-h-9 ${
                       pixKeyType === type
                         ? "border-accent bg-accent text-accent-ink"
                         : "border-border-subtle bg-canvas/40 text-ink-secondary hover:text-ink"
@@ -251,8 +257,8 @@ export function OnlinePaymentSettingsPanel() {
               />
             </div>
 
-            <div className="rounded-xl border border-border-subtle bg-canvas/30 p-3 text-[11px] text-ink-muted flex items-start gap-2">
-              <AlertCircle size={15} className="shrink-0 text-amber-500 mt-0.5" />
+            <div className="rounded-xl border border-border-subtle bg-canvas/30 p-3 text-xs text-ink-secondary flex items-start gap-2">
+              <AlertCircle size={15} className="shrink-0 text-[var(--status-warning)] mt-0.5" />
               <span>
                 Este aviso será exibido com destaque antes do cliente concluir a reserva no link público do seu salão.
               </span>

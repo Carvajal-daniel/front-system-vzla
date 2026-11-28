@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { sendInternalWhatsApp } from "@/lib/internal-whatsapp";
 import { useSession } from "@/components/ui/auth-guard";
 import { useSuppliers, type Supplier } from "@/lib/use-suppliers";
 
@@ -188,14 +189,13 @@ export default function SuppliersPage() {
               <tbody className="divide-y divide-border-subtle/50">
                 {filteredSuppliers.map((sup) => {
                   const rawDigits = sup.phone.replace(/\D/g, "");
-                  const ddiCode = sup.ddi === "+58" ? "58" : "55";
-                  const waLink = rawDigits ? `https://wa.me/${ddiCode}${rawDigits}` : null;
+                  const fullPhone = rawDigits ? `${sup.ddi}${rawDigits}` : "";
 
                   return (
                     <tr key={sup.id} className="hover:bg-canvas/30 transition-colors">
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-2.5">
-                          <span className="grid size-8 place-items-center rounded-xl bg-accent/15 text-accent font-bold">
+                          <span className="grid size-8 place-items-center rounded-xl border border-border-subtle bg-subtle text-ink font-semibold">
                             <Building2 size={14} />
                           </span>
                           <div>
@@ -216,16 +216,23 @@ export default function SuppliersPage() {
                           <span className="text-[11px] text-ink-muted font-mono">
                             {sup.ddi} {sup.phone}
                           </span>
-                          {waLink && (
-                            <a
-                              href={waLink}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-grid size-6 place-items-center rounded-lg bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 transition-colors"
-                              title="Chamar no WhatsApp"
+                          {fullPhone && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void sendInternalWhatsApp({
+                                  to: fullPhone,
+                                  content: `Olá ${sup.name}! Gostaria de consultar reposição de estoque.`,
+                                  originModule: "OPERATIONS",
+                                  contactName: sup.name,
+                                  defaultCountry: sup.ddi === "+58" ? "VE" : "BR",
+                                })
+                              }
+                              className="inline-grid size-6 cursor-pointer place-items-center rounded-lg bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 transition-colors"
+                              title="Enviar WhatsApp interno"
                             >
                               <MessageCircle size={12} />
-                            </a>
+                            </button>
                           )}
                         </div>
                       </td>

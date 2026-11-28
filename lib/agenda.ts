@@ -1,5 +1,7 @@
 import type { Appointment, ScheduleBlock } from "@/lib/types/appointment";
 import type { ReminderSettings } from "@/lib/company-settings";
+import { apiRequest } from "@/lib/api-client";
+import { normalizePhoneE164 } from "@/lib/phone-e164";
 import { renderReminderMessage } from "@/lib/reminder-templates";
 import type { Company } from "@/lib/types/auth";
 
@@ -123,8 +125,8 @@ export function isAppointmentPaid(payment?: { collectedInCents: number; netInCen
   return !!payment && payment.collectedInCents > 0 && payment.collectedInCents >= payment.netInCents;
 }
 
-export function isReadyToComplete(appointment: Pick<Appointment, "status" | "endsAt">, now: number) {
-  return appointment.status === "CONFIRMED" && now >= Date.parse(appointment.endsAt);
+export function isReadyToComplete(appointment: Pick<Appointment, "status" | "startsAt">, now: number) {
+  return appointment.status === "CONFIRMED" && now >= Date.parse(appointment.startsAt);
 }
 
 export function overlapsScheduleBlock(
@@ -158,38 +160,61 @@ export interface WhatsAppReminderOptions {
   appUrl?: string;
 }
 
-export function whatsAppReminder(
+export interface WhatsAppReminderDraft {
+  phone: string;
+  message: string;
+}
+
+/**
+ * Monta o rascunho de mensagem de WhatsApp com telefone normalizado em E.164.
+ * Regra de Ouro do WhatsApp: nunca gera links externos; o envio ocorre exclusivamente via MessagingService interno.
+ */
+export function buildWhatsAppReminderDraft(
   appointment: Appointment,
   locale: string,
   timezone: string,
   purpose: "reminder" | "placement" = "reminder",
   options?: WhatsAppReminderOptions,
-) {
-  const raw = appointment.clientPhone.trim();
-  const digits = raw.replace(/\D/g, "");
-  let phone = raw.startsWith("+") || /^(55\d{10,11}|58\d{10})$/.test(digits) ? digits : "";
-  if (!phone && (/^[1-9]\d9\d{8}$/.test(digits) || (timezone.startsWith("America/Sao_") && /^\d{10}$/.test(digits)))) phone = `55${digits}`;
-  if (!phone && timezone === "America/Caracas" && /^4\d{9}$/.test(digits)) phone = `58${digits}`;
-  if (!/^[1-9]\d{9,14}$/.test(phone)) return null;
+): WhatsAppReminderDraft | null {
+  const defaultCountry = timezone === "America/Caracas" ? "VE" : "BR";
+  const phone = normalizePhoneE164(appointment.clientPhone, defaultCountry);
+  if (!phone) return null;
+
   const startsAt = new Date(appointment.startsAt);
-  const date = new Intl.DateTimeFormat(locale, { timeZone: timezone, dateStyle: "short", timeStyle: "short" }).format(startsAt);
+  const date = new Intl.DateTimeFormat(locale, {
+    timeZone: timezone,
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(startsAt);
+
   if (purpose === "placement") {
-    const message = locale === "es"
-      ? `Hola, ${appointment.clientName}. Se liberó un horario y confirmamos tu cita de ${appointment.serviceNameSnapshot} el ${date}.`
-      : `Olá, ${appointment.clientName}. Surgiu uma vaga e confirmamos seu agendamento de ${appointment.serviceNameSnapshot} em ${date}.`;
-    return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+    const message =
+      locale === "es"
+        ? `Hola, ${appointment.clientName}. Se liberó un horario y confirmamos tu cita de ${appointment.serviceNameSnapshot} el ${date}.`
+        : `Olá, ${appointment.clientName}. Surgiu uma vaga e confirmamos seu agendamento de ${appointment.serviceNameSnapshot} em ${date}.`;
+    return { phone, message };
   }
-  // Quando houver contexto da empresa ou do profissional, renderiza o modelo oficial de lembrete com todas as variáveis preenchidas.
+
   if (options?.companyName || options?.professionalName || options?.reminders) {
     const reminderLocale = locale === "es" ? "es" : "pt-BR";
-    const datePart = new Intl.DateTimeFormat(locale, { timeZone: timezone, dateStyle: "short" }).format(startsAt);
-    const timePart = new Intl.DateTimeFormat(locale, { timeZone: timezone, timeStyle: "short" }).format(startsAt);
+    const datePart = new Intl.DateTimeFormat(locale, {
+      timeZone: timezone,
+      dateStyle: "short",
+    }).format(startsAt);
+    const timePart = new Intl.DateTimeFormat(locale, {
+      timeZone: timezone,
+      timeStyle: "short",
+    }).format(startsAt);
     const message = renderReminderMessage(
       options.reminders?.template ?? "plain",
       {
         clientName: appointment.clientName,
-        companyName: options.companyName ?? (reminderLocale === "es" ? "nuestro establecimiento" : "nosso estabelecimento"),
-        professionalName: options.professionalName ?? (reminderLocale === "es" ? "nuestro equipo" : "nossa equipe"),
+        companyName:
+          options.companyName ??
+          (reminderLocale === "es" ? "nuestro establecimiento" : "nosso estabelecimento"),
+        professionalName:
+          options.professionalName ??
+          (reminderLocale === "es" ? "nuestro equipo" : "nossa equipe"),
         serviceName: appointment.serviceNameSnapshot,
         date: datePart,
         time: timePart,
@@ -197,10 +222,35 @@ export function whatsAppReminder(
       },
       { locale: reminderLocale, customMessage: options.reminders?.message },
     );
-    return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+    return { phone, message };
   }
-  const message = locale === "es"
-    ? `Hola, ${appointment.clientName}. Te recordamos tu cita de ${appointment.serviceNameSnapshot} el ${date}. ¿Puedes confirmar tu asistencia?`
-    : `Olá, ${appointment.clientName}. Lembramos do seu agendamento de ${appointment.serviceNameSnapshot} em ${date}. Pode confirmar sua presença?`;
-  return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+
+  const message =
+    locale === "es"
+      ? `Hola, ${appointment.clientName}. Te recordamos tu cita de ${appointment.serviceNameSnapshot} el ${date}. ¿Puedes confirmar tu asistencia?`
+      : `Olá, ${appointment.clientName}. Lembramos do seu agendamento de ${appointment.serviceNameSnapshot} em ${date}. Pode confirmar sua presença?`;
+  return { phone, message };
+}
+
+export async function dispatchInternalWhatsAppMessage(input: {
+  to: string;
+  content: string;
+  originModule?: "AGENDA" | "CLIENTS" | "ASSISTANT" | "LOYALTY" | "INBOX" | "OPERATIONS";
+  purpose?: "INDIVIDUAL" | "REMINDER" | "SURVEY" | "LOYALTY" | "AI_REPLY" | "CAMPAIGN";
+  contactName?: string | null;
+}) {
+  return apiRequest<{
+    provider: string;
+    normalizedPhone: string;
+    externalMessageId: string | null;
+  }>("/whatsapp/messages/dispatch", {
+    method: "POST",
+    body: {
+      to: input.to,
+      content: input.content,
+      originModule: input.originModule ?? "AGENDA",
+      purpose: input.purpose ?? "REMINDER",
+      contactName: input.contactName ?? null,
+    },
+  });
 }

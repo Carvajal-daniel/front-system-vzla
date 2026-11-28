@@ -16,7 +16,7 @@ export function ProfessionalAvatar({ person, className = "size-7" }: { person: A
   const [failedUrl, setFailedUrl] = useState<string>();
   const words = (person?.name ?? "").trim().split(/\s+/).filter(Boolean);
   const initials = words.length > 1 ? `${words[0][0]}${words.at(-1)![0]}` : words[0]?.slice(0, 2) ?? "?";
-  return <span aria-hidden="true" className={`relative grid shrink-0 place-items-center overflow-hidden rounded-full border border-border-subtle bg-accent-soft text-[10px] font-semibold text-accent ${className}`}>
+  return <span aria-hidden="true" className={`relative grid shrink-0 place-items-center overflow-hidden rounded-full border border-border-subtle bg-subtle text-xs font-semibold text-ink ${className}`}>
     {person.avatarUrl && person.avatarUrl !== failedUrl ? (
       // eslint-disable-next-line @next/next/no-img-element
       <img src={person.avatarUrl} alt="" className="size-full rounded-full object-cover" onError={() => setFailedUrl(person.avatarUrl ?? undefined)} />
@@ -115,22 +115,27 @@ export function AgendaProfessionalFilter({ people, value, onChange }: {
   </div>;
 }
 
-export function AgendaDialog({ title, children, onClose, centered = false, closeDisabled = false }: {
-  title: string; children: ReactNode; onClose: () => void; centered?: boolean; closeDisabled?: boolean;
+export function AgendaDialog({ title, children, footer, onClose, centered = false, closeDisabled = false }: {
+  title: string; children: ReactNode; footer?: ReactNode; onClose: () => void; centered?: boolean; closeDisabled?: boolean;
 }) {
   const { t } = useLocale();
   const { mode, palette } = useTheme();
   return <Dialog.Root open onOpenChange={(open) => { if (!open && !closeDisabled) onClose(); }}>
     <Dialog.Portal>
-      <Dialog.Backdrop className="fixed inset-0 z-60 bg-black/50 backdrop-blur-xs" />
+      <Dialog.Backdrop className="motion-dialog-backdrop fixed inset-0 z-60 bg-black/50 backdrop-blur-xs" />
       <Dialog.Popup data-palette={palette} data-theme={mode} className={`${mode === "dark" ? "dark" : ""} fixed z-60 flex flex-col overflow-hidden border border-border-subtle bg-surface text-ink shadow-2xl outline-none ${centered
-        ? "top-1/2 left-1/2 max-h-[90dvh] w-[90vw] max-w-2xl -translate-x-1/2 -translate-y-1/2 rounded-2xl"
-        : "inset-x-0 bottom-0 max-h-[94dvh] w-full rounded-t-2xl sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-[calc(100%-2rem)] sm:max-w-2xl sm:-translate-1/2 sm:rounded-2xl"}`}>
+        ? "motion-dialog-panel top-1/2 left-1/2 max-h-[90dvh] w-[90vw] max-w-2xl -translate-x-1/2 -translate-y-1/2 rounded-2xl"
+        : "motion-sheet-panel inset-x-0 bottom-0 max-h-[94dvh] w-full rounded-t-2xl sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-[calc(100%-2rem)] sm:max-w-2xl sm:-translate-1/2 sm:rounded-2xl"}`}>
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border-subtle px-5 py-4">
           <Dialog.Title className="text-title-sm font-semibold text-ink">{title}</Dialog.Title>
-          <Dialog.Close aria-label={t.common.close} disabled={closeDisabled} className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-xl text-ink-secondary hover:bg-subtle hover:text-ink disabled:cursor-not-allowed data-disabled:cursor-not-allowed"><X size={18} aria-hidden="true" /></Dialog.Close>
+          <Dialog.Close aria-label={t.common.close} disabled={closeDisabled} className="grid min-h-11 min-w-11 shrink-0 cursor-pointer place-items-center rounded-xl text-ink-secondary hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed data-disabled:cursor-not-allowed sm:size-9 sm:min-h-9 sm:min-w-9"><X size={18} aria-hidden="true" /></Dialog.Close>
         </div>
-        <div className="min-h-0 overflow-y-auto overscroll-contain p-5">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5">{children}</div>
+        {footer && (
+          <div className="shrink-0 border-t border-border-subtle bg-surface px-5 py-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:pb-3.5">
+            {footer}
+          </div>
+        )}
       </Dialog.Popup>
     </Dialog.Portal>
   </Dialog.Root>;
