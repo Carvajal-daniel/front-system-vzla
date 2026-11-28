@@ -206,6 +206,7 @@ function GlobalSearchModal({
   const [query, setQuery] = useState("");
 
   const searchItems = [
+    { label: "Dashboard executivo", href: "/owner/dashboard", category: "Visão geral", icon: Gauge },
     { label: `${product.agenda} · ${product.calendar}`, href: "/owner/appointments", category: product.agenda, icon: CalendarDays },
     { label: product.clientBase, href: "/owner/clients", category: product.clients, icon: Users },
     { label: product.club, href: "/owner/clube", category: product.clients, icon: Users },
@@ -805,6 +806,9 @@ export function OwnerShell({ children }: { children: ReactNode }) {
   }, []);
 
   const navGroups = [
+    { key: "overview", label: "Visão executiva", icon: Gauge, items: [
+      { href: "/owner/dashboard", label: "Dashboard executivo" },
+    ] },
     { key: "agenda", label: product.agenda, icon: CalendarDays, items: [
       { href: "/owner/appointments", label: product.calendar },
       { href: "/owner/blocks", label: product.blocks },
@@ -852,6 +856,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
     { href: "/owner/settings", label: product.settings, icon: Settings },
   ];
   const mobileItems = [
+    { href: "/owner/dashboard", label: "Dashboard", icon: Gauge },
     { href: "/owner/appointments", label: product.agenda, icon: CalendarDays },
     { href: "/owner/finance", label: product.overviewReceipts, icon: Receipt },
     { href: "/owner/clients", label: product.clients, icon: Users },
@@ -923,7 +928,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
       {/* ======================================================== */}
       {/* 1. TOPBAR GLOBAL DE LARGURA INTEIRA (W-FULL) */}
       {/* ======================================================== */}
-      <header data-shell-header className="sticky top-0 z-40 h-14 w-full border-b border-border-subtle bg-surface/95 backdrop-blur-md">
+      <header data-shell-header className="sticky top-0 z-40 h-14 w-full border-b border-border-subtle bg-surface/95 backdrop-blur-md transition-colors duration-200">
         <div className="flex h-full w-full items-center justify-between gap-2 px-3 sm:px-4 lg:px-5">
           {/* Esquerda: Botão Menu/Colapsar + Logo + Atalhos (Tablet/Desktop) */}
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink-0">
@@ -1576,7 +1581,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
         aria-label="Navegação móvel"
         className="owner-sidebar fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border-subtle)] bg-[var(--surface-elevated)]/95 pb-[env(safe-area-inset-bottom)] text-[var(--ink-primary)] backdrop-blur-md lg:hidden shadow-lg"
       >
-        <div className="grid w-full max-w-lg grid-cols-5 mx-auto">
+        <div className="grid w-full max-w-lg grid-cols-6 mx-auto">
           {mobileItems.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.href);
