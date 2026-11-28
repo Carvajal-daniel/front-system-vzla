@@ -16,6 +16,13 @@
   }
 }
 
+/* Em cards estreitos da visão Semana, oculta o nome se não couberem ao menos ~6 caracteres */
+@container (max-width: 7.5rem) {
+  [data-agenda-week-name] {
+    display: none;
+  }
+}
+
 /* ============================================================================
  * Design System Clean & Minimalista
  * - Landing Page (/) e Auth (/login, /register): identidade editorial fixa

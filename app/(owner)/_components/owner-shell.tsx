@@ -651,7 +651,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
                 url={session.company.avatarUrl}
                 name={session.company.companyName}
               />
-              <div className="min-w-0">
+              <div className="hidden min-w-0 sm:block">
                 <p
                   title={session.company.companyName}
                   className="truncate text-sm font-semibold tracking-tight text-ink"
@@ -670,7 +670,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
               aria-current={isAgendaPage ? "page" : undefined}
               aria-label={product.agenda}
               title={product.agenda}
-              className={`inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2 text-xs font-semibold transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent min-[390px]:min-w-0 min-[390px]:px-2.5 sm:min-h-9 sm:px-3 ${
+              className={`hidden min-h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:inline-flex ${
                 isAgendaPage
                   ? "border-border-strong bg-subtle text-ink shadow-xs"
                   : "border-border-subtle bg-surface text-ink-secondary hover:border-border-strong hover:text-ink"
@@ -680,7 +680,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
                 className={`size-4 shrink-0 ${isAgendaPage ? "text-accent" : ""}`}
                 aria-hidden="true"
               />
-              <span className="hidden min-[390px]:inline">{product.agenda}</span>
+              <span>{product.agenda}</span>
             </Link>
           </div>
           <div className="flex shrink-0 items-center gap-2">

@@ -963,7 +963,12 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
     }
   }
 
-  function renderEvent(row: Appointment, compact: boolean, showAlertActions = true) {
+  function renderEvent(
+    row: Appointment,
+    compact: boolean,
+    showAlertActions = true,
+    variant: "day" | "week" | "month" = "day",
+  ) {
     const person = staff.get(row.collaboratorId);
     const start = formatTimeInTimezone(row.startsAt, timezone, locale);
     const end = formatTimeInTimezone(row.endsAt, timezone, locale);
@@ -975,6 +980,7 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
     const isCanceled = row.status === "CANCELED" || row.status === "NO_SHOW";
     const statusLabel = awaitingClosure ? copy.awaitingClosure : t.status[row.status];
     const statusTone = awaitingClosure ? "warning" : appointmentStatusTone(row.status);
+    const firstName = row.clientName.trim().split(/\s+/)[0] || row.clientName;
     const description = [
       row.clientName,
       row.serviceNameSnapshot,
@@ -985,6 +991,15 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
     ]
       .filter(Boolean)
       .join(" · ");
+
+    const dotToneClass =
+      statusTone === "success"
+        ? "bg-[var(--status-success)]"
+        : statusTone === "warning"
+          ? "bg-[var(--status-warning)]"
+          : statusTone === "danger"
+            ? "bg-[var(--status-danger)]"
+            : "bg-ink-muted";
 
     const cardSurface = isCanceled
       ? "border-border-subtle bg-subtle/40 opacity-60"
@@ -1004,25 +1019,39 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
         <button
           type="button"
           onClick={() => openAppointmentDetails(row)}
+          title={`${start} · ${row.clientName} · ${row.serviceNameSnapshot}`}
           aria-label={`${copy.openDetails} · ${description}`}
-          className={`flex min-w-0 flex-1 cursor-pointer flex-col items-start overflow-hidden px-2 text-left hover:bg-subtle/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent group-active/agenda-drag:cursor-grabbing ${
-            compact ? "justify-center py-0.5" : "justify-start gap-0.5 py-1.5"
+          className={`flex min-w-0 flex-1 cursor-pointer flex-col items-start overflow-hidden text-left hover:bg-subtle/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent group-active/agenda-drag:cursor-grabbing ${
+            variant === "week" || variant === "month"
+              ? "justify-center px-1.5 py-0.5"
+              : compact
+                ? "justify-center px-2 py-0.5"
+                : "justify-start gap-0.5 px-2 py-1.5"
           }`}
         >
-          {compact ? (
-            <span className="flex w-full min-w-0 items-center gap-1.5 text-xs leading-tight">
+          {variant === "week" ? (
+            <span className="flex w-full min-w-0 items-center gap-1 text-xs leading-tight">
+              <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${dotToneClass}`} />
+              <span className={`shrink-0 font-semibold tabular-nums ${isCanceled ? "line-through text-ink-secondary" : "text-ink"}`}>
+                {start}
+              </span>
               <span
-                aria-hidden="true"
-                className={`size-1.5 shrink-0 rounded-full ${
-                  statusTone === "success"
-                    ? "bg-[var(--status-success)]"
-                    : statusTone === "warning"
-                      ? "bg-[var(--status-warning)]"
-                      : statusTone === "danger"
-                        ? "bg-[var(--status-danger)]"
-                        : "bg-ink-muted"
-                }`}
-              />
+                data-agenda-week-name
+                className={`min-w-0 flex-1 truncate font-medium ${isCanceled ? "line-through text-ink-secondary" : "text-ink"}`}
+              >
+                {firstName}
+              </span>
+            </span>
+          ) : variant === "month" ? (
+            <span className="flex w-full min-w-0 items-center gap-1.5 text-xs leading-tight">
+              <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${dotToneClass}`} />
+              <span className={`min-w-0 flex-1 truncate font-medium ${isCanceled ? "line-through text-ink-secondary" : "text-ink"}`}>
+                {firstName}
+              </span>
+            </span>
+          ) : compact ? (
+            <span className="flex w-full min-w-0 items-center gap-1.5 text-xs leading-tight">
+              <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${dotToneClass}`} />
               {isCompleted && <Check className="size-3 shrink-0 text-ink-secondary" aria-hidden="true" />}
               <span className={`min-w-0 truncate ${isCanceled ? "line-through text-ink-secondary" : ""}`}>
                 <strong className="font-semibold text-ink">{row.clientName}</strong>
@@ -1214,8 +1243,29 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
 
   const sidebar = (
     <div className="divide-y divide-border-subtle">
+      {/* Resumo e ação Atualizar no drawer abaixo de md */}
+      {isOwner && (
+        <div className="flex items-center justify-between gap-2 pb-3 md:hidden">
+          {!main.loading ? (
+            <p className="min-w-0 text-xs text-ink-secondary tabular-nums">
+              {summaryCounts.total} total · {summaryCounts.completed} concluídos · {summaryCounts.canceled} cancelados
+            </p>
+          ) : (
+            <span className="text-xs text-ink-muted">{t.common.loading}</span>
+          )}
+          <button
+            type="button"
+            onClick={() => setRefresh((value) => value + 1)}
+            className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs font-semibold text-ink transition-colors hover:border-border-strong hover:bg-subtle focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <RotateCw size={14} className={main.loading ? "animate-spin" : ""} aria-hidden="true" />
+            <span>{t.common.retry}</span>
+          </button>
+        </div>
+      )}
+
       {/* a) Mini-calendário do mês */}
-      <div className="pb-3">
+      <div className="py-3 first:pt-0">
         <AgendaMonthGrid
           company={company}
           month={miniMonth}
@@ -1399,41 +1449,61 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
       )}
 
       <section className={`min-w-0 flex-1 ${isOwner ? "flex min-h-0 flex-col gap-3" : "w-full space-y-3"}`} aria-label={copy.appointments} aria-busy={main.loading || (status === "unpaidCompleted" && paymentLoading)}>
-        {/* Barra única compacta no topo */}
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-border-subtle bg-surface px-3 py-2.5">
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        {/* Barra da agenda em 2 linhas no mobile/tablet (< lg) e compacta no desktop */}
+        <div className="flex shrink-0 flex-col gap-1.5 rounded-2xl border border-border-subtle bg-surface px-2.5 py-2 sm:px-3 sm:py-2.5 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between lg:gap-2">
+          {/* Linha 1: Hoje, ‹ ›, data (ellipsis) e + Novo compacto */}
+          <div className="flex min-w-0 items-center justify-between gap-1.5 lg:flex-1">
+            <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-1.5">
+              {isOwner && (
+                <button
+                  type="button"
+                  onClick={toggleSidebarCollapsed}
+                  aria-label={sidebarCollapsed ? "Mostrar calendário e filtros" : "Recolher calendário e filtros"}
+                  title={sidebarCollapsed ? "Mostrar calendário e filtros" : "Recolher calendário e filtros"}
+                  className={`${control} hidden min-w-9 px-0 lg:inline-flex lg:w-9`}
+                >
+                  {sidebarCollapsed ? <PanelLeftOpen size={16} aria-hidden="true" /> : <PanelLeftClose size={16} aria-hidden="true" />}
+                </button>
+              )}
+              <button type="button" onClick={() => navigate(today)} className={`${control} px-2.5 sm:px-3`}>{copy.today}</button>
+              <button type="button" onClick={() => changePeriod(-1)} aria-label={copy.previous} className={`${control} min-w-11 px-0 lg:min-w-9 lg:w-9`}><ChevronLeft size={16} /></button>
+              <button type="button" onClick={() => changePeriod(1)} aria-label={copy.next} className={`${control} min-w-11 px-0 lg:min-w-9 lg:w-9`}><ChevronRight size={16} /></button>
+              <h3 className="min-w-0 flex-1 truncate px-1 text-sm font-semibold text-ink first-letter:uppercase sm:text-base" title={visibleDateLabel} aria-live="polite">{visibleDateLabel}</h3>
+            </div>
+
             {isOwner && (
-              <button
-                type="button"
-                onClick={toggleSidebarCollapsed}
-                aria-label={sidebarCollapsed ? "Mostrar calendário e filtros" : "Recolher calendário e filtros"}
-                title={sidebarCollapsed ? "Mostrar calendário e filtros" : "Recolher calendário e filtros"}
-                className={`${control} hidden min-w-9 px-0 lg:inline-flex lg:w-9`}
-              >
-                {sidebarCollapsed ? <PanelLeftOpen size={16} aria-hidden="true" /> : <PanelLeftClose size={16} aria-hidden="true" />}
-              </button>
+              <div className="flex shrink-0 items-center gap-1.5 lg:hidden">
+                <span className="hidden md:inline-flex">{refreshButton}</span>
+                <button
+                  type="button"
+                  onClick={() => setEditor("new")}
+                  aria-label={t.owner.newAppointment}
+                  className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-accent px-3 text-xs font-semibold text-accent-ink shadow-xs transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:px-3.5"
+                >
+                  <Plus size={16} aria-hidden="true" />
+                  <span className="sm:hidden">{locale === "es" ? "Nuevo" : "Novo"}</span>
+                  <span className="hidden sm:inline">{t.owner.newAppointment}</span>
+                </button>
+              </div>
             )}
-            <button type="button" onClick={() => navigate(today)} className={control}>{copy.today}</button>
-            <button type="button" onClick={() => changePeriod(-1)} aria-label={copy.previous} className={`${control} min-w-11 px-0 lg:min-w-9 lg:w-9`}><ChevronLeft size={16} /></button>
-            <button type="button" onClick={() => changePeriod(1)} aria-label={copy.next} className={`${control} min-w-11 px-0 lg:min-w-9 lg:w-9`}><ChevronRight size={16} /></button>
-            <h3 className="min-w-0 px-1 text-sm font-semibold text-ink first-letter:uppercase sm:text-base" aria-live="polite">{visibleDateLabel}</h3>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          {/* Linha 2: segmented Dia/Semana/Mês/Lista + filtros (ícone + contador abaixo de lg) + resumo/ações no desktop */}
+          <div className="flex min-w-0 items-center gap-1.5 lg:gap-2">
             {isOwner && !main.loading && (
-              <p className="hidden text-xs text-ink-muted tabular-nums xl:block" aria-live="polite">
+              <p className="hidden text-xs text-ink-muted tabular-nums md:block lg:hidden xl:block" aria-live="polite">
                 {summaryCounts.total} total · {summaryCounts.completed} concluídos · {summaryCounts.canceled} cancelados
               </p>
             )}
 
-            <div className="grid w-full grid-cols-4 gap-0.5 rounded-xl bg-subtle p-1 sm:flex sm:w-auto" role="group" aria-label={copy.calendar}>
+            <div className="grid min-w-0 flex-1 grid-cols-4 gap-0.5 rounded-xl bg-subtle p-1 lg:flex lg:flex-none" role="group" aria-label={copy.calendar}>
               {agendaViews.map((value) => (
                 <button
                   key={value}
                   type="button"
                   aria-pressed={value === view}
                   onClick={() => setView(value)}
-                  className={`min-h-11 cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent lg:min-h-8 ${
+                  className={`min-h-11 cursor-pointer rounded-lg px-2 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent sm:px-2.5 lg:min-h-8 ${
                     value === view ? "bg-surface text-ink shadow-xs" : "text-ink-secondary hover:text-ink"
                   }`}
                 >
@@ -1443,30 +1513,33 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
             </div>
 
             {isOwner && (
-              <div className="flex flex-wrap items-center gap-1.5">
+              <>
                 <button
                   type="button"
                   onClick={() => setAgendaFiltersOpen(true)}
-                  className={`${control} lg:hidden`}
+                  aria-label={locale === "es" ? "Calendario y filtros" : "Calendário e filtros"}
+                  title={locale === "es" ? "Calendario y filtros" : "Calendário e filtros"}
+                  className={`${control} relative min-w-11 shrink-0 px-2.5 lg:hidden`}
                 >
-                  <SlidersHorizontal size={15} aria-hidden="true" />
-                  <span>Calendário e filtros</span>
+                  <SlidersHorizontal size={16} aria-hidden="true" />
                   {activeFilterCount > 0 && (
                     <span className="rounded-full bg-accent px-1.5 py-0.5 text-xs font-semibold text-accent-ink tabular-nums">
                       {activeFilterCount}
                     </span>
                   )}
                 </button>
-                {refreshButton}
-                <button
-                  type="button"
-                  onClick={() => setEditor("new")}
-                  className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl bg-accent px-3.5 text-xs font-semibold text-accent-ink shadow-xs transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:min-h-9"
-                >
-                  <Plus size={16} aria-hidden="true" />
-                  <span>{t.owner.newAppointment}</span>
-                </button>
-              </div>
+                <div className="hidden shrink-0 items-center gap-1.5 lg:flex">
+                  {refreshButton}
+                  <button
+                    type="button"
+                    onClick={() => setEditor("new")}
+                    className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-accent px-3.5 text-xs font-semibold text-accent-ink shadow-xs transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  >
+                    <Plus size={16} aria-hidden="true" />
+                    <span>{t.owner.newAppointment}</span>
+                  </button>
+                </div>
+              </>
             )}
           </div>
         </div>
@@ -1483,10 +1556,61 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
           </div> : view === "month" ? <div className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-x-contain"><AgendaMonthGrid company={company} month={focus} selected={focus} today={today} counts={monthCounts}
             onSelect={(date) => { navigate(date); setView("day"); }} renderDay={(date) => {
               const rows = rowsByDay.get(date) ?? [];
-              return <div className="mt-1 space-y-0.5">
-                {rows.slice(0, 2).map((row) => <div key={row.id} className="h-6">{renderEvent(row, true, false)}</div>)}
-                {rows.length > 2 && <button type="button" aria-label={`${rows.length} ${copy.appointments}`} className="cursor-pointer px-1 text-xs font-semibold text-accent hover:underline" onClick={() => { navigate(date); setView("day"); }}>+{rows.length - 2}</button>}
-              </div>;
+              if (!rows.length) return null;
+              return (
+                <>
+                  {/* Abaixo de md: até 3 pontos de status + contador */}
+                  <div className="mt-1 flex items-center gap-1 md:hidden">
+                    <span className="flex items-center gap-0.5" aria-hidden="true">
+                      {rows.slice(0, 3).map((row) => {
+                        const tone =
+                          canManagePayments && row.awaitingClosure === true
+                            ? "warning"
+                            : appointmentStatusTone(row.status);
+                        return (
+                          <span
+                            key={row.id}
+                            className={`size-1.5 rounded-full ${
+                              tone === "success"
+                                ? "bg-[var(--status-success)]"
+                                : tone === "warning"
+                                  ? "bg-[var(--status-warning)]"
+                                  : tone === "danger"
+                                    ? "bg-[var(--status-danger)]"
+                                    : "bg-ink-muted"
+                            }`}
+                          />
+                        );
+                      })}
+                    </span>
+                    <span className="text-xs font-semibold text-ink-secondary tabular-nums">
+                      {rows.length}
+                    </span>
+                  </div>
+
+                  {/* A partir de md: máx. 2 chips (StatusDot + primeiro nome, sem check) + "+N" */}
+                  <div className="mt-1 hidden space-y-0.5 md:block">
+                    {rows.slice(0, 2).map((row) => (
+                      <div key={row.id} className="h-6">
+                        {renderEvent(row, true, false, "month")}
+                      </div>
+                    ))}
+                    {rows.length > 2 && (
+                      <button
+                        type="button"
+                        aria-label={`${rows.length} ${copy.appointments}`}
+                        className="cursor-pointer px-1 text-xs font-semibold text-accent hover:underline"
+                        onClick={() => {
+                          navigate(date);
+                          setView("day");
+                        }}
+                      >
+                        +{rows.length - 2}
+                      </button>
+                    )}
+                  </div>
+                </>
+              );
             }} /></div> : main.loading && main.rows.length === 0 ? (
               gridSkeleton
             ) : view === "day" && !selectedPeople.length ? (
@@ -1497,7 +1621,7 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
               workSchedules={workSchedules?.people === selectedPeople ? workSchedules.slots : []}
               appointments={main.rows} blocks={blocks} blocksReady={!schedule.loading && !schedule.error && !main.loading && !main.error} staff={staff}
               payments={displayedPayments} firstVisitClientIds={firstVisitClientIds}
-              isOwner={isOwner} onSelect={(date) => { navigate(date); setView("day"); }} renderBlock={(row, compact) => renderEvent(row, compact)}
+              isOwner={isOwner} onSelect={(date) => { navigate(date); setView("day"); }} renderBlock={(row, compact) => renderEvent(row, compact, true, view === "week" ? "week" : "day")}
               onRescheduleDrop={handleRescheduleDrop} onRescheduleConflict={() => toast.warning(copy.professionalAlreadyBooked)}
               collaboratorId={gridPersonId} onEmptySlotSelect={handleEmptySlotSelect}
               onCascadeDelay={isOwner ? (person, delayMinutes) => setCascadeDelayConfirm({ person, delayMinutes }) : undefined}
