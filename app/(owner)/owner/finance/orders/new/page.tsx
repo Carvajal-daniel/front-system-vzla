@@ -7,7 +7,6 @@ import {
   ArrowLeft,
   Building2,
   ChevronDown,
-  Gift,
   Heart,
   Loader2,
   Package,
@@ -36,6 +35,7 @@ import { useClients } from "@/lib/use-clients";
 import { useLoyalty } from "@/lib/use-loyalty";
 import { billingDocument, getBillingClients, type GatewaySettings, type PixRequest } from "@/lib/online-payments";
 import { PixChargeDialog } from "../../../../_components/pix-charge-dialog";
+import { StatusDot } from "@/components/ui/status-badge";
 
 /**
  * Normaliza respostas da API para sempre retornar um array válido,
@@ -144,7 +144,7 @@ export default function NewOrderPage() {
       isEs
         ? {
             backToOrders: "Volver a Comandas",
-            title: "Nueva Comanda Completa",
+            title: "Nueva comanda",
             subtitle:
               "Registro completo de servicios, productos de inventario, comisiones por profesional y cobro.",
             codeLabel: "Código:",
@@ -221,7 +221,7 @@ export default function NewOrderPage() {
           }
         : {
             backToOrders: "Voltar para Comandas",
-            title: "Nova Comanda Completa",
+            title: "Nova comanda",
             subtitle:
               "Lançamento completo de serviços, produtos de estoque, comissões por profissional e quitação.",
             codeLabel: "Código:",
@@ -326,6 +326,8 @@ export default function NewOrderPage() {
   const [addressNumber, setAddressNumber] = useState("");
   const [orderNotes, setOrderNotes] = useState("");
   const [orderStatus, setOrderStatus] = useState<"OPEN" | "CLOSED">("CLOSED");
+  const [showNotes, setShowNotes] = useState(false);
+  const [showMobileSummary, setShowMobileSummary] = useState(false);
 
   // Itens da Comanda (Bloco Inferior)
   const [items, setItems] = useState<OrderLineItem[]>([]);
@@ -858,14 +860,15 @@ export default function NewOrderPage() {
   };
 
   const clientLoyalty = selectedClientId ? getClientLoyalty(selectedClientId) : null;
+  const selectedClient = clients.find((client) => client.id === selectedClientId);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 pb-24 lg:pb-28">
       {/* Botão Voltar */}
       <div className="flex items-center justify-between">
         <Link
           href="/owner/finance"
-          className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-ink-secondary hover:text-ink transition-colors"
+          className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 text-sm font-medium text-ink-secondary hover:text-ink transition-colors"
         >
           <ArrowLeft size={14} />
           {copy.backToOrders}
@@ -875,15 +878,16 @@ export default function NewOrderPage() {
       {/* Cabeçalho */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-border-subtle pb-4">
         <div>
-          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-ink flex items-center gap-2">
+          <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-ink flex items-center gap-2">
             <Receipt className="size-6 text-accent" />
             {copy.title}
           </h2>
           <p className="mt-0.5 text-xs text-ink-muted">{copy.subtitle}</p>
         </div>
 
-        <div className="flex items-center gap-2 font-mono text-sm font-bold text-accent">
-          {copy.codeLabel} {orderCode}
+        <div className="text-sm tabular-nums text-ink-muted">
+          {copy.codeLabel} {orderCode} <span className="mx-1">·</span>
+          <StatusDot tone={orderStatus === "CLOSED" ? "success" : "warning"} label={orderStatus === "CLOSED" ? copy.statusClosed : copy.statusOpen} />
         </div>
       </div>
 
@@ -891,21 +895,22 @@ export default function NewOrderPage() {
         {/* ======================================================== */}
         {/* PARTE SUPERIOR: 2 COLUNAS (INFORMAÇÕES + PAGAMENTO) */}
         {/* ======================================================== */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
           {/* Coluna Esquerda: Informações da Comanda (7 cols) */}
-          <div className="lg:col-span-7 rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs space-y-4">
+          <div className="lg:col-span-7 rounded-2xl border border-border-subtle bg-surface p-4 sm:p-5 shadow-xs space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-2.5">
-              <h3 className="text-sm font-bold text-ink flex items-center gap-2">
+                <h3 className="text-base font-semibold text-ink flex items-center gap-2">
+                <span className="flex size-7 items-center justify-center rounded-full bg-subtle text-sm tabular-nums">1</span>
                 <User size={16} className="text-accent" />
-                {copy.sectionOrderClient}
+                {isEs ? "Cliente" : "Cliente"}
               </h3>
 
               {/* Seletor: Comanda com Cliente vs Venda Avulsa / Produto da Empresa */}
-              <div className="inline-flex rounded-xl border border-border-subtle bg-canvas/50 p-0.5 text-[11px] font-semibold">
+              <div className="inline-flex rounded-xl border border-border-subtle bg-canvas/50 p-1 text-xs font-semibold">
                 <button
                   type="button"
                   onClick={() => setSaleMode("CLIENT")}
-                  className={`flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 transition-colors ${
+                  className={`flex min-h-10 cursor-pointer items-center gap-1 rounded-lg px-3 py-2 transition-colors ${
                     saleMode === "CLIENT"
                       ? "bg-accent text-accent-ink shadow-2xs"
                       : "text-ink-secondary hover:text-ink"
@@ -920,7 +925,7 @@ export default function NewOrderPage() {
                     setSaleMode("WALK_IN");
                     setSelectedClientId("");
                   }}
-                  className={`flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 transition-colors ${
+                  className={`flex min-h-10 cursor-pointer items-center gap-1 rounded-lg px-3 py-2 transition-colors ${
                     saleMode === "WALK_IN"
                       ? "bg-accent text-accent-ink shadow-2xs"
                       : "text-ink-secondary hover:text-ink"
@@ -949,15 +954,10 @@ export default function NewOrderPage() {
                 <label className="block text-xs font-semibold text-ink-secondary mb-1">
                   {copy.orderStatus}
                 </label>
-                <select
-                  value={orderStatus}
-                  onChange={(e) => setOrderStatus(e.target.value as "OPEN" | "CLOSED")}
-                  className="w-full cursor-pointer rounded-xl border border-border-subtle bg-canvas/40 px-3 py-2 text-xs text-ink font-semibold"
-                >
-                  <option value="OPEN">{copy.statusOpen}</option>
-                  <option value="CLOSED">{copy.statusClosed}</option>
-                </select>
-                <p className="mt-1 text-[10px] text-ink-muted">{copy.statusHint}</p>
+                <div className="inline-flex w-full rounded-xl border border-border-subtle bg-canvas/50 p-1">
+                  {(["OPEN", "CLOSED"] as const).map((status) => <button key={status} type="button" onClick={() => setOrderStatus(status)} className={`min-h-10 flex-1 cursor-pointer rounded-lg px-2 text-xs font-semibold ${orderStatus === status ? "bg-surface text-ink shadow-xs" : "text-ink-secondary"}`}>{status === "OPEN" ? (isEs ? "Abierta (fiado)" : "Aberta (fiado)") : (isEs ? "Cerrada (pagada)" : "Fechada (paga)")}</button>)}
+                </div>
+                <p className="mt-1 text-xs text-ink-muted">{isEs ? "Abierta permite completar el pago después; cerrada indica que ya se pagó." : "Aberta permite completar o pagamento depois; fechada indica que já foi paga."}</p>
               </div>
             </div>
 
@@ -973,6 +973,7 @@ export default function NewOrderPage() {
                   <label className="block text-xs font-semibold text-ink-secondary mb-1">
                     {copy.clientLabelOptional}
                   </label>
+                  {selectedClient ? <div className="flex min-h-12 items-center justify-between rounded-xl border border-border-subtle bg-canvas/40 px-3 py-2"><span><strong className="block text-sm font-medium text-ink">{selectedClient.name}</strong><span className="text-xs tabular-nums text-ink-muted">{selectedClient.phone}</span></span><button type="button" onClick={() => { setSelectedClientId(""); setClientSearch(clientName); }} className="min-h-10 cursor-pointer px-3 text-sm font-medium text-accent">{isEs ? "Cambiar" : "Trocar"}</button></div> : <>
                   <div className="relative">
                     <input
                       type="text"
@@ -989,7 +990,7 @@ export default function NewOrderPage() {
                   </div>
 
                   {matchingClients.length > 0 && !selectedClientId && (
-                    <div className="absolute left-0 right-0 top-full mt-1 z-30 max-h-48 overflow-y-auto rounded-xl border border-border-subtle bg-surface p-1 shadow-lg text-xs space-y-0.5">
+                    <div className="absolute left-0 right-0 top-full mt-1 z-50 max-h-56 overflow-y-auto rounded-xl border border-border-subtle bg-surface p-1 shadow-lg text-sm space-y-0.5">
                       {matchingClients.map((c) => (
                         <button
                           key={c.id}
@@ -999,20 +1000,18 @@ export default function NewOrderPage() {
                         >
                           <div>
                             <span className="font-semibold text-ink block">{c.name}</span>
-                            <span className="text-[10px] text-ink-muted font-mono">
+                            <span className="text-xs text-ink-muted tabular-nums">
                               {c.phone}
                             </span>
                           </div>
                           {c.pendingDebtCents > 0 && (
-                            <span className="text-[10px] font-bold text-rose-500 bg-rose-500/10 px-1.5 py-0.5 rounded">
-                              {copy.debtLabel}{" "}
-                              {formatPriceFromCents(c.pendingDebtCents, locale, currency)}
-                            </span>
+                            <StatusDot tone="warning" label={`${copy.debtLabel} ${formatPriceFromCents(c.pendingDebtCents, locale, currency)}`} />
                           )}
                         </button>
                       ))}
                     </div>
                   )}
+                  </>}
                 </div>
 
                 {/* Regionalização estrita: BR (CPF + +55) ou VE (C.I. / RIF + +58) */}
@@ -1096,10 +1095,10 @@ export default function NewOrderPage() {
               </>
             )}
 
-            <div>
-              <label className="block text-xs font-semibold text-ink-secondary mb-1">
-                {copy.notesLabel}
-              </label>
+            <div className="border-t border-border-subtle pt-3">
+              <div className="flex items-center gap-2"><span className="flex size-7 items-center justify-center rounded-full bg-subtle text-sm tabular-nums">3</span><button type="button" onClick={() => setShowNotes(!showNotes)} className="min-h-11 cursor-pointer text-sm font-medium text-ink-secondary hover:text-ink">{showNotes ? "−" : "+"} {isEs ? "Agregar observación" : "Adicionar observação"}</button></div>
+              {showNotes && <label className="mt-2 block text-xs font-semibold text-ink-secondary mb-1">{copy.notesLabel}</label>}
+              {showNotes && (
               <textarea
                 rows={2}
                 placeholder={copy.notesPlaceholder}
@@ -1107,14 +1106,15 @@ export default function NewOrderPage() {
                 onChange={(e) => setOrderNotes(e.target.value)}
                 className="w-full rounded-xl border border-border-subtle bg-canvas/40 px-3 py-2 text-xs text-ink resize-none"
               />
+              )}
             </div>
           </div>
 
           {/* Coluna Direita: Pagamento & Fidelidade (5 cols) */}
-          <div className="lg:col-span-5 space-y-4">
-            <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs space-y-3">
+          <div className="lg:col-span-5 space-y-4 lg:sticky lg:top-20">
+            <div className="rounded-2xl border border-border-subtle bg-surface p-4 sm:p-5 shadow-xs space-y-3">
               <h3 className="text-sm font-bold text-ink flex items-center gap-2 border-b border-border-subtle pb-2">
-                <Wallet size={16} className="text-emerald-500" />
+                <Wallet size={16} className="text-accent" />
                 {copy.paymentSummary}
               </h3>
 
@@ -1131,7 +1131,7 @@ export default function NewOrderPage() {
                     <select
                       value={discountType}
                       onChange={(e) => setDiscountType(e.target.value as "FIXED" | "PERCENT")}
-                      className="cursor-pointer rounded-lg border border-border-subtle bg-canvas/40 px-1.5 py-1 text-[11px] text-ink"
+                      className="cursor-pointer rounded-lg border border-border-subtle bg-canvas/40 px-1.5 py-1 text-xs text-ink"
                     >
                       <option value="FIXED">{currencySymbol}</option>
                       <option value="PERCENT">%</option>
@@ -1146,33 +1146,36 @@ export default function NewOrderPage() {
                   </div>
                 </div>
 
-                <div className="flex justify-between font-bold text-ink text-sm border-t border-border-subtle/70 pt-2">
+                <div className="flex justify-between font-semibold text-ink text-lg border-t border-border-subtle/70 pt-2">
                   <span>{copy.totalOrder}</span>
-                  <span className="text-accent">
+                  <span className="tabular-nums text-ink">
                     {formatPriceFromCents(totalCents, locale, currency)}
                   </span>
                 </div>
 
-                <div className="flex justify-between font-bold text-emerald-600 dark:text-emerald-400">
+                <div className="flex justify-between font-medium text-ink-secondary">
                   <span>{copy.paidAmount}</span>
                   <span>{formatPriceFromCents(totalPaidCents, locale, currency)}</span>
                 </div>
 
-                <div className="flex justify-between font-bold text-rose-500">
-                  <span>{copy.remainingAmount}</span>
-                  <span>{formatPriceFromCents(remainingCents, locale, currency)}</span>
+                <div className="flex justify-between items-center font-medium text-ink-secondary">
+                  <StatusDot tone={remainingCents > 0 ? "warning" : "success"} label={copy.remainingAmount} />
+                  <span className="tabular-nums">{formatPriceFromCents(remainingCents, locale, currency)}</span>
                 </div>
 
                 {/* Linha informativa de comissões dos profissionais */}
-                <div className="border-t border-border-subtle/70 pt-2 space-y-0.5">
+                <details className="border-t border-border-subtle/70 pt-2">
+                  <summary className="cursor-pointer list-none text-xs font-medium text-ink-secondary">{copy.commissionsTotal} <span className="float-right tabular-nums">{formatPriceFromCents(totalCommissionCents, locale, currency)}</span></summary>
+                  <div className="pt-1">
                   <div className="flex justify-between font-semibold text-ink-secondary">
                     <span>{copy.commissionsTotal}</span>
                     <span className="text-ink tabular-nums">
                       {formatPriceFromCents(totalCommissionCents, locale, currency)}
                     </span>
                   </div>
-                  <p className="text-[10px] leading-snug text-ink-muted">{copy.commissionsHint}</p>
-                </div>
+                  <p className="text-xs leading-snug text-ink-muted">{copy.commissionsHint}</p>
+                  </div>
+                </details>
               </div>
 
               {/* Lançamento de Pagamentos */}
@@ -1180,7 +1183,7 @@ export default function NewOrderPage() {
                 <span className="block text-xs font-semibold text-ink-secondary">
                   {copy.addPaymentLabel}
                 </span>
-                {currency === "BRL" && gateway && (gateway.paymentProvider !== "NONE" || gateway.staticPixKey) && (
+                {selectedPaymentMethod === "PIX" && currency === "BRL" && gateway && (gateway.paymentProvider !== "NONE" || gateway.staticPixKey) && (
                   <button type="button" disabled={submitting || !!onlinePix}
                     onClick={(event) => { if (event.currentTarget.form?.reportValidity()) void handleSubmitOrder(true); }}
                     className="flex min-h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-subtle bg-surface px-3 py-2 text-sm font-semibold text-ink hover:border-border-strong hover:bg-subtle focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50">
@@ -1191,18 +1194,10 @@ export default function NewOrderPage() {
                   </button>
                 )}
 
+                <div className="flex flex-wrap gap-2">
+                  {(["PIX", "CASH", "CREDIT_CARD", "DEBIT_CARD", "TRANSFER"] as PaymentMethod[]).map((method) => <button key={method} type="button" onClick={() => setSelectedPaymentMethod(method)} className={`min-h-10 cursor-pointer rounded-full border px-3 text-xs font-medium ${selectedPaymentMethod === method ? "border-accent bg-accent text-accent-ink" : "border-border-subtle bg-surface text-ink-secondary"}`}>{copy.methods[method]}</button>)}
+                </div>
                 <div className="flex gap-2">
-                  <select
-                    value={selectedPaymentMethod}
-                    onChange={(e) => setSelectedPaymentMethod(e.target.value as PaymentMethod)}
-                    className="flex-1 cursor-pointer rounded-xl border border-border-subtle bg-canvas/40 px-2.5 py-1.5 text-xs text-ink"
-                  >
-                    <option value="PIX">{copy.methods.PIX}</option>
-                    <option value="CASH">{copy.methods.CASH}</option>
-                    <option value="CREDIT_CARD">{copy.methods.CREDIT_CARD}</option>
-                    <option value="DEBIT_CARD">{copy.methods.DEBIT_CARD}</option>
-                    <option value="TRANSFER">{copy.methods.TRANSFER}</option>
-                  </select>
 
                   <input
                     type="text"
@@ -1215,7 +1210,7 @@ export default function NewOrderPage() {
                   <button
                     type="button"
                     onClick={handleAddPayment}
-                    className="cursor-pointer rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors shadow-xs"
+                    className="min-h-11 cursor-pointer rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-accent-ink hover:bg-accent-hover transition-colors shadow-xs"
                   >
                     {copy.addPaymentBtn}
                   </button>
@@ -1251,46 +1246,17 @@ export default function NewOrderPage() {
             </div>
 
             {/* Card de Programa de Fidelidade */}
-            <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs space-y-2 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-ink flex items-center gap-1.5">
-                  <Gift size={15} className="text-amber-500" />
-                  {copy.loyaltyTitle}
-                </span>
-                <span className="text-[11px] text-accent font-semibold">{program.name}</span>
-              </div>
-
-              {clientLoyalty ? (
-                <div className="space-y-1 pt-1">
-                  <div className="flex justify-between text-ink-muted">
-                    <span>{copy.loyaltyPoints}</span>
-                    <strong className="text-ink font-bold">
-                      {clientLoyalty.points} / {program.pointsRequired} pts
-                    </strong>
-                  </div>
-                  <div className="h-2 w-full rounded-full bg-border-subtle overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-accent"
-                      style={{
-                        width: `${Math.min(100, (clientLoyalty.points / program.pointsRequired) * 100)}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              ) : (
-                <p className="text-[11px] text-ink-muted">{copy.loyaltyEmpty}</p>
-              )}
-            </div>
+            {selectedClientId && <div className="flex items-center justify-between rounded-xl border border-border-subtle bg-surface px-4 py-3 text-sm"><span>{clientLoyalty ? `${isEs ? "Puntos" : "Pontos"}: ${clientLoyalty.points}` : (isEs ? "Puntos: —" : "Pontos: —")}</span><Link href="/owner/clients/loyalty" className="cursor-pointer font-medium text-accent underline-offset-2 hover:underline">{isEs ? "Ver cartilla" : "Ver cartela"}</Link></div>}
           </div>
         </div>
 
         {/* ======================================================== */}
         {/* PARTE INFERIOR: SERVIÇOS, PRODUTOS E GORJETAS */}
         {/* ======================================================== */}
-        <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs space-y-4">
+        <div className="rounded-2xl border border-border-subtle bg-surface p-4 sm:p-5 shadow-xs space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-border-subtle pb-3">
             <div>
-              <h3 className="text-base font-bold text-ink">{copy.itemsTitle}</h3>
+              <h3 className="flex items-center gap-2 text-base font-semibold text-ink"><span className="flex size-7 items-center justify-center rounded-full bg-subtle text-sm tabular-nums">2</span>{copy.itemsTitle}</h3>
               <p className="text-xs text-ink-muted">{copy.itemsSubtitle}</p>
             </div>
 
@@ -1328,8 +1294,8 @@ export default function NewOrderPage() {
             <div className="py-12 text-center text-xs text-ink-muted">{copy.noItems}</div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-canvas/50 border-b border-border-subtle text-ink-muted font-semibold">
+              <table className="w-full text-left text-xs [&_tbody_tr]:grid [&_tbody_tr]:grid-cols-2 [&_tbody_tr]:gap-x-2 [&_tbody_tr]:gap-y-1 [&_tbody_tr]:border [&_tbody_tr]:border-border-subtle [&_tbody_tr]:rounded-xl [&_tbody_tr]:p-3 [&_tbody_tr]:mb-2 [&_tbody_tr]:sm:grid-cols-4 [&_thead]:hidden">
+                <thead className="hidden bg-canvas/50 border-b border-border-subtle text-ink-muted font-semibold">
                   <tr>
                     <th className="py-2.5 px-3">{copy.colType}</th>
                     <th className="py-2.5 px-3">{copy.colItem}</th>
@@ -1348,7 +1314,7 @@ export default function NewOrderPage() {
                       <tr key={item.id} className="hover:bg-canvas/30 transition-colors">
                         <td className="py-2.5 px-3 whitespace-nowrap">
                           <span
-                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                            className={`rounded px-1.5 py-0.5 text-xs font-semibold ${
                               item.type === "SERVICE"
                                 ? "bg-subtle text-ink font-semibold"
                                 : item.type === "PRODUCT"
@@ -1501,7 +1467,9 @@ export default function NewOrderPage() {
                           {formatPriceFromCents(item.unitPriceCents, locale, currency)}
                         </td>
 
-                        <td className="py-2.5 px-3 w-20">
+                        <td className="py-2 px-1 sm:px-3">
+                          <details>
+                            <summary className="cursor-pointer text-xs text-ink-secondary">{isEs ? "Comisión" : "Comissão"}</summary>
                           <input
                             type="number"
                             min={0}
@@ -1521,6 +1489,7 @@ export default function NewOrderPage() {
                             }}
                             className="w-16 rounded-lg border border-border-subtle bg-canvas/40 px-2 py-1 text-xs text-ink text-center disabled:opacity-50"
                           />
+                          </details>
                         </td>
 
                         <td className="py-2.5 px-3 whitespace-nowrap font-bold text-ink">
@@ -1545,18 +1514,19 @@ export default function NewOrderPage() {
           )}
 
           {/* Rodapé de Ação */}
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-t border-border-subtle pt-4">
+          <div className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-3 border-t border-border-subtle bg-surface/95 px-4 py-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] shadow-lg backdrop-blur sm:px-6 lg:px-[max(1.5rem,calc((100vw-72rem)/2))]">
             <div className="text-sm font-bold text-ink">
-              {copy.netTotalLabel}{" "}
-              <span className="text-accent text-base">
+              <span className="hidden sm:inline">{copy.netTotalLabel}{" "}</span>
+              <span className="text-ink text-base tabular-nums">
                 {formatPriceFromCents(totalCents, locale, currency)}
               </span>
+              <button type="button" onClick={() => setShowMobileSummary(true)} className="ml-2 cursor-pointer text-xs font-medium text-accent lg:hidden">{isEs ? "Ver resumen" : "Ver resumo"}</button>
             </div>
 
             <div className="flex items-center gap-2">
               <Link
                 href="/owner/finance"
-                className="cursor-pointer rounded-xl border border-border-subtle px-4 py-2 text-xs font-semibold text-ink hover:bg-canvas transition-colors"
+                className="min-h-11 cursor-pointer px-3 py-2 text-sm font-medium text-ink-secondary hover:text-ink transition-colors"
               >
                 {copy.cancelBtn}
               </Link>
@@ -1564,15 +1534,16 @@ export default function NewOrderPage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="flex cursor-pointer items-center gap-2 rounded-xl bg-accent px-5 py-2.5 text-xs font-bold text-accent-ink hover:bg-accent-hover transition-colors shadow-xs disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink hover:bg-accent-hover transition-colors shadow-xs disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {submitting && <Loader2 size={14} className="animate-spin" />}
-                {copy.saveBtn}
+                {orderStatus === "OPEN" ? (isEs ? "Guardar comanda abierta" : "Salvar comanda aberta") : (isEs ? "Finalizar comanda" : "Finalizar comanda")}
               </button>
             </div>
           </div>
         </div>
       </form>
+      {showMobileSummary && <div className="fixed inset-0 z-50 flex items-end bg-black/40 lg:hidden" role="presentation" onClick={() => setShowMobileSummary(false)}><section role="dialog" aria-modal="true" aria-label={copy.paymentSummary} onClick={(event) => event.stopPropagation()} className="w-full rounded-t-2xl border border-border-subtle bg-surface p-5 pb-[calc(env(safe-area-inset-bottom)+6rem)]"><div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-semibold">{copy.paymentSummary}</h2><button type="button" onClick={() => setShowMobileSummary(false)} className="min-h-11 cursor-pointer px-3 text-sm">{isEs ? "Cerrar" : "Fechar"}</button></div><p className="flex justify-between text-sm"><span>{copy.subtotal}</span><span className="tabular-nums">{formatPriceFromCents(subtotalCents, locale, currency)}</span></p><p className="mt-3 flex justify-between text-lg font-semibold"><span>{copy.totalOrder}</span><span className="tabular-nums">{formatPriceFromCents(totalCents, locale, currency)}</span></p><p className="mt-2 flex justify-between text-sm"><span>{copy.paidAmount}</span><span className="tabular-nums">{formatPriceFromCents(totalPaidCents, locale, currency)}</span></p><p className="mt-2 flex justify-between text-sm"><span>{copy.remainingAmount}</span><span className="tabular-nums">{formatPriceFromCents(remainingCents, locale, currency)}</span></p></section></div>}
       {onlinePix && <PixChargeDialog request={onlinePix.request}
         onClose={() => { setOnlinePix(null); router.push("/owner/finance"); }}
         onConfirmed={() => {
