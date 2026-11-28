@@ -203,14 +203,14 @@
 
 /* Dashboard surfaces retain a white canvas with cool-gray cards in light mode. */
 .dashboard-shell {
-  --surface-canvas: #f8fafc;
-  --surface-elevated: #ffffff;
-  --surface-subtle: #f1f5f9;
-  --border-subtle: #cbd5e1;
-  --border-strong: #94a3b8;
-  --ink-primary: #0f172a;
-  --ink-secondary: #334155;
-  --ink-muted: #64748b;
+  --surface-canvas: #f3f4f6;
+  --surface-elevated: #fafafa;
+  --surface-subtle: #f4f4f5;
+  --border-subtle: rgb(0 0 0 / 0.06);
+  --border-strong: rgb(0 0 0 / 0.12);
+  --ink-primary: #18181b;
+  --ink-secondary: #52525b;
+  --ink-muted: #71717a;
   --background: var(--surface-canvas);
   --foreground: var(--ink-primary);
   --card: var(--surface-elevated);
@@ -232,10 +232,10 @@
 .dashboard-shell[data-theme="dark"] {
   color-scheme: dark;
   --surface-canvas: #09090b;
-  --surface-elevated: #111114;
-  --surface-subtle: #1c1c21;
-  --border-subtle: #27272a;
-  --border-strong: #3f3f46;
+  --surface-elevated: #111215;
+  --surface-subtle: #18191c;
+  --border-subtle: rgb(255 255 255 / 0.07);
+  --border-strong: rgb(255 255 255 / 0.12);
   --ink-primary: #fafafa;
   --ink-secondary: #a1a1aa;
   --ink-muted: #71717a;
@@ -257,13 +257,11 @@
   --sidebar-border: var(--border-subtle);
 }
 .owner-sidebar {
-  --ink-primary: #f1f5f9;
-  --ink-secondary: #cbd5e1;
-  --ink-muted: #94a3b8;
-  --surface-elevated: #162036;
-  --surface-subtle: #1e2b44;
-  --border-subtle: #33415c;
-  --border-strong: #475569;
+  color: var(--ink-primary);
+}
+
+.owner-sidebar svg {
+  stroke-width: 1.75;
 }
 
 /* ============================================================================
@@ -614,6 +612,17 @@ body {
   outline: 2px solid var(--accent-primary);
   outline-offset: 2px;
 }
+
+.dashboard-shell :focus-visible {
+  outline: none !important;
+  border-color: transparent !important;
+  box-shadow: 0 0 0 1px rgb(16 185 129 / 0.5) !important;
+}
+
+.dashboard-shell :is(a, button, select, summary, [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="switch"]) {
+  cursor: pointer;
+}
+
 
 /* Respeito obrigatório a prefers-reduced-motion */
 @media (prefers-reduced-motion: reduce) {

@@ -34,9 +34,6 @@ import {
   CalendarDays,
   ChartNoAxesCombined,
   ChevronDown,
-  Crown,
-  Eye,
-  EyeOff,
   Gauge,
   LogOut,
   Menu,
@@ -45,12 +42,10 @@ import {
   PanelLeftOpen,
   Plus,
   Receipt,
-  Scissors,
-  Search,
   Send,
   Settings,
-  ShieldCheck,
-  Smartphone,
+  Sun,
+  Moon,
   Sparkles,
   UserPlus,
   Users,
@@ -65,40 +60,23 @@ import { useSidebarCollapsed } from "@/lib/use-sidebar-collapsed";
 import { useSession } from "@/components/ui/auth-guard";
 import { CompanyAvatar } from "@/components/ui/company-avatar";
 import { NotificationsBell } from "@/components/ui/notifications-bell";
-import { PlanUsagePopover } from "@/components/ui/plan-usage-popover";
-import { usePrivacy } from "@/lib/privacy-context";
-import { usePlanLimits } from "@/lib/use-plan-limits";
+import { FloatingAssistantButton } from "@/components/ui/floating-assistant-button";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 
-const sidebarActive = "bg-white/10 text-white font-semibold";
-const sidebarInactive = "text-slate-300 hover:bg-white/8 hover:text-white";
-const sidebarActiveDot = <span aria-hidden="true" className="ml-auto block h-2 w-2 shrink-0 rounded-full bg-accent" />;
-
-function BrandMark({ appName }: { appName: string }) {
-  return (
-    <Link
-      href="/owner/appointments"
-      className="flex items-center gap-2 text-ink group cursor-pointer select-none shrink-0"
-      title={appName}
-    >
-      <div className="grid size-8 place-items-center rounded-lg bg-accent text-accent-ink shadow-xs transition-colors shrink-0">
-        <Scissors size={15} aria-hidden="true" />
-      </div>
-      <span className="text-sm font-semibold tracking-tight leading-none text-ink">
-        {appName}
-      </span>
-    </Link>
-  );
-}
+const sidebarActive = "bg-accent/10 text-accent font-semibold";
+const sidebarInactive = "text-[var(--ink-secondary)] hover:bg-subtle hover:text-ink";
+const sidebarActiveDot = <span aria-hidden="true" className="ml-auto block size-1.5 shrink-0 rounded-full bg-accent" />;
 
 function QuickCreateDropdown({
   product,
   compact = false,
   align = "left",
+  label,
 }: {
   product: any;
   compact?: boolean;
   align?: "left" | "right";
+  label?: string;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -118,8 +96,8 @@ function QuickCreateDropdown({
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label={product.quickCreate}
-        title={product.quickCreate}
+        aria-label={label ?? product.quickCreate}
+        title={label ?? product.quickCreate}
         className={
           compact
             ? "grid min-h-11 min-w-11 md:min-h-9 md:min-w-9 md:h-9 md:w-9 place-items-center rounded-lg bg-accent text-accent-ink hover:bg-accent-hover transition-colors cursor-pointer shadow-xs"
@@ -129,7 +107,7 @@ function QuickCreateDropdown({
         <Plus size={compact ? 16 : 14} aria-hidden="true" />
         {!compact && (
           <>
-            <span>{product.quickCreate}</span>
+            <span>{label ?? product.quickCreate}</span>
             <ChevronDown size={12} aria-hidden="true" className={`transition-transform ${open ? "rotate-180" : ""}`} />
           </>
         )}
@@ -191,126 +169,6 @@ function QuickCreateDropdown({
   );
 }
 
-// ==========================================
-// MODAL DE BUSCA GLOBAL (CTRL + K)
-// ==========================================
-function GlobalSearchModal({
-  open,
-  onClose,
-}: {
-  open: boolean;
-  onClose: () => void;
-}) {
-  const { t } = useLocale();
-  const { product } = t;
-  const [query, setQuery] = useState("");
-
-  const searchItems = [
-    { label: "Dashboard executivo", href: "/owner/dashboard", category: "Visão geral", icon: Gauge },
-    { label: `${product.agenda} · ${product.calendar}`, href: "/owner/appointments", category: product.agenda, icon: CalendarDays },
-    { label: product.clientBase, href: "/owner/clients", category: product.clients, icon: Users },
-    { label: product.club, href: "/owner/clube", category: product.clients, icon: Users },
-    { label: product.overviewReceipts, href: "/owner/finance", category: product.finance, icon: Receipt },
-    { label: product.commissionsAdvances, href: "/owner/finance/commissions", category: product.finance, icon: Wallet },
-    { label: product.accounts, href: "/owner/finance/payables", category: product.finance, icon: Wallet },
-    { label: product.serviceListing, href: "/owner/services", category: product.services, icon: Wrench },
-    { label: `${product.services} · ${product.categories}`, href: "/owner/services/categories", category: product.services, icon: Wrench },
-    { label: product.packages, href: "/owner/services/packages", category: product.services, icon: Package },
-    { label: product.productListingMovements, href: "/owner/inventory", category: product.productsInventory, icon: Package },
-    { label: product.suppliers, href: "/owner/inventory/suppliers", category: product.productsInventory, icon: Package },
-    { label: product.purchaseOrders, href: "/owner/inventory/purchase-orders", category: product.productsInventory, icon: Package },
-    { label: product.financeReport, href: "/owner/reports/finance", category: product.reports, icon: ChartNoAxesCombined },
-    { label: product.bookingLink, href: "/owner/booking-link", category: product.settings, icon: Smartphone },
-    { label: "WhatsApp · Inbox & Atendimento", href: "/owner/whatsapp", category: "Recepcionista IA", icon: Smartphone },
-    { label: "IA Intelligence · Radar & Funil IA", href: "/owner/intelligence", category: "IA Intelligence", icon: Sparkles },
-    { label: "WhatsApp · Recepcionista IA & Conexão", href: "/owner/settings/whatsapp", category: "Recepcionista IA", icon: Smartphone },
-    { label: product.settings, href: "/owner/settings", category: product.settings, icon: Settings },
-  ];
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
-
-  const filtered = searchItems.filter((item) =>
-    item.label.toLowerCase().includes(query.toLowerCase()) ||
-    item.category.toLowerCase().includes(query.toLowerCase()),
-  );
-
-  if (!open) return null;
-
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={product.globalSearch}
-      className="fixed inset-0 z-50 flex items-start justify-center p-4 pt-20 bg-black/50 backdrop-blur-xs"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <div className="relative w-full max-w-lg rounded-xl border border-border-subtle bg-surface p-3.5 sm:p-4 shadow-2xl z-10 space-y-3">
-        <div className="flex items-center gap-2 border-b border-border-subtle pb-2.5">
-          <Search size={17} className="text-ink-muted shrink-0" aria-hidden="true" />
-          <input
-            autoFocus
-            type="text"
-            placeholder={product.searchPlaceholder}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="w-full bg-transparent text-base md:text-sm text-ink placeholder:text-ink-muted outline-none"
-          />
-          <kbd className="hidden sm:inline-flex rounded border border-border-subtle bg-subtle px-1.5 py-0.5 text-xs text-ink-muted font-mono">
-            ESC
-          </kbd>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t.common.close}
-            className="grid min-h-11 min-w-11 md:min-h-8 md:min-w-8 place-items-center rounded-lg text-ink-secondary hover:bg-subtle hover:text-ink cursor-pointer"
-          >
-            <X size={16} aria-hidden="true" />
-          </button>
-        </div>
-
-        <div className="max-h-72 overflow-y-auto space-y-1">
-          {filtered.length > 0 ? (
-            filtered.map((item) => {
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={onClose}
-                  className="flex min-h-10 items-center justify-between gap-2 rounded-lg px-2.5 py-2 hover:bg-subtle transition-colors text-xs text-ink"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-subtle text-accent">
-                      <Icon size={14} aria-hidden="true" />
-                    </span>
-                    <span className="font-semibold truncate">{item.label}</span>
-                  </div>
-                  <span className="shrink-0 text-xs text-ink-muted font-mono rounded bg-canvas px-2 py-0.5">
-                    {item.category}
-                  </span>
-                </Link>
-              );
-            })
-          ) : (
-            <p className="py-8 text-center text-xs text-ink-muted">
-              {product.noSearchResults} &quot;{query}&quot;.
-            </p>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 const COPILOT_MODULE_LABELS: Record<IntelligenceModule, string> = {
   AGENDA: "Agenda",
   FINANCE: "Financeiro",
@@ -320,10 +178,7 @@ const COPILOT_MODULE_LABELS: Record<IntelligenceModule, string> = {
   TEAM: "Equipe",
 };
 
-const COPILOT_SUGGESTIONS_BY_MODULE: Record<
-  IntelligenceModule | "DEFAULT",
-  string[]
-> = {
+const COPILOT_SUGGESTIONS_BY_MODULE: Record<IntelligenceModule | "DEFAULT", string[]> = {
   AGENDA: [
     "Quais horários estão mais ociosos nas próximas 48h?",
     "Como preencher os buracos da agenda de amanhã?",
@@ -362,9 +217,6 @@ const COPILOT_SUGGESTIONS_BY_MODULE: Record<
   ],
 };
 
-// ==========================================
-// DRAWER DO COPILOTO IA (STREAMING SSE CONTEXTUAL)
-// ==========================================
 function AiCopilotDrawer({
   open,
   onClose,
@@ -701,12 +553,8 @@ export function OwnerShell({ children }: { children: ReactNode }) {
     return () => request.abort();
   }, [session.company.id, setLocale, setMode, setPalette]);
   const { collapsed, toggle } = useSidebarCollapsed();
-  const { hideSensitiveValues, togglePrivacy } = usePrivacy();
-  const { currentPlan } = usePlanLimits();
-  const isTrial = currentPlan === "TRIAL";
   const { product } = t;
   const [activeGroup, setActiveGroup] = useState<string | null>(pathname === "/owner/clube" ? "clients" : "agenda");
-  const [searchOpen, setSearchOpen] = useState(false);
   const [copilotOpen, setCopilotOpen] = useState(false);
   const [copilotInitialPrompt, setCopilotInitialPrompt] = useState<string | null>(null);
   const [copilotForcedModule, setCopilotForcedModule] = useState<IntelligenceModule | undefined>(undefined);
@@ -774,11 +622,6 @@ export function OwnerShell({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const whatsappIcon = <span className="relative grid size-9 shrink-0 place-items-center rounded-full bg-[#25D366] text-[#0F172A]">
-    <WhatsAppIcon className="size-[18px]" />
-    <span aria-hidden="true" className={`absolute right-0 bottom-0 size-2.5 rounded-full ring-2 ring-[#0F172A] ${whatsappLoading || whatsappState === null ? "bg-slate-400" : whatsappConnected ? "bg-emerald-400" : whatsappPending ? "bg-amber-400" : "bg-red-500"}`} />
-  </span>;
-
   useEffect(() => {
     setMobileMenuOpen(false);
   }, [pathname]);
@@ -792,17 +635,6 @@ export function OwnerShell({ children }: { children: ReactNode }) {
     };
     window.addEventListener(OPEN_COPILOT_EVENT, handleOpenCopilot);
     return () => window.removeEventListener(OPEN_COPILOT_EVENT, handleOpenCopilot);
-  }, []);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setSearchOpen((prev) => !prev);
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
   const navGroups = [
@@ -850,10 +682,6 @@ export function OwnerShell({ children }: { children: ReactNode }) {
       { href: "/owner/reports/agenda", label: product.agendaReport },
       { href: "/owner/reports/finance", label: product.financeReport },
     ] },
-  ];
-  const navItems = [
-    ...navGroups.flatMap((group) => group.items.filter((item): item is typeof item & { href: string } => Boolean(item.href)).map((item) => ({ ...item, icon: group.icon }))),
-    { href: "/owner/settings", label: product.settings, icon: Settings },
   ];
   const mobileItems = [
     { href: "/owner/dashboard", label: "Dashboard", icon: Gauge },
@@ -911,8 +739,6 @@ export function OwnerShell({ children }: { children: ReactNode }) {
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
-  const activeItem = navItems.find((item) => isActive(item.href)) ?? navItems[0];
-
   return (
     <div
       data-palette={palette}
@@ -928,153 +754,45 @@ export function OwnerShell({ children }: { children: ReactNode }) {
       {/* ======================================================== */}
       {/* 1. TOPBAR GLOBAL DE LARGURA INTEIRA (W-FULL) */}
       {/* ======================================================== */}
-      <header data-shell-header className="sticky top-0 z-40 h-14 w-full border-b border-border-subtle bg-surface/95 backdrop-blur-md transition-colors duration-200">
-        <div className="flex h-full w-full items-center justify-between gap-2 px-3 sm:px-4 lg:px-5">
-          {/* Esquerda: Botão Menu/Colapsar + Logo + Atalhos (Tablet/Desktop) */}
-          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink-0">
-            {/* Botão Hambúrguer (Mobile e Tablet < lg) */}
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label={product.openMenu}
-              title={product.openMenu}
-              className="grid lg:hidden min-h-11 min-w-11 md:min-h-9 md:min-w-9 md:h-9 md:w-9 shrink-0 place-items-center rounded-lg border border-border-subtle bg-surface text-ink-secondary hover:border-border-strong hover:text-ink transition-colors cursor-pointer"
-            >
+      <header data-shell-header className="sticky top-0 z-40 h-14 w-full border-b border-border-subtle bg-surface/95 backdrop-blur-md">
+        <div className="flex h-full items-center justify-between gap-3 px-3 sm:px-4 lg:px-5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <button type="button" onClick={() => setMobileMenuOpen(true)} aria-label={product.openMenu} title={product.openMenu}
+              className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-lg text-ink-secondary hover:bg-subtle lg:hidden">
               <Menu className="size-4" aria-hidden="true" />
             </button>
-
-            {/* Botão Colapsar Sidebar (Desktop >= lg) */}
-            <button
-              type="button"
-              onClick={() => { setFlyout(null); toggle(); }}
+            <button type="button" onClick={() => { setFlyout(null); toggle(); }}
               aria-label={collapsed ? t.common.expandSidebar : t.common.collapseSidebar}
               title={collapsed ? t.common.expandSidebar : t.common.collapseSidebar}
-              className="hidden lg:grid size-9 shrink-0 place-items-center rounded-lg border border-border-subtle bg-surface text-ink-secondary hover:border-border-strong hover:text-ink transition-colors cursor-pointer"
-            >
-              {collapsed ? (
-                <PanelLeftOpen className="size-4" aria-hidden="true" />
-              ) : (
-                <PanelLeftClose className="size-4" aria-hidden="true" />
-              )}
+              className="hidden size-9 shrink-0 place-items-center rounded-lg text-ink-secondary hover:bg-subtle lg:grid">
+              {collapsed ? <PanelLeftOpen className="size-4" aria-hidden="true" /> : <PanelLeftClose className="size-4" aria-hidden="true" />}
             </button>
-
-            {/* Logo e Nome do Sistema */}
-            <BrandMark appName={t.common.appName} />
-
-            {/* Atalhos Rápidos na Topbar (Tablet e Desktop >= md) */}
-            <div className="hidden md:flex items-center gap-1.5 border-l border-border-subtle pl-2.5 shrink-0">
-              <Link
-                href="/owner/appointments"
-                className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                  isAgendaPage
-                    ? "bg-accent-soft text-accent border border-accent/25"
-                    : "border border-border-subtle bg-surface text-ink-secondary hover:text-ink hover:border-border-strong"
-                }`}
-                title={product.calendarShortcut}
-              >
-                <CalendarDays size={14} className="text-accent shrink-0" aria-hidden="true" />
-                <span>{product.calendarShortcut}</span>
-              </Link>
-
-              <QuickCreateDropdown product={product} />
+            <div className="flex min-w-0 items-center gap-2.5">
+              <CompanyAvatar url={session.company.avatarUrl ?? session.avatarUrl} />
+              <div className="min-w-0">
+                <p title={session.company.companyName} className="truncate text-sm font-semibold tracking-tight text-ink">{session.company.companyName}</p>
+                {companyRating && <div className="-mt-0.5"><CompanyRating rating={companyRating} /></div>}
+              </div>
             </div>
           </div>
-
-          {/* Direita Mobile (< md): controles compactos com alvos táteis >= 44px */}
-          <div className="flex md:hidden items-center gap-1 shrink-0">
-            <QuickCreateDropdown product={product} compact align="right" />
-            <button
-              type="button"
-              onClick={() => setCopilotOpen(true)}
-              aria-label="Copiloto IA"
-              title="Copiloto IA"
-              className="grid min-h-11 min-w-11 place-items-center rounded-lg border border-accent/35 bg-accent-soft text-accent hover:bg-accent/15 transition-colors cursor-pointer"
-            >
-              <Bot size={16} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setSearchOpen(true)}
-              aria-label={product.globalSearch ?? "Busca Global"}
-              title={product.globalSearch ?? "Busca Global"}
-              className="grid min-h-11 min-w-11 place-items-center rounded-lg border border-border-subtle bg-surface text-ink-secondary hover:text-ink hover:border-border-strong transition-colors cursor-pointer"
-            >
-              <Search size={16} aria-hidden="true" />
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+            <span className="sm:hidden"><QuickCreateDropdown product={product} compact align="right" /></span>
+            <span className="hidden sm:block"><QuickCreateDropdown product={product} align="right" label={locale === "es" ? "Nuevo" : "Novo"} /></span>
+            <button type="button" onClick={() => setMode(mode === "dark" ? "light" : "dark")}
+              aria-label={mode === "dark" ? "Ativar tema claro" : "Ativar tema escuro"}
+              title={mode === "dark" ? "Claro" : "Escuro"}
+              className="grid min-h-11 min-w-11 place-items-center rounded-lg text-ink-secondary hover:bg-subtle sm:size-9 sm:min-h-9 sm:min-w-9">
+              {mode === "dark" ? <Sun className="size-4" aria-hidden="true" /> : <Moon className="size-4" aria-hidden="true" />}
             </button>
             <NotificationsBell />
-          </div>
-
-          {/* Direita Tablet & Desktop (>= md): altura unificada h-9 */}
-          <div className="hidden md:flex items-center gap-1.5 shrink-0">
-            {/* 1) CTA Assine Agora (exibido apenas no Free Trial em desktop >= lg) */}
-            {isTrial && (
-              <Link
-                href="/owner/settings"
-                className="hidden lg:inline-flex h-9 items-center gap-1.5 rounded-lg bg-accent hover:bg-accent-hover px-3 text-xs font-semibold text-accent-ink transition-colors shadow-xs cursor-pointer shrink-0 whitespace-nowrap"
-                title={product.seePlans}
-              >
-                <Crown size={14} className="text-amber-300 fill-amber-300 shrink-0" aria-hidden="true" />
-                <span>{product.subscribeNow}</span>
-              </Link>
-            )}
-
-            {/* 2) Botão do Copiloto IA de Gestão */}
-            <button
-              type="button"
-              onClick={() => setCopilotOpen(true)}
-              aria-label={locale === "es" ? "Copiloto IA del Negocio" : "Copiloto IA do Negócio"}
-              title={locale === "es" ? "Copiloto IA del Negocio" : "Copiloto IA do Negócio"}
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-accent/30 bg-accent-soft px-2.5 text-xs font-semibold text-accent hover:bg-accent/15 transition-colors cursor-pointer"
-            >
-              <Bot size={15} aria-hidden="true" />
-              <span className="hidden xl:inline whitespace-nowrap">Copiloto IA</span>
-            </button>
-
-            {/* 3) Botão de Busca Global (Ctrl + K) */}
-            <button
-              type="button"
-              onClick={() => setSearchOpen(true)}
-              aria-label={product.globalSearch ?? "Busca Global (Ctrl + K)"}
-              title={product.globalSearch ?? "Busca Global (Ctrl + K)"}
-              className="grid size-9 shrink-0 place-items-center rounded-lg border border-border-subtle bg-surface text-ink-secondary hover:text-ink hover:border-border-strong transition-colors cursor-pointer"
-            >
-              <Search size={15} aria-hidden="true" />
-            </button>
-
-            {/* 4) Botão de Privacidade (Eye / EyeOff) */}
-            <button
-              type="button"
-              onClick={togglePrivacy}
-              aria-label={hideSensitiveValues ? product.privacyOff : product.privacyOn}
-              title={hideSensitiveValues ? product.privacyOff : product.privacyOn}
-              className="grid size-9 shrink-0 place-items-center rounded-lg border border-border-subtle bg-surface text-ink-secondary hover:text-ink hover:border-border-strong transition-colors cursor-pointer"
-            >
-              {hideSensitiveValues ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
-            </button>
-
-            {/* 5) Notificações */}
-            <NotificationsBell />
-
-            {/* 6) Link de Agendamento */}
-            <Link
-              href="/owner/booking-link"
-              aria-label={product.bookingLink ?? "Link de Agendamento"}
-              title={product.bookingLink ?? "Link de Agendamento"}
-              className={`grid size-9 shrink-0 place-items-center rounded-lg border transition-colors cursor-pointer ${
-                pathname === "/owner/booking-link"
-                  ? "bg-accent-soft text-accent border-accent/35"
-                  : "border-border-subtle bg-surface text-ink-secondary hover:text-ink hover:border-border-strong"
-              }`}
-            >
-              <Smartphone size={15} aria-hidden="true" />
+            <Link href="/owner/settings" aria-label={`Perfil de ${session.name}`} title={session.name}
+              className="grid min-h-11 min-w-11 place-items-center rounded-full hover:bg-subtle sm:size-9 sm:min-h-9 sm:min-w-9">
+              {session.avatarUrl ? <img src={session.avatarUrl} alt="" className="size-8 rounded-full object-cover" /> :
+                <span className="grid size-8 place-items-center rounded-full bg-accent-soft text-xs font-semibold text-accent">{getInitials(session.name)}</span>}
             </Link>
-
-            {/* 7) Consumo do plano */}
-            <PlanUsagePopover />
           </div>
         </div>
       </header>
-
       {/* Drawer Lateral Mobile & Tablet (< lg) */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
@@ -1083,143 +801,21 @@ export function OwnerShell({ children }: { children: ReactNode }) {
             onClick={() => setMobileMenuOpen(false)}
           />
           <aside className="owner-sidebar relative z-10 flex h-full w-72 max-w-[85vw] flex-col border-r border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-primary)] shadow-2xl animate-in slide-in-from-left duration-200 [&_a]:cursor-pointer [&_button]:cursor-pointer">
-            <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3.5">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <CompanyAvatar url={session.company.avatarUrl ?? session.avatarUrl} />
-                <div className="min-w-0">
-                  <p title={session.company.companyName} className="line-clamp-2 min-w-0 wrap-anywhere text-sm leading-tight font-semibold">
-                    {session.company.companyName}
-                  </p>
-                  {companyRating && (
-                    <div className="mt-1">
-                      <CompanyRating rating={companyRating} />
-                    </div>
-                  )}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(false)}
-                aria-label={product.closeMenu}
-                className={`grid min-h-11 min-w-11 shrink-0 cursor-pointer place-items-center rounded-lg ${sidebarInactive}`}
-              >
+            <div className="flex justify-end border-b border-[var(--border-subtle)] px-3 py-2">
+              <button type="button" onClick={() => setMobileMenuOpen(false)} aria-label={product.closeMenu}
+                className="grid min-h-11 min-w-11 place-items-center rounded-lg text-ink-secondary hover:bg-subtle">
                 <X size={16} aria-hidden="true" />
               </button>
             </div>
-
-            {/* Hub Recepcionista IA (WhatsApp) no Drawer Mobile */}
-            <div className="mx-3 mt-3 space-y-1.5">
-              <div
-                className={`rounded-xl border p-2.5 transition-colors ${
-                  pathname.startsWith("/owner/whatsapp") || pathname === "/owner/settings/whatsapp"
-                    ? "border-[var(--status-success)]/45 bg-[var(--status-success)]/12"
-                    : "border-[var(--border-subtle)] bg-white/5"
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  {whatsappIcon}
-                  <div className="min-w-0">
-                    <span className="block text-sm font-semibold tracking-tight">Recepcionista IA</span>
-                    <span className={`block text-xs font-medium ${whatsappConnected ? "text-[var(--status-success)]" : "text-slate-300"}`}>
-                      {whatsappStatus}
-                    </span>
-                  </div>
-                </div>
-                <div className="mt-2 grid grid-cols-2 gap-1.5">
-                  <Link
-                    href="/owner/whatsapp"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      setFlyout(null);
-                    }}
-                    className={`rounded-lg px-2 py-1.5 text-center text-[11px] font-semibold transition-colors ${
-                      pathname === "/owner/whatsapp"
-                        ? "bg-accent text-accent-ink"
-                        : "bg-white/8 text-slate-200 hover:bg-white/15"
-                    }`}
-                  >
-                    Inbox & Atendimento
-                  </Link>
-                  <Link
-                    href="/owner/settings/whatsapp"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      setFlyout(null);
-                    }}
-                    className={`rounded-lg px-2 py-1.5 text-center text-[11px] font-semibold transition-colors ${
-                      pathname === "/owner/settings/whatsapp"
-                        ? "bg-accent text-accent-ink"
-                        : "bg-white/8 text-slate-200 hover:bg-white/15"
-                    }`}
-                  >
-                    Conexão & IA
-                  </Link>
-                </div>
-              </div>
-
-              <Link
-                href="/owner/intelligence"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setFlyout(null);
-                }}
-                aria-current={isActive("/owner/intelligence") ? "page" : undefined}
-                className={`flex min-h-10 items-center gap-2.5 rounded-xl border px-3 text-sm font-semibold transition-colors ${
-                  isActive("/owner/intelligence")
-                    ? "border-accent/45 bg-accent/15 text-white"
-                    : "border-[var(--border-subtle)] bg-white/5 text-slate-200 hover:bg-white/10"
-                }`}
-              >
-                <Sparkles className="size-4 shrink-0 text-accent" aria-hidden="true" />
-                <span className="truncate">IA Intelligence</span>
-                {isActive("/owner/intelligence") && sidebarActiveDot}
-              </Link>
+            <div className="mx-3 flex min-h-10 items-center gap-2 border-b border-[var(--border-subtle)] py-2">
+              <span className="relative grid size-7 shrink-0 place-items-center rounded-full bg-subtle text-emerald-600">
+                <WhatsAppIcon className="size-4" />
+                <span aria-hidden="true" className={`absolute -right-0.5 -bottom-0.5 size-2 rounded-full ring-2 ring-[var(--surface-elevated)] ${whatsappLoading || whatsappState === null ? "bg-slate-400" : whatsappConnected ? "bg-emerald-500" : whatsappPending ? "bg-amber-400" : "bg-red-500"}`} />
+              </span>
+              <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink-secondary">WhatsApp {whatsappConnected ? "Conectado" : whatsappStatus}</span>
+              <Link href="/owner/whatsapp" onClick={() => setMobileMenuOpen(false)} className="rounded-md px-1.5 py-1 text-[11px] font-medium text-ink-secondary hover:bg-subtle">Inbox</Link>
+              <Link href="/owner/settings/whatsapp" onClick={() => setMobileMenuOpen(false)} className="rounded-md px-1.5 py-1 text-[11px] font-medium text-ink-secondary hover:bg-subtle">Config.</Link>
             </div>
-
-            {/* Ações de Plano, Link de Agendamento, Consumo e Privacidade no Mobile */}
-            <div className="mx-3 mt-3 space-y-2 border-b border-[var(--border-subtle)] pb-3">
-              {isTrial && (
-                <Link
-                  href="/owner/settings"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex min-h-10 items-center justify-center gap-2 rounded-lg bg-accent hover:bg-accent-hover px-3.5 py-2 text-xs font-semibold text-accent-ink transition-colors shadow-xs"
-                >
-                  <Crown size={14} className="text-amber-300 fill-amber-300 shrink-0" aria-hidden="true" />
-                  <span>{product.subscribeNow}</span>
-                </Link>
-              )}
-
-              <div className="grid grid-cols-2 gap-1.5">
-                <Link
-                  href="/owner/booking-link"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex min-h-10 items-center gap-1.5 rounded-lg bg-white/5 px-2.5 py-2 text-xs font-medium text-slate-200 hover:bg-white/10"
-                >
-                  <Smartphone size={14} className="text-accent shrink-0" aria-hidden="true" />
-                  <span className="truncate">{product.onlineLinkShort}</span>
-                </Link>
-                <Link
-                  href="/owner/settings"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex min-h-10 items-center gap-1.5 rounded-lg bg-white/5 px-2.5 py-2 text-xs font-medium text-slate-200 hover:bg-white/10"
-                >
-                  <Gauge size={14} className="text-accent shrink-0" aria-hidden="true" />
-                  <span className="truncate">{product.usageShort}</span>
-                </Link>
-              </div>
-
-              <button
-                type="button"
-                onClick={togglePrivacy}
-                className="flex min-h-10 w-full items-center justify-between rounded-lg bg-white/5 px-2.5 py-2 text-xs font-medium text-slate-200 hover:bg-white/10 cursor-pointer"
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  {hideSensitiveValues ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
-                  <span>{hideSensitiveValues ? product.privacyOff : product.privacyOn}</span>
-                </span>
-              </button>
-            </div>
-
             {/* Navegação Acordeão no Drawer Mobile */}
             <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 py-3">
               {navGroups.map((group) => {
@@ -1290,7 +886,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 onClick={logout}
-                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-white/5 text-xs font-semibold text-slate-200 hover:bg-white/10 cursor-pointer"
+                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-subtle/60 text-xs font-semibold text-[var(--ink-secondary)] hover:bg-subtle cursor-pointer"
               >
                 <LogOut className="size-4 shrink-0" aria-hidden="true" />
                 <span>{t.common.logout}</span>
@@ -1311,124 +907,17 @@ export function OwnerShell({ children }: { children: ReactNode }) {
           transition={{ duration: reducedMotion ? 0 : 0.22, ease: [0.23, 1, 0.32, 1] }}
           className="owner-sidebar hidden overflow-hidden border-r border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-primary)] lg:fixed lg:top-14 lg:bottom-0 lg:z-30 lg:flex lg:flex-col [&_a]:cursor-pointer [&_button]:cursor-pointer"
         >
-          {/* Topo da Sidebar: Nome da Empresa e Avaliação */}
-          <div
-            className={[
-              "flex items-center border-b border-[var(--border-subtle)] py-3",
-              collapsed ? "justify-center px-2" : "gap-2.5 px-3",
-            ].join(" ")}
-          >
-            <CompanyAvatar url={session.company.avatarUrl ?? session.avatarUrl} />
-            {!collapsed && (
-              <div className="min-w-0 flex-1">
-                <p title={session.company.companyName} className="line-clamp-2 min-w-0 wrap-anywhere text-sm leading-tight font-semibold">
-                  {session.company.companyName}
-                </p>
-                {companyRating && (
-                  <div className="mt-1">
-                    <CompanyRating rating={companyRating} />
-                  </div>
-                )}
-              </div>
-            )}
+          <div className={`mx-3 mt-3 flex min-h-9 items-center gap-2 ${collapsed ? "justify-center" : ""}`}>
+            <span className="relative grid size-7 shrink-0 place-items-center rounded-full bg-subtle text-emerald-600">
+              <WhatsAppIcon className="size-4" />
+              <span aria-hidden="true" className={`absolute -right-0.5 -bottom-0.5 size-2 rounded-full ring-2 ring-[var(--surface-elevated)] ${whatsappLoading || whatsappState === null ? "bg-slate-400" : whatsappConnected ? "bg-emerald-500" : whatsappPending ? "bg-amber-400" : "bg-red-500"}`} />
+            </span>
+            {!collapsed && <>
+              <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink-secondary">WhatsApp {whatsappConnected ? "Conectado" : whatsappStatus}</span>
+              <Link href="/owner/whatsapp" title="Inbox" aria-label="WhatsApp Inbox" onClick={() => setFlyout(null)} className="rounded-md px-1.5 py-1 text-[11px] font-medium text-ink-secondary hover:bg-subtle hover:text-ink">Inbox</Link>
+              <Link href="/owner/settings/whatsapp" title="Configurações do WhatsApp" aria-label="Configurações do WhatsApp" onClick={() => setFlyout(null)} className="rounded-md px-1.5 py-1 text-[11px] font-medium text-ink-secondary hover:bg-subtle hover:text-ink">Config.</Link>
+            </>}
           </div>
-
-          {/* Hub Recepcionista IA (WhatsApp) na Sidebar */}
-          {collapsed ? (
-            <div className="mx-2.5 mt-2.5 space-y-1.5">
-              <Link
-                href="/owner/whatsapp"
-                onClick={() => setFlyout(null)}
-                aria-label={`Recepcionista IA · ${whatsappStatus}`}
-                title={`Recepcionista IA (Inbox) · ${whatsappStatus}`}
-                className={`flex cursor-pointer items-center justify-center rounded-xl border py-2 transition-colors ${
-                  pathname.startsWith("/owner/whatsapp") || pathname === "/owner/settings/whatsapp"
-                    ? "border-[var(--status-success)]/45 bg-[var(--status-success)]/12"
-                    : "border-[var(--border-subtle)] bg-white/5 hover:bg-white/10"
-                }`}
-              >
-                {whatsappIcon}
-              </Link>
-              <Link
-                href="/owner/intelligence"
-                onClick={() => setFlyout(null)}
-                aria-label="IA Intelligence"
-                title="IA Intelligence"
-                className={`relative flex min-h-10 cursor-pointer items-center justify-center rounded-xl border transition-colors ${
-                  isActive("/owner/intelligence")
-                    ? "border-accent/45 bg-accent/15 text-white"
-                    : "border-[var(--border-subtle)] bg-white/5 text-slate-200 hover:bg-white/10"
-                }`}
-              >
-                <Sparkles className="size-4 text-accent" aria-hidden="true" />
-              </Link>
-            </div>
-          ) : (
-            <div className="mx-2.5 mt-2.5 space-y-1.5">
-              <div
-                className={`rounded-xl border p-2.5 transition-colors ${
-                  pathname.startsWith("/owner/whatsapp") || pathname === "/owner/settings/whatsapp"
-                    ? "border-[var(--status-success)]/45 bg-[var(--status-success)]/12"
-                    : "border-[var(--border-subtle)] bg-white/5"
-                }`}
-              >
-                <Link
-                  href="/owner/whatsapp"
-                  onClick={() => setFlyout(null)}
-                  className="flex items-center gap-2.5 text-left"
-                >
-                  {whatsappIcon}
-                  <span className="min-w-0">
-                    <span className="block text-sm font-semibold">WhatsApp</span>
-                    <span className={`block text-xs font-medium ${whatsappConnected ? "text-[var(--status-success)]" : "text-slate-300"}`}>
-                      {whatsappStatus}
-                    </span>
-                  </span>
-                </Link>
-                <div className="mt-2 grid grid-cols-2 gap-1">
-                  <Link
-                    href="/owner/whatsapp"
-                    onClick={() => setFlyout(null)}
-                    className={`rounded-lg px-2 py-1 text-center text-[11px] font-semibold transition-colors ${
-                      pathname === "/owner/whatsapp"
-                        ? "bg-accent text-accent-ink"
-                        : "bg-white/8 text-slate-200 hover:bg-white/15"
-                    }`}
-                  >
-                    Inbox
-                  </Link>
-                  <Link
-                    href="/owner/settings/whatsapp"
-                    onClick={() => setFlyout(null)}
-                    className={`rounded-lg px-2 py-1 text-center text-[11px] font-semibold transition-colors ${
-                      pathname === "/owner/settings/whatsapp"
-                        ? "bg-accent text-accent-ink"
-                        : "bg-white/8 text-slate-200 hover:bg-white/15"
-                    }`}
-                  >
-                    Conexão & IA
-                  </Link>
-                </div>
-              </div>
-
-              {/* Novo Menu Principal: IA Intelligence */}
-              <Link
-                href="/owner/intelligence"
-                onClick={() => setFlyout(null)}
-                aria-current={isActive("/owner/intelligence") ? "page" : undefined}
-                className={`relative flex min-h-10 items-center gap-2.5 rounded-xl border px-3 text-sm font-semibold transition-colors ${
-                  isActive("/owner/intelligence")
-                    ? "border-accent/45 bg-accent/15 text-white"
-                    : "border-[var(--border-subtle)] bg-white/5 text-slate-200 hover:bg-white/10 hover:text-white"
-                }`}
-              >
-                <Sparkles className="size-4 shrink-0 text-accent" aria-hidden="true" />
-                <span className="truncate">IA Intelligence</span>
-                {isActive("/owner/intelligence") && sidebarActiveDot}
-              </Link>
-            </div>
-          )}
-
           {/* Navegação da Sidebar com Acordeão Único */}
           <nav
             aria-label="Navegação do proprietário"
@@ -1461,7 +950,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
                   <Popover.Portal>
                     <Popover.Positioner side="right" align="start" sideOffset={14} className="z-50">
                       <Popover.Popup className="owner-sidebar max-h-[var(--available-height)] w-60 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-2 text-[var(--ink-primary)] shadow-lg outline-none">
-                        <Popover.Title className="px-2.5 py-2 text-xs font-semibold uppercase tracking-wide text-slate-300">{group.label}</Popover.Title>
+                        <Popover.Title className="px-2.5 py-2 text-xs font-semibold uppercase tracking-wide text-[var(--ink-secondary)]">{group.label}</Popover.Title>
                         <div className="space-y-0.5">{items}</div>
                       </Popover.Popup>
                     </Popover.Positioner>
@@ -1497,20 +986,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
               {!collapsed && product.settings}
               {isActive("/owner/settings") && (collapsed ? <span className="absolute right-2">{sidebarActiveDot}</span> : sidebarActiveDot)}
             </Link>
-            {session.isSuperAdmin && (
-              <Link
-                href="/owner/admin"
-                aria-current={isActive("/owner/admin") ? "page" : undefined}
-                className={`relative flex min-h-10 cursor-pointer items-center rounded-lg text-sm font-medium ${
-                  collapsed ? "justify-center" : "gap-2.5 px-3"
-                } ${isActive("/owner/admin") ? sidebarActive : sidebarInactive}`}
-                title={collapsed ? "Painel Super-Admin" : undefined}
-              >
-                <ShieldCheck className="size-4 shrink-0 text-amber-400" aria-hidden="true" />
-                {!collapsed && "Painel Super-Admin"}
-                {isActive("/owner/admin") && (collapsed ? <span className="absolute right-2">{sidebarActiveDot}</span> : sidebarActiveDot)}
-              </Link>
-            )}
+
           </nav>
 
           {/* Rodapé da Sidebar: Perfil do Usuário e Logout */}
@@ -1519,7 +995,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
               href="/owner/settings"
               title={collapsed ? session.name : undefined}
               className={[
-                "flex min-w-0 items-center rounded-lg bg-white/5 transition-colors hover:bg-white/10 cursor-pointer",
+                "flex min-w-0 items-center rounded-lg bg-subtle/60 transition-colors hover:bg-subtle cursor-pointer",
                 collapsed ? "justify-center p-2" : "gap-2.5 px-2.5 py-2",
               ].join(" ")}
             >
@@ -1540,7 +1016,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
                   <p className="truncate text-xs font-semibold">
                     {session.name}
                   </p>
-                  <p className="truncate text-xs text-slate-300">
+                  <p className="truncate text-xs text-[var(--ink-secondary)]">
                     {session.email}
                   </p>
                 </div>
@@ -1553,7 +1029,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
               aria-label={t.common.logout}
               title={collapsed ? t.common.logout : undefined}
               className={[
-                "flex min-h-10 w-full items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-white/5 text-xs font-semibold text-slate-200 transition-colors hover:bg-white/10 hover:text-white cursor-pointer",
+                "flex min-h-10 w-full items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-subtle/60 text-xs font-semibold text-[var(--ink-secondary)] transition-colors hover:bg-subtle hover:text-white cursor-pointer",
                 collapsed ? "px-0" : "gap-2 px-3",
               ].join(" ")}
             >
@@ -1592,7 +1068,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
                 aria-current={active ? "page" : undefined}
                 className={[
                   "relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-1 py-1.5 text-xs font-medium transition-colors",
-                  active ? "text-accent font-semibold" : "text-slate-300 hover:text-white",
+                  active ? "text-accent font-semibold" : "text-[var(--ink-secondary)] hover:text-white",
                 ].join(" ")}
               >
                 {active && (
@@ -1612,8 +1088,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
       {/* Toaster sincronizado com o tema claro/escuro do shell */}
       <Toaster theme={mode} richColors position="bottom-right" />
 
-      {/* Modal de Busca Global */}
-      <GlobalSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
+      <FloatingAssistantButton onActivate={() => setCopilotOpen(true)} />
 
       {/* Drawer do Copiloto IA Contextual com Streaming SSE */}
       <AiCopilotDrawer

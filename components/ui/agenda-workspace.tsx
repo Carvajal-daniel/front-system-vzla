@@ -994,16 +994,20 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
   const visibleDateLabel = agendaRangeLabel(focus, range.days, view === "list" || view === "month", locale);
   const refreshButton = <button type="button" aria-label={t.common.retry} onClick={() => setRefresh((value) => value + 1)} className={`${control} size-9 p-0`}><RotateCw size={15} className={main.loading ? "animate-spin" : ""} /></button>;
   const metricCards = (
-    <section aria-label={copy.appointments} className={`grid grid-cols-2 gap-2 ${isOwner ? "" : "sm:gap-3 md:grid-cols-4"}`}>
+    <section aria-label={copy.appointments} className={isOwner
+      ? "flex min-w-0 divide-x divide-border-subtle overflow-hidden rounded-lg bg-subtle/60"
+      : "grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-4"}>
       {metrics.map((metric, index) => {
         const active = status === metric.filter;
         const Icon = metricIcons[index];
         return <button key={metric.filter} type="button" aria-pressed={active} onClick={() => changeStatus(active ? "" : metric.filter)}
-          className={`flex min-w-0 cursor-pointer border bg-surface text-left transition-colors hover:border-accent focus-visible:outline-2 focus-visible:outline-accent ${isOwner ? "items-center gap-1.5 rounded-xl p-2" : "items-center gap-2 rounded-xl px-2.5 py-1.5 sm:gap-2.5 sm:px-3 sm:py-2"} ${active ? "border-accent/65" : "border-border-subtle"}`}>
+          className={`flex min-w-0 cursor-pointer text-left transition-colors ${isOwner
+            ? `flex-1 flex-col items-center justify-center gap-0.5 px-1.5 py-1.5 hover:bg-surface/70 sm:flex-row sm:gap-2 sm:px-3 ${active ? "bg-surface/80 text-accent" : "text-ink-secondary"}`
+            : `items-center gap-2 rounded-xl border bg-surface px-2.5 py-1.5 sm:gap-2.5 sm:px-3 sm:py-2 hover:border-accent ${active ? "border-accent/65" : "border-border-subtle"}`}`}>
           {!isOwner && <span className={`grid size-7 shrink-0 place-items-center rounded-lg ${metricIconTones[index]}`}><Icon size={15} aria-hidden="true" /></span>}
-          <span className={isOwner ? "flex w-full min-w-0 flex-1 flex-col gap-1" : "min-w-0"}>
-            <span className={`block text-[10px] font-medium leading-tight text-ink-secondary ${isOwner ? "wrap-anywhere" : "sm:text-xs"}`}>{metric.label}</span>
-            <strong className={`block font-bold leading-tight text-ink tabular-nums ${isOwner ? "mt-auto wrap-anywhere text-xl" : "text-lg"}`}>{main.loading ? "—" : metric.count}</strong>
+            <span className={isOwner ? "flex min-w-0 flex-col items-center gap-0.5 sm:flex-row" : "min-w-0"}>
+            <span className={`block text-[10px] font-medium leading-tight ${isOwner ? "truncate text-ink-secondary" : "text-ink-secondary sm:text-xs"}`}>{metric.label}</span>
+            <strong className={`block font-semibold leading-tight text-ink tabular-nums ${isOwner ? "text-sm sm:text-base" : "text-lg"}`}>{main.loading ? "—" : metric.count}</strong>
           </span>
         </button>;
       })}
@@ -1094,13 +1098,13 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
 
     {/* 2. Widget de Fila de Espera Inteligente na Sidebar Auxiliar */}
     {isOwner && (
-      <div className="space-y-1.5 rounded-xl border border-border-subtle bg-canvas/60 p-2.5">
+      <div className="space-y-1.5 border-t border-border-subtle pt-2">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <Users className="size-4 text-accent" />
             <span className="text-xs font-semibold text-ink">{locale === "es" ? "Lista de espera" : "Fila de Espera"}</span>
           </div>
-          <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-bold text-accent tabular-nums">
+          <span className="text-[11px] font-semibold text-ink-secondary tabular-nums">
             {smartWaitlistCount}
           </span>
         </div>
@@ -1109,7 +1113,7 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
           onClick={() => { setAgendaFiltersOpen(false); setWaitlistDrawerOpen(true); }}
           className="w-full cursor-pointer rounded-lg bg-accent px-2.5 py-1.5 text-[11px] font-semibold text-accent-ink hover:bg-accent-hover transition-colors truncate"
         >
-          {locale === "es" ? "Abrir lista de espera" : "Abrir Fila de Espera"} ({smartWaitlistCount})
+          {locale === "es" ? "Abrir lista de espera" : "Abrir Fila de Espera"}
         </button>
       </div>
     )}
@@ -1125,7 +1129,6 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
         { value: "readyToComplete", label: copy.readyToComplete },
         ...(canManagePayments ? [{ value: "unpaidCompleted", label: copy.unpaidCompleted }] : []),
       ]} />
-      {isOwner && metricCards}
     </div>
   </>;
   return <div data-slot="agenda-workspace" className={`min-w-0 [&_button:not(:disabled)]:cursor-pointer ${isOwner ? "flex h-full min-h-0 flex-col gap-3 overflow-hidden" : "space-y-4 sm:space-y-5"}`}>
@@ -1142,6 +1145,7 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
     </>}
 
     {(actionError && !canceling && !opened || catalog.error || mini.error || schedule.error || global.appointmentsError) && <p role="alert" className="rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] p-3 text-sm text-[var(--status-danger-ink)]">{actionError || t.errors.networkDescription}</p>}
+    {isOwner && metricCards}
     <div className={`grid min-w-0 gap-3 ${isOwner
       ? "min-h-0 flex-1 grid-rows-[minmax(0,1fr)] lg:grid-cols-[13rem_minmax(0,1fr)] xl:grid-cols-[15rem_minmax(0,1fr)]"
       : "items-start lg:grid-cols-[13rem_minmax(0,1fr)] xl:grid-cols-[15rem_minmax(0,1fr)]"}`}>
