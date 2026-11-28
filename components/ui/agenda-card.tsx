@@ -7,9 +7,7 @@ import { useRouter } from "next/navigation";
 import { Menu } from "@base-ui/react/menu";
 import {
   CalendarClock,
-  CalendarDays,
   CheckCircle2,
-  ChevronDown,
   ClipboardList,
   Clock,
   Clock3,
@@ -19,10 +17,7 @@ import {
   History,
   Info,
   MoreHorizontal,
-  Phone,
   ShieldAlert,
-  Trash2,
-  UserCheck,
   UserPlus,
   UserX,
   Wallet,
@@ -45,6 +40,7 @@ import type { PaymentMethod } from "@/lib/types/finance";
 import { AgendaDialog, ProfessionalAvatar } from "./agenda-controls";
 import type { AgendaPerson } from "./agenda-controls";
 import { AgendaStatusBadge, AwaitingClosureBadge, PaidBadge } from "./agenda-status";
+import { appointmentStatusTone, StatusBadge } from "./status-badge";
 import { getCanonicalClientId } from "@/lib/use-clients";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 
@@ -77,14 +73,6 @@ export type HoverCardAnchor = {
   bottom: number;
   left: number;
   right: number;
-};
-
-const HOVER_HEADER_COLORS: Record<AppointmentStatus, string> = {
-  CONFIRMED: "bg-emerald-600",
-  COMPLETED: "bg-emerald-600",
-  PENDING: "bg-amber-500",
-  CANCELED: "bg-rose-600",
-  NO_SHOW: "bg-orange-500",
 };
 
 function formatScheduledDateTime(
@@ -179,22 +167,20 @@ export function AppointmentHoverCard({
       role="tooltip"
       data-palette={palette}
       data-theme={mode}
-      className={`${mode === "dark" ? "dark" : ""} w-[260px] overflow-hidden rounded-xl border border-border-strong bg-white dark:bg-surface text-xs shadow-2xl animate-in fade-in-0 zoom-in-95 duration-120`}
+      className={`${mode === "dark" ? "dark" : ""} w-[260px] overflow-hidden rounded-xl border border-border-strong bg-surface text-xs shadow-2xl`}
       style={{ position: "fixed", zIndex: 9999, top, left, pointerEvents: "none" }}
     >
-      {/* Cabeçalho colorido conforme status */}
-      <div className={`px-3.5 py-2.5 ${HOVER_HEADER_COLORS[appointment.status]}`}>
-        <p className="truncate text-xs font-bold text-white">{appointment.clientName}</p>
+      {/* Cabeçalho neutro com status via StatusBadge */}
+      <div className="flex items-center justify-between gap-2 border-b border-border-subtle bg-subtle/60 px-3.5 py-2.5">
+        <p className="min-w-0 truncate text-xs font-semibold text-ink">{appointment.clientName}</p>
+        <StatusBadge tone={appointmentStatusTone(appointment.status)} label={t.status[appointment.status]} />
       </div>
 
       {/* Corpo com informações estruturadas */}
-      <div className="space-y-1.5 bg-white dark:bg-surface px-3.5 py-3 text-ink-secondary">
-        <p className="font-bold leading-snug text-ink">{appointment.serviceNameSnapshot}</p>
+      <div className="space-y-1.5 bg-surface px-3.5 py-3 text-ink-secondary">
+        <p className="font-semibold leading-snug text-ink">{appointment.serviceNameSnapshot}</p>
         <p className="truncate">
           <span className="font-semibold text-ink">Com:</span> {person?.name ?? "—"}
-        </p>
-        <p>
-          <span className="font-semibold text-ink">Situação:</span> {t.status[appointment.status]}
         </p>
 
         {isFirstVisit && (
@@ -294,7 +280,10 @@ export function WhatsAppLink({
   companyName,
   reminders,
   bookingAppUrl,
-}: Pick<AgendaItemProps, "appointment" | "timezone" | "person" | "companyName" | "reminders" | "bookingAppUrl">) {
+  glyphOnly = false,
+}: Pick<AgendaItemProps, "appointment" | "timezone" | "person" | "companyName" | "reminders" | "bookingAppUrl"> & {
+  glyphOnly?: boolean;
+}) {
   const { locale } = useLocale();
   const copy = agendaStrings(locale);
   const link = whatsAppReminder(appointment, locale, timezone, "reminder", {
@@ -313,9 +302,13 @@ export function WhatsAppLink({
       aria-label={copy.whatsapp}
       data-agenda-quick-action
       onClick={(event) => event.stopPropagation()}
-      className="relative z-10 grid size-7 shrink-0 cursor-pointer place-items-center rounded-full bg-[#25D366] text-white shadow-xs hover:scale-105 transition-transform"
+      className={
+        glyphOnly
+          ? "relative z-10 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-[#25D366] transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-accent"
+          : "relative z-10 grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg border border-border-subtle bg-surface text-[#25D366] transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-accent"
+      }
     >
-      <WhatsAppIcon className="size-4" />
+      <WhatsAppIcon className="size-3.5" />
     </a>
   );
 }
@@ -334,7 +327,7 @@ export function AgendaCard({ onDetails, ...props }: AgendaItemProps & { onDetail
       setHoverAnchor({ top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right });
     }}
     onPointerLeave={() => setHoverAnchor(null)}
-    className="group/card relative space-y-3 rounded-xl border border-s-4 border-border-subtle bg-surface p-3.5 sm:p-4">
+    className="group/card relative space-y-3 rounded-xl border border-border-subtle bg-surface p-3.5 shadow-xs sm:p-4">
     {hoverAnchor && (
       <AppointmentHoverCard
         appointment={appointment}
@@ -408,6 +401,7 @@ export function AgendaAppointmentDetails({
   ) => Promise<{ ok: true } | { ok: false; code: string }>;
 }) {
   const { locale, t } = useLocale();
+  const { mode, palette } = useTheme();
   const isEs = locale === "es";
   const copy = agendaStrings(locale);
   const { appointment, timezone, currency, person, actions, busy, onPayments } = props;
@@ -420,11 +414,7 @@ export function AgendaAppointmentDetails({
   const router = useRouter();
   const period = `${formatDateTimeInTimezone(appointment.startsAt, timezone, locale)} – ${formatTimeInTimezone(appointment.endsAt, timezone, locale)}`;
 
-  const [moreOptionsOpen, setMoreOptionsOpen] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
-  const [editDropdownOpen, setEditDropdownOpen] = useState(false);
-  const [viewModalOpen, setViewModalOpen] = useState(false);
-  const [viewTab, setViewTab] = useState<"services" | "history">("services");
 
   // Estado do registro de auditoria persistido no backend
   const [auditLogs, setAuditLogs] = useState<AppointmentAuditLog[]>([]);
@@ -438,7 +428,7 @@ export function AgendaAppointmentDetails({
   const [reverting, setReverting] = useState(false);
 
   useEffect(() => {
-    if (!auditOpen && !viewModalOpen) return;
+    if (!auditOpen) return;
     const controller = new AbortController();
     void apiRequest<AppointmentAuditLog[]>(
       `/appointments/${encodeURIComponent(appointment.id)}/audit-logs`,
@@ -453,7 +443,7 @@ export function AgendaAppointmentDetails({
         // Mantém histórico básico se a consulta de auditoria falhar
       });
     return () => controller.abort();
-  }, [appointment.id, auditOpen, viewModalOpen, auditLogsVersion]);
+  }, [appointment.id, auditOpen, auditLogsVersion]);
 
   const handleRevertSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -557,126 +547,6 @@ export function AgendaAppointmentDetails({
     setRegisterModalOpen(false);
   };
 
-  // Dados estruturados para o modal "Visualizar Agendamento"
-  const startDate = new Date(appointment.startsAt);
-  const isValidStart = !Number.isNaN(startDate.getTime());
-  const monthShort = isValidStart
-    ? new Intl.DateTimeFormat(locale, { timeZone: timezone, month: "short" })
-        .format(startDate)
-        .replace(/\.$/, "")
-        .toUpperCase()
-    : "---";
-  const dayNumber = isValidStart
-    ? new Intl.DateTimeFormat(locale, { timeZone: timezone, day: "2-digit" }).format(startDate)
-    : "--";
-  const startTimeLabel = formatTimeInTimezone(appointment.startsAt, timezone, locale);
-  const endTimeLabel = formatTimeInTimezone(appointment.endsAt, timezone, locale);
-
-  const historyEntries: {
-    id: string;
-    title: string;
-    description: string;
-    timestamp?: string;
-    tone: "neutral" | "success" | "warning" | "danger" | "info";
-  }[] = [
-    {
-      id: "created",
-      title: "Agendamento criado",
-      description: `${appointment.serviceNameSnapshot} agendado para ${appointment.clientName}${person ? ` com ${person.name}` : ""}.`,
-      timestamp: formatDateTimeInTimezone(appointment.createdAt, timezone, locale),
-      tone: "info",
-    },
-  ];
-
-  if (appointment.updatedAt && appointment.updatedAt !== appointment.createdAt) {
-    const statusDescription =
-      appointment.status === "CONFIRMED"
-        ? "Agendamento confirmado."
-        : appointment.status === "COMPLETED"
-          ? "Atendimento finalizado."
-          : appointment.status === "NO_SHOW"
-            ? "Cliente marcado como ausente."
-            : appointment.status === "CANCELED"
-              ? appointment.cancellationReason
-                ? `Cancelado — Motivo: ${appointment.cancellationReason}`
-                : "Agendamento cancelado."
-              : `Situação atualizada para ${t.status[appointment.status]}.`;
-
-    historyEntries.push({
-      id: "status-update",
-      title: `Status: ${t.status[appointment.status]}`,
-      description: statusDescription,
-      timestamp: formatDateTimeInTimezone(appointment.updatedAt, timezone, locale),
-      tone:
-        appointment.status === "CONFIRMED" || appointment.status === "COMPLETED"
-          ? "success"
-          : appointment.status === "CANCELED"
-            ? "danger"
-            : appointment.status === "NO_SHOW"
-              ? "warning"
-              : "neutral",
-    });
-  } else {
-    historyEntries.push({
-      id: "current-status",
-      title: `Status atual: ${t.status[appointment.status]}`,
-      description:
-        appointment.status === "CANCELED" && appointment.cancellationReason
-          ? `Motivo: ${appointment.cancellationReason}`
-          : "Sem alterações posteriores de status.",
-      timestamp: formatDateTimeInTimezone(appointment.createdAt, timezone, locale),
-      tone:
-        appointment.status === "CONFIRMED" || appointment.status === "COMPLETED"
-          ? "success"
-          : appointment.status === "CANCELED"
-            ? "danger"
-            : appointment.status === "NO_SHOW"
-              ? "warning"
-              : "neutral",
-    });
-  }
-
-  if (props.payment) {
-    const paid = isAppointmentPaid(props.payment);
-    const methodsText =
-      props.payment.methods.length > 0
-        ? ` (${props.payment.methods.map((method) => t.finance.paymentMethods[method]).join(" + ")})`
-        : "";
-    historyEntries.push({
-      id: "payment",
-      title: paid ? "Cobrança liquidada" : "Cobrança / Pagamento",
-      description: paid
-        ? `Recebido ${formatPriceFromCents(props.payment.collectedInCents, locale, props.payment.currency)}${methodsText}.`
-        : props.payment.collectedInCents > 0
-          ? `Recebido ${formatPriceFromCents(props.payment.collectedInCents, locale, props.payment.currency)} · Saldo em aberto: ${formatPriceFromCents(props.payment.openInCents, locale, props.payment.currency)}${methodsText}.`
-          : `Valor em aberto: ${formatPriceFromCents(props.payment.openInCents, locale, props.payment.currency)}.`,
-      tone: paid ? "success" : "warning",
-    });
-  }
-
-  if (appointment.notes) {
-    historyEntries.push({
-      id: "notes",
-      title: isEs ? "Observaciones de la cita" : "Observações do agendamento",
-      description: appointment.notes,
-      tone: "neutral",
-    });
-  }
-
-  for (const log of auditLogs) {
-    historyEntries.push({
-      id: `audit-${log.id}`,
-      title: isEs
-        ? `Reversión autorizada (${t.status[log.previousStatus]} → ${t.status[log.newStatus]})`
-        : `Reversão autorizada (${t.status[log.previousStatus]} → ${t.status[log.newStatus]})`,
-      description: isEs
-        ? `Motivo: ${log.reason}\nAutorizado por: ${log.authorizedByName} (${log.authorizedByRole})`
-        : `Motivo: ${log.reason}\nAutorizado por: ${log.authorizedByName} (${log.authorizedByRole})`,
-      timestamp: formatDateTimeInTimezone(log.createdAt, timezone, locale),
-      tone: "warning",
-    });
-  }
-
   // Regra de negócio: o atendimento só pode ser finalizado após a data e horário agendados (startsAt)
   const startsAtMs = Date.parse(appointment.startsAt);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -700,609 +570,378 @@ export function AgendaAppointmentDetails({
     appUrl: props.bookingAppUrl,
   });
 
-  // Ação 2: Finalizar e Faturar (para Owner em avulso) ou Concluir Atendimento (Clube VIP ou Colaborador, sem cobrança)
   const handleCompleteAndInvoice = () => {
     if (!Number.isNaN(startsAtMs) && Date.now() < startsAtMs) return;
     actions.onStatusChange("COMPLETED");
-    if (isOwner && onPayments && !isPaid && !isClubCovered) {
-      setTimeout(() => {
-        onPayments();
-      }, 350);
-    }
   };
 
-  return (
-    <AgendaDialog centered title="Detalhes do Agendamento" onClose={onClose}>
-      <div className="space-y-4">
-        {/* Cabeçalho do Agendamento com Botão Editar */}
-        <div className="rounded-2xl border border-border-subtle bg-subtle/50 p-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h3 className="text-base sm:text-lg font-bold text-ink truncate">
-                {appointment.serviceNameSnapshot}
-              </h3>
-              <p className="mt-1 flex items-center gap-1.5 text-xs text-ink-secondary">
-                <CalendarClock size={14} className="shrink-0 text-accent" />
-                {period}
-              </p>
-            </div>
+  const canComplete = appointment.status !== "COMPLETED" && appointment.status !== "CANCELED";
+  const canRegisterPayment = Boolean(isOwner && onPayments && !isPaid && !isClubCovered);
+  const canMarkNoShow =
+    appointment.status !== "COMPLETED" &&
+    appointment.status !== "NO_SHOW" &&
+    appointment.status !== "CANCELED";
+  const canCancel = appointment.status !== "COMPLETED" && appointment.status !== "CANCELED";
 
-            {/* Dropdown de Edição (Cliente / Agendamento) — exclusivo do Dono */}
-            {isOwner && (
-              <div className="relative shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setEditDropdownOpen((prev) => !prev)}
-                  className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:border-accent transition-colors"
+  const footerActions = (
+    <div className="space-y-2">
+      {canComplete && isBeforeStart && (
+        <p className="flex items-center gap-1.5 text-xs text-ink-muted">
+          <Clock size={13} className="shrink-0" aria-hidden="true" />
+          <span>{blockedFinishMessage}</span>
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {/* Primário sólido: Confirmar (se PENDING) ou Concluir Atendimento */}
+        {appointment.status === "PENDING" ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => actions.onStatusChange("CONFIRMED")}
+            className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-ink shadow-xs transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-10 sm:flex-none"
+          >
+            <CheckCircle2 size={15} aria-hidden="true" />
+            <span>Confirmar Agendamento</span>
+          </button>
+        ) : canComplete ? (
+          <button
+            type="button"
+            disabled={busy || isBeforeStart}
+            onClick={isBeforeStart ? undefined : handleCompleteAndInvoice}
+            title={isBeforeStart ? blockedFinishMessage : undefined}
+            className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-ink shadow-xs transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-10 sm:flex-none"
+          >
+            <CheckCircle2 size={15} aria-hidden="true" />
+            <span>{isEs ? "Completar Atención" : "Concluir Atendimento"}</span>
+          </button>
+        ) : null}
+
+        {/* Secundário condicional: Registrar Pagamento (oculto quando coberto pelo Clube VIP ou já pago) */}
+        {canRegisterPayment && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onPayments}
+            className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface px-3.5 text-xs font-semibold text-ink transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-10"
+          >
+            <Wallet size={15} aria-hidden="true" />
+            <span>{isEs ? "Registrar Pago" : "Registrar Pagamento"}</span>
+          </button>
+        )}
+
+        {/* Secundário outline: Enviar WhatsApp (não verde sólido grande) */}
+        {whatsAppLink && (
+          <a
+            href={whatsAppLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-subtle bg-surface px-3.5 text-xs font-semibold text-ink transition-colors hover:border-border-strong hover:bg-subtle focus-visible:outline-2 focus-visible:outline-accent sm:min-h-10"
+          >
+            <WhatsAppIcon className="size-4 text-[#25D366]" />
+            <span>Enviar WhatsApp</span>
+          </a>
+        )}
+
+        {/* Menu "⋯": Editar, Cliente Faltou, Cancelar (com confirmação), Histórico */}
+        <div className="ml-auto">
+          <Menu.Root>
+            <Menu.Trigger
+              disabled={busy}
+              aria-label="Mais ações"
+              title="Mais ações"
+              className="grid min-h-11 min-w-11 cursor-pointer place-items-center rounded-xl border border-border-subtle bg-surface text-ink-secondary transition-colors hover:border-border-strong hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-10 sm:min-w-10"
+            >
+              <MoreHorizontal size={18} aria-hidden="true" />
+            </Menu.Trigger>
+            <Menu.Portal>
+              <Menu.Positioner align="end" sideOffset={6} className="z-80">
+                <Menu.Popup
+                  data-palette={palette}
+                  data-theme={mode}
+                  className={`${mode === "dark" ? "dark" : ""} motion-base-popover w-56 rounded-xl border border-border-subtle bg-surface p-1.5 text-ink shadow-xl outline-none`}
                 >
-                  <Edit size={13} />
-                  {isEs ? "Editar" : "Editar"}
-                  <ChevronDown size={12} className={`transition-transform ${editDropdownOpen ? "rotate-180" : ""}`} />
-                </button>
+                  {isOwner && actions.onReschedule && appointment.status !== "COMPLETED" && (
+                    <Menu.Item
+                      onClick={() => actions.onReschedule?.()}
+                      className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-ink outline-none data-highlighted:bg-subtle"
+                    >
+                      <Edit size={14} className="shrink-0 text-ink-secondary" aria-hidden="true" />
+                      <span>{isEs ? "Editar cita" : "Editar"}</span>
+                    </Menu.Item>
+                  )}
 
-                {editDropdownOpen && (
-                  <div className="absolute right-0 top-full mt-1.5 z-30 w-44 rounded-xl border border-border-subtle bg-surface p-1 shadow-lg text-xs space-y-0.5">
-                    {actions.onReschedule && appointment.status !== "COMPLETED" && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditDropdownOpen(false);
-                          actions.onReschedule?.();
-                        }}
-                        className="w-full cursor-pointer text-left rounded-lg px-2.5 py-1.5 font-medium text-ink hover:bg-subtle transition-colors"
-                      >
-                        {isEs ? "Editar Cita" : "Editar Agendamento"}
-                      </button>
-                    )}
-                    <button
-                      type="button"
+                  {isOwner && (
+                    <Menu.Item
                       onClick={() => {
-                        setEditDropdownOpen(false);
                         const clientId = getCanonicalClientId(appointment.clientPhone, appointment.clientName);
                         router.push(`/owner/clients/${clientId}`);
                       }}
-                      className="w-full cursor-pointer text-left rounded-lg px-2.5 py-1.5 font-medium text-ink hover:bg-subtle transition-colors flex items-center justify-between"
+                      className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-ink outline-none data-highlighted:bg-subtle"
                     >
-                      <span>{isEs ? "Ficha del Cliente" : "Ficha do Cliente"}</span>
-                      <ExternalLink size={12} className="text-ink-muted" />
-                    </button>
-                  </div>
+                      <ExternalLink size={14} className="shrink-0 text-ink-secondary" aria-hidden="true" />
+                      <span>{isEs ? "Ficha del cliente" : "Ficha do Cliente"}</span>
+                    </Menu.Item>
+                  )}
+
+                  {canMarkNoShow && (
+                    <Menu.Item
+                      disabled={busy}
+                      onClick={() => actions.onStatusChange("NO_SHOW")}
+                      className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-ink outline-none data-highlighted:bg-subtle data-disabled:cursor-not-allowed data-disabled:opacity-50"
+                    >
+                      <UserX size={14} className="shrink-0 text-ink-secondary" aria-hidden="true" />
+                      <span>Cliente Faltou</span>
+                    </Menu.Item>
+                  )}
+
+                  <Menu.Item
+                    onClick={() => setAuditOpen((prev) => !prev)}
+                    className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-ink outline-none data-highlighted:bg-subtle"
+                  >
+                    <History size={14} className="shrink-0 text-ink-secondary" aria-hidden="true" />
+                    <span>{auditOpen ? "Ocultar Histórico" : "Histórico (Registro de Alterações)"}</span>
+                  </Menu.Item>
+
+                  {isOwner && appointment.status === "COMPLETED" && onRevertCompleted && (
+                    <Menu.Item
+                      disabled={busy}
+                      onClick={() => {
+                        setRevertReason("");
+                        setRevertPassword("");
+                        setRevertError("");
+                        setRevertModalOpen(true);
+                      }}
+                      className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-ink outline-none data-highlighted:bg-subtle data-disabled:cursor-not-allowed data-disabled:opacity-50"
+                    >
+                      <ShieldAlert size={14} className="shrink-0 text-[var(--status-warning)]" aria-hidden="true" />
+                      <span>{isEs ? "Revertir atención" : "Reverter Atendimento"}</span>
+                    </Menu.Item>
+                  )}
+
+                  {canCancel && (
+                    <Menu.Item
+                      disabled={busy}
+                      onClick={actions.onCancel}
+                      className="mt-1 flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border-t border-border-subtle px-2.5 py-2 pt-2 text-xs font-medium text-[var(--status-danger-ink)] outline-none data-highlighted:bg-subtle data-disabled:cursor-not-allowed data-disabled:opacity-50"
+                    >
+                      <XCircle size={14} className="shrink-0 text-[var(--status-danger)]" aria-hidden="true" />
+                      <span>{isEs ? "Cancelar cita" : "Cancelar"}</span>
+                    </Menu.Item>
+                  )}
+                </Menu.Popup>
+              </Menu.Positioner>
+            </Menu.Portal>
+          </Menu.Root>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <AgendaDialog centered title="Detalhes do Agendamento" footer={footerActions} onClose={onClose}>
+      <div className="space-y-4">
+        {/* Cabeçalho estruturado: cliente + telefone, serviço, profissional, data/hora, status e valor UMA vez */}
+        <div className="space-y-3 rounded-2xl border border-border-subtle bg-subtle/40 p-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex items-center gap-1.5">
+                <h3 className="truncate text-base font-semibold text-ink">
+                  {appointment.clientName}
+                </h3>
+                {canRegisterClient && effectiveIsRegistered && (
+                  <span
+                    title="Cliente cadastrado na base"
+                    aria-label="Cliente cadastrado na base"
+                    className="inline-flex shrink-0 items-center text-[var(--status-success)]"
+                  >
+                    <CheckCircle2 size={15} aria-hidden="true" />
+                  </span>
                 )}
               </div>
-            )}
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-mono text-xs text-ink-secondary tabular-nums">
+                  {appointment.clientPhone || "Sem telefone"}
+                </p>
+                {canRegisterClient && !effectiveIsRegistered && (
+                  <button
+                    type="button"
+                    onClick={openRegisterModal}
+                    className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent"
+                  >
+                    <UserPlus size={12} aria-hidden="true" />
+                    <span>Cadastrar cliente</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
+              <StatusBadge
+                tone={appointment.awaitingClosure ? "warning" : appointmentStatusTone(appointment.status)}
+                label={appointment.awaitingClosure ? copy.awaitingClosure : t.status[appointment.status]}
+              />
+            </div>
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle/60 pt-3">
-            <div className="flex items-center gap-2">
-              <AgendaStatusBadge status={appointment.status} label={t.status[appointment.status]} />
-              <span className="text-sm font-bold text-accent">
+          <div className="grid gap-2 border-t border-border-subtle pt-3 text-xs sm:grid-cols-2">
+            <div className="min-w-0">
+              <p className="font-semibold text-ink">{appointment.serviceNameSnapshot}</p>
+              <p className="mt-0.5 flex items-center gap-1.5 text-ink-secondary tabular-nums">
+                <CalendarClock size={13} className="shrink-0 text-ink-muted" aria-hidden="true" />
+                <span>{period}</span>
+              </p>
+            </div>
+
+            <div className="flex flex-col items-start justify-between gap-1 sm:items-end">
+              {person && (
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-secondary">
+                  <ProfessionalAvatar person={person} className="size-5" />
+                  <span>{person.name}</span>
+                </span>
+              )}
+              <span className="text-sm font-semibold text-ink tabular-nums">
                 {formatPriceFromCents(appointment.servicePriceInCentsSnapshot, locale, currency)}
               </span>
             </div>
-            {person && (
-              <span className="inline-flex items-center gap-1.5 text-xs text-ink-secondary">
-                <ProfessionalAvatar person={person} className="size-5" />
-                {person.name}
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Informações do Cliente e Observações */}
-        <div className="rounded-xl border border-border-subtle/70 bg-canvas/40 p-3 text-xs space-y-2">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <p className="font-semibold text-ink text-sm">{appointment.clientName}</p>
-                {canRegisterClient && !effectiveIsRegistered && (
-                  <span className="inline-flex items-center rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
-                    Cliente não cadastrado
-                  </span>
-                )}
-                {canRegisterClient && effectiveIsRegistered && (
-                  <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                    <CheckCircle2 size={11} aria-hidden="true" />
-                    Cliente cadastrado na base
-                  </span>
-                )}
-              </div>
-              <p className="font-mono text-ink-muted">{appointment.clientPhone}</p>
-            </div>
-            {appointment.cancellationReason && (
-              <span className="rounded-md bg-rose-500/10 px-2 py-0.5 text-[11px] font-semibold text-rose-500 border border-rose-500/20">
-                Cancelado: {appointment.cancellationReason}
-              </span>
-            )}
           </div>
 
-          {appointment.notes && (
-            <p className="whitespace-pre-wrap rounded-lg bg-subtle p-2 text-ink text-xs">
-              {appointment.notes}
+          {/* Linha discreta de Clube VIP no cabeçalho, sem caixa verde */}
+          {isClubCovered && (
+            <p className="flex items-center gap-1.5 border-t border-border-subtle pt-2.5 text-xs font-medium text-ink-secondary">
+              <Crown size={14} className="shrink-0 text-accent" aria-hidden="true" />
+              <span>Coberto pelo Clube VIP</span>
             </p>
           )}
-
-          {(props.onPayments && !isClubCovered) || (canRegisterClient && !effectiveIsRegistered) ? (
-            <div className="flex flex-wrap items-center gap-2 pt-1.5 border-t border-border-subtle/50">
-              {props.onPayments && !isClubCovered && <AgendaPaymentState {...props} />}
-              {canRegisterClient && !effectiveIsRegistered && (
-                <button
-                  type="button"
-                  onClick={openRegisterModal}
-                  className="inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-lg border border-accent/40 bg-accent-soft px-2.5 text-xs font-semibold text-accent hover:border-accent hover:bg-accent/15 transition-colors focus-visible:outline-2 focus-visible:outline-accent"
-                >
-                  <UserPlus size={13} aria-hidden="true" />
-                  + Cadastrar como novo cliente
-                </button>
-              )}
-            </div>
-          ) : null}
         </div>
 
-        {/* Banner exclusivo para agendamentos cobertos pela assinatura do Clube VIP */}
-        {isClubCovered && (
-          <div className="flex items-center gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-            <Crown size={16} className="shrink-0" aria-hidden="true" />
-            <span>Coberto pelo Clube VIP (R$ 0,00)</span>
+        {/* Observações, motivo de cancelamento e situação financeira (sem duplicar valor) */}
+        {appointment.cancellationReason && (
+          <div className="rounded-xl border border-border-subtle border-l-[3px] border-l-[var(--status-danger)] bg-subtle/40 px-3.5 py-2.5 text-xs text-ink">
+            <span className="font-semibold">Motivo do cancelamento:</span> {appointment.cancellationReason}
           </div>
         )}
 
-        {/* ======================================================== */}
-        {/* LISTA VERTICAL DE AÇÕES RÁPIDAS COM ÍCONES */}
-        {/* ======================================================== */}
-        <div className="space-y-2 pt-1">
-          <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
-            Ações Rápidas
-          </p>
-
-          <div className="grid gap-2">
-            {/* 1) Cobrar Agora — oculto para Clube VIP, já pago ou Colaborador */}
-            {isOwner && onPayments && !isPaid && !isClubCovered && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={onPayments}
-                className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/15 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <span className="flex items-center gap-2">
-                  <Wallet size={16} />
-                  {isEs ? "Cobrar Ahora" : "Cobrar Agora"}
-                </span>
-                <span className="text-[10px] font-medium opacity-80">
-                  {isEs ? "Registrar pago" : "Registrar pagamento"}
-                </span>
-              </button>
-            )}
-
-            {/* 2) Finalizar e Faturar (Owner avulso) / Concluir Atendimento (Clube VIP ou Colaborador, sem cobrança) */}
-            {appointment.status !== "COMPLETED" && appointment.status !== "CANCELED" && (
-              <div className="space-y-1">
-                <button
-                  type="button"
-                  disabled={busy || isBeforeStart}
-                  onClick={isBeforeStart ? undefined : handleCompleteAndInvoice}
-                  title={isBeforeStart ? blockedFinishMessage : undefined}
-                  className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition-colors ${
-                    isBeforeStart
-                      ? "opacity-50 cursor-not-allowed bg-slate-100 text-slate-400 border-slate-200 dark:bg-slate-800/60 dark:text-slate-500 dark:border-slate-700"
-                      : "cursor-pointer border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400 hover:bg-blue-500/15 disabled:cursor-not-allowed disabled:opacity-50"
-                  }`}
-                >
-                  <span className="flex items-center gap-2">
-                    <CheckCircle2 size={16} />
-                    {isOwner && onPayments && !isPaid && !isClubCovered
-                      ? isEs
-                        ? "Finalizar y Cobrar"
-                        : "Finalizar e Faturar"
-                      : isEs
-                        ? "Completar Atención"
-                        : "Concluir Atendimento"}
-                  </span>
-                  <span className="text-[10px] font-medium opacity-80">
-                    {isClubCovered
-                      ? "Finalizar sem cobrança"
-                      : isEs
-                        ? "Marcar como completado"
-                        : "Concluir atendimento"}
-                  </span>
-                </button>
-                {isBeforeStart && (
-                  <p className="flex items-center gap-1.5 px-1 text-xs text-ink-muted">
-                    <Clock size={12} className="shrink-0" aria-hidden="true" />
-                    <span>{blockedFinishMessage}</span>
-                  </p>
-                )}
-              </div>
-            )}
-
-            {/* Ação exclusiva de Owner para reverter/editar agendamento COMPLETED com justificativa e senha */}
-            {isOwner && appointment.status === "COMPLETED" && onRevertCompleted && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setRevertReason("");
-                  setRevertPassword("");
-                  setRevertError("");
-                  setRevertModalOpen(true);
-                }}
-                className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <span className="flex items-center gap-2">
-                  <ShieldAlert size={16} />
-                  {isEs
-                    ? "Revertir / Editar Atención Completada"
-                    : "Reverter / Editar Atendimento Concluído"}
-                </span>
-                <span className="text-[10px] font-medium opacity-80">
-                  {isEs ? "Requiere autorización" : "Exige autorização"}
-                </span>
-              </button>
-            )}
-
-            {appointment.status === "PENDING" && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => actions.onStatusChange("CONFIRMED")}
-                className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-3.5 py-2.5 text-xs font-semibold text-ink transition-colors hover:bg-cyan-500/20 disabled:opacity-50"
-              >
-                <span className="flex items-center gap-2">
-                  <CheckCircle2 size={16} className="text-cyan-600 dark:text-cyan-400" aria-hidden="true" />
-                  Confirmar Agendamento
-                </span>
-                <span className="text-[10px] text-ink-secondary">Confirmar horário</span>
-              </button>
-            )}
-
-            {/* 3) Cliente Chegou (Marcar presença/CONFIRMED) */}
-            {appointment.status === "PENDING" && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => actions.onStatusChange("CONFIRMED")}
-                className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-border-subtle bg-surface px-3.5 py-2.5 text-xs font-semibold text-ink hover:border-accent transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <span className="flex items-center gap-2">
-                  <UserCheck size={16} className="text-emerald-500" />
-                  Cliente Chegou
-                </span>
-                <span className="text-[10px] text-ink-muted">Confirmar presença</span>
-              </button>
-            )}
-
-            {/* 4) Cliente Faltou (NO_SHOW) */}
-            {appointment.status !== "COMPLETED" && appointment.status !== "NO_SHOW" && appointment.status !== "CANCELED" && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => actions.onStatusChange("NO_SHOW")}
-                className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-border-subtle bg-surface px-3.5 py-2.5 text-xs font-semibold text-ink hover:border-accent transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <span className="flex items-center gap-2">
-                  <UserX size={16} className="text-purple-500" />
-                  Cliente Faltou
-                </span>
-                <span className="text-[10px] text-ink-muted">Marcar ausência</span>
-              </button>
-            )}
-
-            {/* 5) Cancelar Agendamento — bloqueado quando COMPLETED ou CANCELED */}
-            {appointment.status !== "COMPLETED" && appointment.status !== "CANCELED" && (
-              isOwner ? (
-                <div className="rounded-xl border border-border-subtle bg-surface overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => setMoreOptionsOpen((prev) => !prev)}
-                    className="flex w-full cursor-pointer items-center justify-between px-3.5 py-2.5 text-xs font-semibold text-ink-secondary hover:text-ink transition-colors"
-                  >
-                    <span className="flex items-center gap-2">
-                      <MoreHorizontal size={16} />
-                      {isEs ? "Más Opciones" : "Mais Opções"}
-                    </span>
-                    <ChevronDown
-                      size={14}
-                      className={`transition-transform duration-200 ${moreOptionsOpen ? "rotate-180" : ""}`}
-                    />
-                  </button>
-
-                  {moreOptionsOpen && (
-                    <div className="border-t border-border-subtle p-2 space-y-1.5 bg-canvas/30 text-xs">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={actions.onCancel}
-                        className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-rose-500 hover:bg-rose-500/10 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <XCircle size={14} />
-                        {isEs ? "Cancelar Cita" : "Cancelar Agendamento"}
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={actions.onCancel}
-                        className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-ink-muted hover:text-rose-500 hover:bg-subtle transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <Trash2 size={14} />
-                        {isEs ? "Eliminar Cita" : "Remover Agendamento"}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={actions.onCancel}
-                  className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/15 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <span className="flex items-center gap-2">
-                    <XCircle size={16} />
-                    {isEs ? "Cancelar Cita" : "Cancelar Agendamento"}
-                  </span>
-                  <span className="text-[10px] font-medium opacity-80">
-                    {isEs ? "Liberar horario" : "Liberar horário"}
-                  </span>
-                </button>
-              )
-            )}
+        {appointment.notes && (
+          <div className="rounded-xl border border-border-subtle bg-canvas/40 p-3 text-xs">
+            <p className="mb-1 font-semibold text-ink-secondary">Observações</p>
+            <p className="whitespace-pre-wrap text-ink">{appointment.notes}</p>
           </div>
-        </div>
+        )}
 
-        {/* ======================================================== */}
-        {/* BOTÕES INFERIORES: VISUALIZAR, WHATSAPP E REGISTRO DE ALTERAÇÕES */}
-        {/* ======================================================== */}
-        <div className="grid gap-2 pt-2 border-t border-border-subtle">
-          <button
-            type="button"
-            onClick={() => {
-              setViewTab("services");
-              setViewModalOpen(true);
-            }}
-            className="flex min-h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-indigo-500/25 bg-indigo-500/10 px-4 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/15 transition-colors"
-          >
-            <CalendarDays size={16} className="text-indigo-500 dark:text-indigo-400" aria-hidden="true" />
-            Visualizar Agendamento
-          </button>
-
-          {whatsAppLink && (
-            <a
-              href={whatsAppLink}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#2B9155] px-4 text-xs font-bold text-white shadow-xs hover:bg-[#237746] transition-colors"
-            >
-              <WhatsAppIcon className="size-4 text-white" />
-              Enviar Mensagem WhatsApp
-            </a>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setAuditOpen((prev) => !prev)}
-            className="flex min-h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 text-xs font-semibold text-ink-secondary hover:text-ink hover:border-accent transition-colors"
-          >
-            <History size={14} />
-            {auditOpen ? "Ocultar Registro de Alterações" : "Registro de Alterações"}
-          </button>
-
-          {auditOpen && (
-            <div className="rounded-xl border border-border-subtle bg-canvas/60 p-3 text-xs space-y-2 text-ink-secondary animate-in fade-in duration-200">
-              <div className="space-y-1.5">
-                <div className="flex justify-between">
-                  <span>{isEs ? "Creado el:" : "Criado em:"}</span>
-                  <span className="font-mono text-ink">
-                    {formatDateTimeInTimezone(appointment.createdAt, timezone, locale)}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span>{isEs ? "Última actualización:" : "Última atualização:"}</span>
-                  <span className="font-mono text-ink">
-                    {formatDateTimeInTimezone(appointment.updatedAt, timezone, locale)}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span>{isEs ? "ID de la cita:" : "ID do agendamento:"}</span>
-                  <span className="font-mono text-[10px] text-ink-muted">{appointment.id}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>{isEs ? "Estado actual:" : "Status atual:"}</span>
-                  <span className="font-semibold text-ink">{t.status[appointment.status]}</span>
-                </div>
-              </div>
-
-              {auditLogs.length > 0 && (
-                <div className="border-t border-border-subtle pt-2 space-y-1.5">
-                  <p className="text-xs font-bold text-ink">
-                    {isEs ? "Autorizaciones y Reversiones" : "Autorizações e Reversões"}
-                  </p>
-                  {auditLogs.map((log) => (
-                    <div
-                      key={log.id}
-                      className="rounded-lg border border-amber-500/25 bg-amber-500/5 p-2 space-y-0.5 text-[11px]"
-                    >
-                      <div className="flex items-center justify-between gap-2 font-semibold text-ink">
-                        <span>
-                          {t.status[log.previousStatus]} → {t.status[log.newStatus]}
-                        </span>
-                        <span className="font-mono text-[10px] text-ink-muted">
-                          {formatDateTimeInTimezone(log.createdAt, timezone, locale)}
-                        </span>
-                      </div>
-                      <p className="text-ink-secondary">
-                        <strong className="text-ink">{isEs ? "Motivo:" : "Motivo:"}</strong>{" "}
-                        {log.reason}
-                      </p>
-                      <p className="text-ink-muted">
-                        {isEs ? "Autorizado por:" : "Autorizado por:"}{" "}
-                        <span className="font-semibold text-ink">{log.authorizedByName}</span> (
-                        {log.authorizedByRole})
-                      </p>
-                    </div>
-                  ))}
-                </div>
+        {!isClubCovered && props.payment && (isPaid || props.payment.collectedInCents > 0) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-canvas/40 px-3.5 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              {isPaid && <PaidBadge label={copy.paid} />}
+              {!isPaid && props.payment.collectedInCents > 0 && (
+                <span className="font-medium text-ink-secondary tabular-nums">
+                  {copy.received} {formatPriceFromCents(props.payment.collectedInCents, locale, props.payment.currency)}
+                  {props.payment.openInCents > 0 && (
+                    <> · {copy.balance} {formatPriceFromCents(props.payment.openInCents, locale, props.payment.currency)}</>
+                  )}
+                </span>
+              )}
+              {props.payment.methods.length > 0 && (
+                <span className="text-ink-muted">
+                  {props.payment.methods.map((method) => t.finance.paymentMethods[method]).join(" + ")}
+                </span>
               )}
             </div>
-          )}
-        </div>
+            {onPayments && isPaid && (
+              <button
+                type="button"
+                onClick={onPayments}
+                className="cursor-pointer text-xs font-semibold text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                {copy.viewReceipt}
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Histórico / Registro de Alterações (aberto pelo menu ⋯) */}
+        {auditOpen && (
+          <section
+            aria-label="Registro de Alterações"
+            className="space-y-2.5 rounded-xl border border-border-subtle bg-canvas/50 p-3.5 text-xs text-ink-secondary"
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-border-subtle pb-2">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
+                <History size={14} aria-hidden="true" />
+                Registro de Alterações
+              </span>
+              <button
+                type="button"
+                onClick={() => setAuditOpen(false)}
+                className="cursor-pointer text-xs font-medium text-ink-muted hover:text-ink"
+              >
+                Ocultar
+              </button>
+            </div>
+            <div className="space-y-1.5">
+              <div className="flex justify-between gap-2">
+                <span>{isEs ? "Creado el:" : "Criado em:"}</span>
+                <span className="font-mono text-ink tabular-nums">
+                  {formatDateTimeInTimezone(appointment.createdAt, timezone, locale)}
+                </span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span>{isEs ? "Última actualización:" : "Última atualização:"}</span>
+                <span className="font-mono text-ink tabular-nums">
+                  {formatDateTimeInTimezone(appointment.updatedAt, timezone, locale)}
+                </span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span>{isEs ? "ID de la cita:" : "ID do agendamento:"}</span>
+                <span className="truncate font-mono text-xs text-ink-muted">{appointment.id}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span>{isEs ? "Estado actual:" : "Status atual:"}</span>
+                <span className="font-semibold text-ink">{t.status[appointment.status]}</span>
+              </div>
+            </div>
+
+            {auditLogs.length > 0 && (
+              <div className="space-y-1.5 border-t border-border-subtle pt-2">
+                <p className="text-xs font-semibold text-ink">
+                  {isEs ? "Autorizaciones y Reversiones" : "Autorizações e Reversões"}
+                </p>
+                {auditLogs.map((log) => (
+                  <div
+                    key={log.id}
+                    className="space-y-0.5 rounded-lg border border-border-subtle bg-surface p-2.5 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2 font-semibold text-ink">
+                      <span>
+                        {t.status[log.previousStatus]} → {t.status[log.newStatus]}
+                      </span>
+                      <span className="font-mono text-xs text-ink-muted tabular-nums">
+                        {formatDateTimeInTimezone(log.createdAt, timezone, locale)}
+                      </span>
+                    </div>
+                    <p className="text-ink-secondary">
+                      <strong className="text-ink">Motivo:</strong> {log.reason}
+                    </p>
+                    <p className="text-ink-muted">
+                      Autorizado por:{" "}
+                      <span className="font-semibold text-ink">{log.authorizedByName}</span> (
+                      {log.authorizedByRole})
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
         {error && (
           <p
             role="alert"
-            className="rounded-xl bg-[var(--status-danger-bg)] p-3 text-xs text-[var(--status-danger-ink)]"
+            className="rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] p-3 text-xs text-[var(--status-danger-ink)]"
           >
             {error}
           </p>
         )}
       </div>
-
-      {viewModalOpen && (
-        <AgendaDialog
-          centered
-          title="Agendamento"
-          onClose={() => setViewModalOpen(false)}
-        >
-          <div className="space-y-5">
-            {/* Abas no topo */}
-            <div
-              role="tablist"
-              aria-label="Seções do agendamento"
-              className="flex items-center gap-2 border-b border-border-subtle"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={viewTab === "services"}
-                onClick={() => setViewTab("services")}
-                className={`relative -mb-px cursor-pointer border-b-2 px-3 pb-2.5 text-xs font-semibold transition-colors ${
-                  viewTab === "services"
-                    ? "border-indigo-500 text-indigo-600 dark:text-indigo-400"
-                    : "border-transparent text-ink-secondary hover:text-ink"
-                }`}
-              >
-                Serviços
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={viewTab === "history"}
-                onClick={() => setViewTab("history")}
-                className={`relative -mb-px cursor-pointer border-b-2 px-3 pb-2.5 text-xs font-semibold transition-colors ${
-                  viewTab === "history"
-                    ? "border-indigo-500 text-indigo-600 dark:text-indigo-400"
-                    : "border-transparent text-ink-secondary hover:text-ink"
-                }`}
-              >
-                Histórico
-              </button>
-            </div>
-
-            {viewTab === "services" ? (
-              <div className="grid gap-4 sm:grid-cols-[minmax(0,1.15fr)_auto_minmax(0,1.45fr)] sm:items-center">
-                {/* Esquerda: Avatar circular com iniciais + Nome + Telefone */}
-                <div className="flex items-center gap-3 min-w-0">
-                  <span
-                    aria-hidden="true"
-                    className="grid size-12 shrink-0 place-items-center rounded-full bg-indigo-500/12 text-sm font-bold text-indigo-600 dark:text-indigo-400 ring-1 ring-indigo-500/20"
-                  >
-                    {getClientInitials(appointment.clientName)}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-bold text-ink">
-                      {appointment.clientName}
-                    </p>
-                    <p className="mt-0.5 flex items-center gap-1 truncate font-mono text-xs text-ink-secondary tabular-nums">
-                      <Phone size={12} className="shrink-0 text-ink-muted" aria-hidden="true" />
-                      <span>{appointment.clientPhone || "Sem telefone"}</span>
-                    </p>
-                  </div>
-                </div>
-
-                {/* Centro: Card compacto de data (Mês abreviado + Dia grande) */}
-                <div className="flex flex-col items-center justify-center rounded-xl border border-border-subtle bg-subtle/60 px-4 py-2.5 text-center shadow-2xs sm:min-w-[72px]">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                    {monthShort}
-                  </span>
-                  <span className="mt-0.5 text-2xl font-bold leading-none text-ink tabular-nums">
-                    {dayNumber}
-                  </span>
-                </div>
-
-                {/* Direita: Card bordado com Serviço, Horário/Duração e Profissional */}
-                <div className="min-w-0 space-y-2 rounded-xl border border-border-subtle bg-surface p-3.5 shadow-2xs">
-                  <p className="truncate text-sm font-bold text-ink">
-                    {appointment.serviceNameSnapshot}
-                  </p>
-                  <p className="flex items-center gap-1.5 text-xs font-medium text-ink-secondary tabular-nums">
-                    <Clock size={13} className="shrink-0 text-ink-muted" aria-hidden="true" />
-                    <span>
-                      {startTimeLabel} - {endTimeLabel} ({appointment.serviceDurationMinutesSnapshot}min)
-                    </span>
-                  </p>
-                  <div className="flex items-center gap-2 border-t border-border-subtle/70 pt-2">
-                    {person ? (
-                      <ProfessionalAvatar person={person} className="size-6" />
-                    ) : (
-                      <span
-                        aria-hidden="true"
-                        className="grid size-6 shrink-0 place-items-center rounded-full bg-subtle text-[10px] font-semibold text-ink-secondary"
-                      >
-                        ?
-                      </span>
-                    )}
-                    <span className="truncate text-xs font-medium text-ink">
-                      {person?.name ?? "—"}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <ol className="relative space-y-3 border-s border-border-subtle ps-4">
-                  {historyEntries.map((item) => {
-                    const dotColor =
-                      item.tone === "success"
-                        ? "bg-emerald-500"
-                        : item.tone === "danger"
-                          ? "bg-rose-500"
-                          : item.tone === "warning"
-                            ? "bg-amber-500"
-                            : item.tone === "info"
-                              ? "bg-indigo-500"
-                              : "bg-ink-muted";
-                    return (
-                      <li key={item.id} className="relative">
-                        <span
-                          aria-hidden="true"
-                          className={`absolute -start-[21px] top-1.5 size-2.5 rounded-full ring-4 ring-surface ${dotColor}`}
-                        />
-                        <div className="rounded-xl border border-border-subtle bg-canvas/50 p-3 space-y-1">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="text-xs font-bold text-ink">{item.title}</p>
-                            {item.timestamp && (
-                              <span className="font-mono text-[11px] text-ink-muted tabular-nums">
-                                {item.timestamp}
-                              </span>
-                            )}
-                          </div>
-                          <p className="whitespace-pre-wrap text-xs text-ink-secondary">
-                            {item.description}
-                          </p>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ol>
-
-                <div className="flex items-center justify-between rounded-xl border border-border-subtle/70 bg-subtle/40 px-3 py-2 text-xs text-ink-muted">
-                  <span>ID do agendamento</span>
-                  <span className="font-mono">{appointment.id}</span>
-                </div>
-              </div>
-            )}
-          </div>
-        </AgendaDialog>
-      )}
 
       {registerModalOpen && (
         <AgendaDialog

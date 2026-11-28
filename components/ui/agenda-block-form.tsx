@@ -170,7 +170,7 @@ export function AgendaBlockForm({
           <span className="relative flex">
             <input type="checkbox" role="switch" className="peer sr-only" checked={allDay} onChange={(event) => setAllDay(event.target.checked)} />
             <span aria-hidden="true" className="h-5 w-9 rounded-full bg-ink-muted transition-colors peer-checked:bg-accent peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2" />
-            <span aria-hidden="true" className="pointer-events-none absolute top-0.5 left-0.5 size-4 rounded-full bg-white transition-transform peer-checked:translate-x-4" />
+            <span aria-hidden="true" className="pointer-events-none absolute top-0.5 left-0.5 size-4 rounded-full bg-surface shadow-xs transition-transform peer-checked:translate-x-4" />
           </span>
         </label>
 

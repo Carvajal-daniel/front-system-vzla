@@ -529,7 +529,7 @@ export function AgendaEditor({
             type="button"
             disabled={savingBlock || savingAppointment || savingWaitlist}
             onClick={() => setActiveTab("appointment")}
-            className={`flex-1 cursor-pointer rounded-lg py-2 font-semibold transition-all flex items-center justify-center gap-1.5 disabled:cursor-not-allowed ${
+            className={`flex-1 cursor-pointer rounded-lg py-2 font-semibold transition-colors flex items-center justify-center gap-1.5 disabled:cursor-not-allowed ${
               activeTab === "appointment"
                 ? "bg-accent text-accent-ink shadow-xs"
                 : "text-ink-secondary hover:text-ink"
@@ -543,7 +543,7 @@ export function AgendaEditor({
             type="button"
             disabled={savingBlock || savingAppointment || savingWaitlist}
             onClick={() => setActiveTab("block")}
-            className={`flex-1 cursor-pointer rounded-lg py-2 font-semibold transition-all flex items-center justify-center gap-1.5 disabled:cursor-not-allowed ${
+            className={`flex-1 cursor-pointer rounded-lg py-2 font-semibold transition-colors flex items-center justify-center gap-1.5 disabled:cursor-not-allowed ${
               activeTab === "block"
                 ? "bg-accent text-accent-ink shadow-xs"
                 : "text-ink-secondary hover:text-ink"
@@ -557,7 +557,7 @@ export function AgendaEditor({
             type="button"
             disabled={savingBlock || savingAppointment || savingWaitlist}
             onClick={() => setActiveTab("waitlist")}
-            className={`flex-1 cursor-pointer rounded-lg py-2 font-semibold transition-all flex items-center justify-center gap-1.5 disabled:cursor-not-allowed ${
+            className={`flex-1 cursor-pointer rounded-lg py-2 font-semibold transition-colors flex items-center justify-center gap-1.5 disabled:cursor-not-allowed ${
               activeTab === "waitlist"
                 ? "bg-accent text-accent-ink shadow-xs"
                 : "text-ink-secondary hover:text-ink"
@@ -566,7 +566,7 @@ export function AgendaEditor({
             <Users className="size-3.5" />
             Fila de Espera
             {waitlist.count > 0 && (
-              <span className="rounded-full bg-surface px-1.5 py-0.2 text-[10px] font-bold text-accent">
+              <span className="rounded-full bg-surface px-1.5 py-0.5 text-xs font-bold text-accent">
                 {waitlist.count}
               </span>
             )}
@@ -629,7 +629,7 @@ export function AgendaEditor({
                                     : [...prev, extra.id],
                                 );
                               }}
-                              className={`cursor-pointer rounded-lg px-2 py-1 text-[11px] font-medium transition-colors border ${
+                              className={`cursor-pointer rounded-lg px-2 py-1 text-xs font-medium transition-colors border ${
                                 isSelected
                                   ? "border-accent bg-accent/15 text-accent font-semibold"
                                   : "border-border-subtle bg-surface text-ink-secondary hover:text-ink"
@@ -829,12 +829,12 @@ export function AgendaEditor({
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
                               {c.isBlocked && (
-                                <span className="rounded bg-red-500/20 px-1.5 py-0.5 text-[10px] text-red-500 font-bold">
+                                <span className="rounded bg-red-500/20 px-1.5 py-0.5 text-xs text-red-500 font-bold">
                                   Bloqueado
                                 </span>
                               )}
                               {c.pendingDebtCents > 0 && (
-                                <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-500 font-bold">
+                                <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-xs text-amber-500 font-bold">
                                   Débito
                                 </span>
                               )}

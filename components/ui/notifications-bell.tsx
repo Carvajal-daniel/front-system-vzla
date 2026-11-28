@@ -24,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import { apiRequest } from "@/lib/api-client";
+import { isUnpaidCompleted } from "@/lib/agenda";
 import { formatDateTimeInTimezone } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import {
@@ -38,6 +39,7 @@ import {
   type OwnerAlertType,
 } from "@/lib/operations-api";
 import type { Appointment } from "@/lib/types/appointment";
+import type { AgendaPayment } from "@/components/ui/agenda-card";
 import { useSession } from "@/components/ui/auth-guard";
 import { StatusBadge, StatusDot, type StatusTone } from "@/components/ui/status-badge";
 
@@ -108,6 +110,7 @@ export function NotificationsBell() {
 
   const [open, setOpen] = useState(false);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [unpaidCompleted, setUnpaidCompleted] = useState<Appointment[]>([]);
   const [unreadIds, setUnreadIds] = useState<Set<string>>(() => new Set());
   const [aiInsights, setAiInsights] = useState<ProactiveInsightItem[]>([]);
   const [aiPendingCount, setAiPendingCount] = useState(0);
@@ -189,6 +192,40 @@ export function NotificationsBell() {
           new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
       );
       setAppointments(sorted);
+
+      // Consulta resumos reais de pagamento para identificar atendimentos concluídos com saldo em aberto
+      if (isOwner) {
+        const completedRows = sorted.filter((a) => a.status === "COMPLETED");
+        if (completedRows.length === 0) {
+          setUnpaidCompleted([]);
+        } else {
+          try {
+            const ids = completedRows.map((row) => row.id);
+            const batches = Array.from(
+              { length: Math.ceil(ids.length / 100) },
+              (_, index) => ids.slice(index * 100, (index + 1) * 100).join(","),
+            );
+            const summaries = await Promise.all(
+              batches.map((batch) =>
+                apiRequest<AgendaPayment[]>("/finance/appointments/payment-summary", {
+                  query: { ids: batch },
+                  auth: true,
+                }).then((res) => (Array.isArray(res) ? res : [])),
+              ),
+            );
+            const paymentMap = new Map(
+              summaries.flat().map((row) => [row.appointmentId, row]),
+            );
+            setUnpaidCompleted(
+              completedRows.filter((row) =>
+                isUnpaidCompleted(row, paymentMap.get(row.id)),
+              ),
+            );
+          } catch {
+            // Mantém último estado conhecido em caso de falha transitória
+          }
+        }
+      }
 
       const seen = readSeenIds(storageKey);
 
@@ -298,13 +335,22 @@ export function NotificationsBell() {
     const now = Date.now();
     return appointments
       .filter((a) => {
-        if (a.awaitingClosure) return true;
+        if (a.awaitingClosure) return false;
         if (a.status !== "CONFIRMED") return false;
         const endTs = Date.parse(a.endsAt);
         return Number.isFinite(endTs) && endTs < now;
       })
       .slice(0, 8);
   }, [appointments]);
+
+  const awaitingClosureOrders = useMemo(
+    () => appointments.filter((a) => a.awaitingClosure === true),
+    [appointments],
+  );
+
+  const openBalancesTotal = isOwner
+    ? awaitingClosureOrders.length + unpaidCompleted.length
+    : 0;
 
   const handleMarkAllRead = () => {
     const seen = readSeenIds(storageKey);
@@ -350,7 +396,10 @@ export function NotificationsBell() {
     : 0;
   const insightsTotalCount = isOwner ? aiPendingCount + unreadOwnerAlertsCount : 0;
   const totalBadgeCount =
-    pendingConfirmation.length + awaitingConclusion.length + insightsTotalCount;
+    pendingConfirmation.length +
+    awaitingConclusion.length +
+    openBalancesTotal +
+    insightsTotalCount;
 
   const panelContent = (
     <>
@@ -472,23 +521,99 @@ export function NotificationsBell() {
           )}
         </section>
 
-        {/* 3. Saldos em aberto (sem fonte de polling dedicada no sino — atalho direto ao Financeiro) */}
+        {/* 3. Saldos em aberto (comandas aguardando fechamento + concluídos com saldo em aberto) */}
         {isOwner && (
           <section aria-label="Saldos em aberto">
             <div className="flex items-center justify-between gap-2 bg-subtle/40 px-3.5 py-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
-                <Wallet className="size-3.5 text-[var(--status-danger)]" aria-hidden="true" />
+                <Wallet className="size-3.5 text-[var(--status-warning)]" aria-hidden="true" />
                 Saldos em aberto
               </span>
-              <StatusBadge tone="neutral" label="Financeiro" />
+              <StatusBadge
+                tone={openBalancesTotal > 0 ? "warning" : "neutral"}
+                label={String(openBalancesTotal)}
+              />
             </div>
-            <div className="px-3.5 py-2.5">
+
+            {openBalancesTotal === 0 ? (
+              <p className="px-3.5 py-2.5 text-xs text-ink-muted">
+                Nenhuma comanda aguardando fechamento ou saldo em aberto.
+              </p>
+            ) : (
+              <div className="divide-y divide-border-subtle/60">
+                <div className="flex flex-wrap items-center gap-2 px-3.5 py-2 text-xs text-ink-secondary">
+                  <StatusDot
+                    tone={awaitingClosureOrders.length > 0 ? "warning" : "neutral"}
+                    label={`Comandas aguardando fechamento: ${awaitingClosureOrders.length}`}
+                  />
+                  <span aria-hidden="true" className="text-ink-muted">·</span>
+                  <StatusDot
+                    tone={unpaidCompleted.length > 0 ? "danger" : "neutral"}
+                    label={`Concluídos com saldo: ${unpaidCompleted.length}`}
+                  />
+                </div>
+
+                {awaitingClosureOrders.length > 0 && (
+                  <ul className="divide-y divide-border-subtle/60" aria-label="Comandas aguardando fechamento">
+                    {awaitingClosureOrders.slice(0, 5).map((appt) => (
+                      <li key={`closure-${appt.id}`}>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectAppointment(appt.id)}
+                          className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-subtle/70"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <p className="truncate font-semibold text-ink">{appt.clientName}</p>
+                              <StatusDot tone="warning" label="Aguardando fechamento" />
+                            </div>
+                            <p className="truncate text-ink-secondary">{appt.serviceNameSnapshot}</p>
+                            <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
+                              {formatDateTimeInTimezone(appt.startsAt, session.company.timezone, locale)}
+                            </p>
+                          </div>
+                          <ArrowRight className="size-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                {unpaidCompleted.length > 0 && (
+                  <ul className="divide-y divide-border-subtle/60" aria-label="Atendimentos concluídos com saldo em aberto">
+                    {unpaidCompleted.slice(0, 5).map((appt) => (
+                      <li key={`unpaid-${appt.id}`}>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectAppointment(appt.id)}
+                          className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-subtle/70"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <p className="truncate font-semibold text-ink">{appt.clientName}</p>
+                              <StatusDot tone="danger" label="Saldo em aberto" />
+                            </div>
+                            <p className="truncate text-ink-secondary">{appt.serviceNameSnapshot}</p>
+                            <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
+                              {formatDateTimeInTimezone(appt.endsAt, session.company.timezone, locale)}
+                            </p>
+                          </div>
+                          <ArrowRight className="size-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            <div className="border-t border-border-subtle/60 px-3.5 py-2">
               <Link
                 href="/owner/finance"
                 onClick={() => setOpen(false)}
                 className="flex min-h-11 items-center justify-between gap-2 rounded-lg border border-border-subtle bg-canvas/40 px-3 py-2 text-xs font-medium text-ink transition-colors hover:border-accent hover:bg-subtle cursor-pointer sm:min-h-9"
               >
-                <span>Consultar comandas e saldos em aberto</span>
+                <span>Abrir Financeiro</span>
                 <ArrowRight className="size-3.5 shrink-0 text-accent" aria-hidden="true" />
               </Link>
             </div>
