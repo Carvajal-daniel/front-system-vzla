@@ -784,6 +784,41 @@ body {
   outline-offset: 2px;
 }
 
+/* Composer do Assistente: remove contorno interno do textarea para exibir foco único no contêiner */
+.dashboard-shell textarea[data-composer-input]:focus,
+.dashboard-shell textarea[data-composer-input]:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.copilot-composer {
+  box-shadow: 0 8px 24px -16px rgb(15 23 42 / 0.14);
+  transition:
+    border-color 160ms var(--motion-ease),
+    box-shadow 160ms var(--motion-ease);
+}
+
+.copilot-composer:focus-within {
+  border-color: var(--accent-primary);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--accent-primary) 15%, transparent),
+    0 10px 26px -14px rgb(15 23 42 / 0.16);
+}
+
+.copilot-row-hover {
+  transition:
+    transform 160ms var(--motion-ease),
+    border-color 160ms var(--motion-ease),
+    background-color 160ms var(--motion-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .copilot-row-hover:hover {
+    transform: translateY(-1px);
+    border-color: var(--accent-primary);
+  }
+}
+
 .dashboard-shell :is(a, button, select, summary, input[type="checkbox"], input[type="radio"], [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="switch"]) {
   cursor: pointer;
   touch-action: manipulation;

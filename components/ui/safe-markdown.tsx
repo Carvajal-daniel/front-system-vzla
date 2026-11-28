@@ -42,7 +42,7 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
             href={href}
             target={external ? "_blank" : undefined}
             rel={external ? "noopener noreferrer" : undefined}
-            className="font-semibold text-accent underline underline-offset-2 hover:opacity-85"
+            className="font-semibold text-ink underline decoration-accent/70 underline-offset-3 transition-colors hover:decoration-accent"
           >
             {label}
           </a>,
@@ -101,7 +101,7 @@ export function SafeMarkdown({
     if (paragraphLines.length === 0) return;
     const blockIdx = blocks.length;
     blocks.push(
-      <p key={`p-${blockIdx}`} className="leading-relaxed">
+      <p key={`p-${blockIdx}`} className="leading-[1.6]">
         {paragraphLines.map((line, i) => (
           <span key={`pl-${blockIdx}-${i}`}>
             {i > 0 && <br />}
@@ -118,13 +118,13 @@ export function SafeMarkdown({
     const blockIdx = blocks.length;
     if (listType === "ul") {
       blocks.push(
-        <ul key={`ul-${blockIdx}`} className="list-disc space-y-1 pl-5">
+        <ul key={`ul-${blockIdx}`} className="list-disc space-y-1.5 pl-5">
           {listItems}
         </ul>,
       );
     } else {
       blocks.push(
-        <ol key={`ol-${blockIdx}`} className="list-decimal space-y-1 pl-5">
+        <ol key={`ol-${blockIdx}`} className="list-decimal space-y-1.5 pl-5">
           {listItems}
         </ol>,
       );
@@ -148,7 +148,7 @@ export function SafeMarkdown({
       flushParagraph();
       flushList();
       blocks.push(
-        <p key={`h-${i}`} className="font-semibold text-ink">
+        <p key={`h-${i}`} className="pt-1 font-semibold text-ink">
           {renderInline(headingMatch[1], `h-${i}`)}
         </p>,
       );
@@ -161,7 +161,7 @@ export function SafeMarkdown({
       if (listType === "ol") flushList();
       listType = "ul";
       listItems.push(
-        <li key={`li-${i}`} className="leading-relaxed">
+        <li key={`li-${i}`} className="leading-[1.6]">
           {renderInline(ulMatch[1], `ul-${i}`)}
         </li>,
       );
@@ -174,7 +174,7 @@ export function SafeMarkdown({
       if (listType === "ul") flushList();
       listType = "ol";
       listItems.push(
-        <li key={`li-${i}`} className="leading-relaxed">
+        <li key={`li-${i}`} className="leading-[1.6]">
           {renderInline(olMatch[1], `ol-${i}`)}
         </li>,
       );
@@ -188,5 +188,5 @@ export function SafeMarkdown({
   flushParagraph();
   flushList();
 
-  return <div className={`space-y-2.5 text-sm text-ink ${className}`}>{blocks}</div>;
+  return <div className={`space-y-3 text-sm text-ink ${className}`}>{blocks}</div>;
 }
