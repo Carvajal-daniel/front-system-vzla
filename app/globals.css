@@ -609,6 +609,210 @@ body {
   animation: drawer-slide-in var(--motion-base) var(--motion-ease) both;
 }
 
+/* ============================================================================
+ * Microinterações CSS leves (somente transform e opacity — GPU-only)
+ * Respeitam prefers-reduced-motion via regra global abaixo.
+ * ========================================================================== */
+@keyframes motion-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes motion-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes motion-drawer-left-in {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes motion-drawer-right-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes motion-bar-scale-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes motion-typing-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.motion-page-enter {
+  animation: motion-fade-in 200ms var(--motion-ease) both;
+}
+
+.motion-tab-fade {
+  animation: motion-fade-in 150ms var(--motion-ease) both;
+}
+
+.motion-overlay {
+  animation: motion-fade-in 160ms var(--motion-ease) both;
+}
+
+.motion-drawer-left {
+  animation: motion-drawer-left-in 240ms var(--motion-ease) both;
+}
+
+.motion-drawer-right {
+  animation: motion-drawer-right-in 240ms var(--motion-ease) both;
+}
+
+.motion-popover {
+  transform-origin: var(--transform-origin, top right);
+  animation: motion-popover-in 180ms var(--motion-ease) both;
+}
+
+.motion-popover-left {
+  transform-origin: var(--transform-origin, top left);
+  animation: motion-popover-in 180ms var(--motion-ease) both;
+}
+
+/* Base UI state-driven transitions (abrir 180ms, fechar mais rápido 120ms) */
+.motion-base-popover {
+  transform-origin: var(--transform-origin, left top);
+  transition:
+    transform 180ms var(--motion-ease),
+    opacity 180ms var(--motion-ease);
+}
+
+.motion-base-popover[data-starting-style] {
+  opacity: 0;
+  transform: translateX(-6px) scale(0.98);
+}
+
+.motion-base-popover[data-ending-style] {
+  opacity: 0;
+  transform: translateX(-4px) scale(0.98);
+  transition-duration: 120ms;
+}
+
+.motion-dialog-backdrop {
+  transition: opacity 160ms var(--motion-ease);
+}
+
+.motion-dialog-backdrop[data-starting-style] {
+  opacity: 0;
+}
+
+.motion-dialog-backdrop[data-ending-style] {
+  opacity: 0;
+  transition-duration: 120ms;
+}
+
+.motion-dialog-panel {
+  transform-origin: center;
+  transition:
+    transform 180ms var(--motion-ease),
+    opacity 180ms var(--motion-ease);
+}
+
+.motion-dialog-panel[data-starting-style] {
+  opacity: 0;
+  transform: scale(0.97);
+}
+
+.motion-dialog-panel[data-ending-style] {
+  opacity: 0;
+  transform: scale(0.98);
+  transition-duration: 120ms;
+}
+
+.motion-sheet-panel {
+  transition:
+    transform 240ms var(--motion-ease),
+    opacity 180ms var(--motion-ease);
+}
+
+.motion-sheet-panel[data-starting-style] {
+  opacity: 0;
+  transform: translateY(100%);
+}
+
+.motion-sheet-panel[data-ending-style] {
+  opacity: 0;
+  transform: translateY(100%);
+  transition-duration: 150ms;
+}
+
+@media (min-width: 640px) {
+  .motion-sheet-panel {
+    transform-origin: center;
+    transition:
+      transform 180ms var(--motion-ease),
+      opacity 180ms var(--motion-ease);
+  }
+
+  .motion-sheet-panel[data-starting-style] {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+
+  .motion-sheet-panel[data-ending-style] {
+    opacity: 0;
+    transform: scale(0.98);
+    transition-duration: 120ms;
+  }
+}
+
+/* Submenus da sidebar via grid-template-rows (sem animar height) */
+.motion-accordion {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 180ms var(--motion-ease),
+    opacity 150ms var(--motion-ease);
+}
+
+.motion-accordion[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.motion-accordion > div {
+  overflow: hidden;
+}
+
+/* Barra de uso do header: cresce da esquerda via scaleX (400ms, uma vez) */
+.motion-bar-grow-x {
+  transform-origin: left center;
+  animation: motion-bar-scale-x 400ms var(--motion-ease) both;
+}
+
+.motion-typing-dot {
+  animation: motion-typing-pulse 1.1s ease-in-out infinite;
+}
+
 /* Foco visível acessível (WCAG 2.2 AA) */
 :focus-visible {
   outline: 2px solid var(--accent-primary);

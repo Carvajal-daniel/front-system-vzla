@@ -41,14 +41,14 @@ function UsageBar({
       </div>
       <div className="h-1.5 overflow-hidden rounded-full border border-border-subtle bg-subtle">
         <div
-          className={`h-full rounded-full transition-[width] duration-300 ${
+          className={`motion-bar-grow-x h-full w-full origin-left rounded-full transition-transform duration-300 ${
             isBlocked
               ? "bg-[var(--status-danger)]"
               : isNearLimit || isElevated
                 ? "bg-[var(--status-warning)]"
                 : "bg-accent"
           }`}
-          style={{ width: `${percent}%` }}
+          style={{ transform: `scaleX(${percent / 100})` }}
         />
       </div>
     </div>
@@ -195,14 +195,14 @@ export function PlanUsagePopover() {
                 </span>
                 <span className="h-1.5 w-12 overflow-hidden rounded-full bg-subtle border border-border-subtle">
                   <span
-                    className={`block h-full rounded-full transition-[width] duration-300 ${
+                    className={`motion-bar-grow-x block h-full w-full origin-left rounded-full transition-transform duration-300 ${
                       isQuotaBlocked
                         ? "bg-[var(--status-danger)]"
                         : isNearLimit || isOver80
                           ? "bg-[var(--status-warning)]"
                           : "bg-accent"
                     }`}
-                    style={{ width: `${peakPercent}%` }}
+                    style={{ transform: `scaleX(${peakPercent / 100})` }}
                   />
                 </span>
                 {statusText && (
@@ -238,7 +238,7 @@ export function PlanUsagePopover() {
           <section
             role="dialog"
             aria-label={t.product.planTitle}
-            className="absolute right-0 top-12 z-50 w-[min(22rem,calc(100vw-1.5rem))] space-y-3.5 rounded-xl border border-border-subtle bg-surface p-4 shadow-xl"
+            className="motion-popover absolute right-0 top-12 z-50 w-[min(22rem,calc(100vw-1.5rem))] space-y-3.5 rounded-xl border border-border-subtle bg-surface p-4 shadow-xl"
           >
             <div className="flex items-start justify-between gap-3 border-b border-border-subtle pb-3">
               <div>

@@ -670,13 +670,16 @@ export function NotificationsBell() {
         <>
           {/* Mobile: Drawer lateral; Desktop (sm+): Popover ancorado */}
           <div
-            className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs sm:hidden"
+            className="fixed inset-0 z-50 flex justify-end sm:hidden"
             role="dialog"
             aria-modal="true"
             aria-label={t.notifications.title}
           >
-            <div className="fixed inset-0" onClick={() => setOpen(false)} />
-            <div className="relative z-10 flex h-full w-full max-w-sm flex-col border-l border-border-subtle bg-surface shadow-2xl">
+            <div
+              className="motion-overlay fixed inset-0 bg-black/60 backdrop-blur-xs"
+              onClick={() => setOpen(false)}
+            />
+            <div className="motion-drawer-right relative z-10 flex h-full w-full max-w-sm flex-col border-l border-border-subtle bg-surface shadow-2xl">
               {panelContent}
             </div>
           </div>
@@ -684,7 +687,7 @@ export function NotificationsBell() {
           <div
             role="dialog"
             aria-label={t.notifications.title}
-            className="hidden sm:flex sm:flex-col absolute right-0 top-12 z-50 w-96 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-xl"
+            className="motion-popover hidden sm:flex sm:flex-col absolute right-0 top-12 z-50 w-96 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-xl"
           >
             {panelContent}
           </div>

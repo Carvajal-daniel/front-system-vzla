@@ -1,6 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import gsap from "gsap";
+import { useGSAP } from "@gsap/react";
+import { MOTION, useReveal } from "@/lib/motion";
 import {
   AlertCircle,
   ArrowRight,
@@ -180,6 +183,83 @@ export default function OwnerCopilotPage() {
 
   const endRef = useRef<HTMLDivElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const chatSectionRef = useRef<HTMLElement | null>(null);
+  const composerRef = useRef<HTMLFormElement | null>(null);
+  const messagesListRef = useRef<HTMLDivElement | null>(null);
+  const insightsGridRef = useRef<HTMLDivElement | null>(null);
+  const wasInConversationRef = useRef(messages.length > 0);
+  const animatedMsgIdsRef = useRef<Set<string>>(new Set(messages.map((m) => m.id)));
+
+  const inConversation = messages.length > 0;
+
+  // Revela os primeiros 8 cards de oportunidade uma única vez na primeira exibição da aba Criar
+  useReveal(insightsGridRef, {
+    ready: activeTab === "create" && !loadingInsights && insights.length > 0,
+    y: 8,
+    stagger: 0.04,
+    maxItems: 8,
+  });
+
+  // Transição vazio -> conversa: composer desce suavemente quando a primeira mensagem entra
+  useGSAP(
+    () => {
+      const enteredConversation = inConversation && !wasInConversationRef.current;
+      wasInConversationRef.current = inConversation;
+      if (!enteredConversation || !composerRef.current) return;
+
+      const mm = gsap.matchMedia();
+      mm.add("(prefers-reduced-motion: no-preference)", () => {
+        gsap.from(composerRef.current, {
+          y: -14,
+          opacity: 0.85,
+          duration: MOTION.duration.emptyToChat,
+          ease: MOTION.ease.out,
+          clearProps: "opacity,transform",
+        });
+      });
+    },
+    { scope: chatSectionRef, dependencies: [inConversation] },
+  );
+
+  // Anima apenas mensagens recém-adicionadas (fade + 6px), sem reanimar histórico existente
+  useGSAP(
+    () => {
+      if (!messagesListRef.current || messages.length === 0) return;
+      const freshNodes: HTMLElement[] = [];
+      for (const msg of messages) {
+        if (animatedMsgIdsRef.current.has(msg.id)) continue;
+        animatedMsgIdsRef.current.add(msg.id);
+        const node = messagesListRef.current.querySelector<HTMLElement>(
+          `[data-chat-msg-id="${msg.id}"]`,
+        );
+        if (node) freshNodes.push(node);
+      }
+      if (freshNodes.length === 0) return;
+
+      const mm = gsap.matchMedia();
+      mm.add("(prefers-reduced-motion: no-preference)", () => {
+        gsap.from(freshNodes, {
+          opacity: 0,
+          y: 6,
+          duration: MOTION.duration.messageIn,
+          stagger: 0.05,
+          ease: MOTION.ease.out,
+          clearProps: "opacity,transform",
+        });
+      });
+    },
+    { scope: messagesListRef, dependencies: [messages.length] },
+  );
+
+  // Fecha modal de revisão via Escape inclusive durante a abertura
+  useEffect(() => {
+    if (!reviewTarget) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !executing) setReviewTarget(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [reviewTarget, executing]);
 
   // Mantém histórico em memória sincronizado com a empresa atual ao navegar
   useEffect(() => {
@@ -428,25 +508,82 @@ export default function OwnerCopilotPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      {/* Cabeçalho centralizado */}
-      <header className="space-y-2 text-center">
-        <div className="inline-flex items-center justify-center">
-          <StatusBadge tone="accent" label="Copiloto IA de Gestão" />
+      {/* Cabeçalho centralizado: recolhe suavemente ao entrar no modo conversa */}
+      <div
+        className="motion-accordion"
+        data-open={!inConversation}
+        aria-hidden={inConversation}
+      >
+        <div>
+          <header className="space-y-2 pb-1 text-center">
+            <div className="inline-flex items-center justify-center">
+              <StatusBadge tone="accent" label="Copiloto IA de Gestão" />
+            </div>
+            <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+              Olá, {userName}. Como posso ajudar hoje?
+            </h1>
+            <p className="mx-auto max-w-xl text-sm text-ink-secondary">
+              Tire dúvidas sobre o sistema, revise ações sugeridas pelo radar ou solicite análises do seu negócio em um só lugar.
+            </p>
+          </header>
         </div>
-        <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-          Olá, {userName}. Como posso ajudar hoje?
-        </h1>
-        <p className="mx-auto max-w-xl text-sm text-ink-secondary">
-          Tire dúvidas sobre o sistema, revise ações sugeridas pelo radar ou solicite análises do seu negócio em um só lugar.
-        </p>
-      </header>
+      </div>
 
       {/* Input principal de prompt + conversa em streaming */}
       <section
+        ref={chatSectionRef}
         aria-label="Chat com o Copiloto IA"
         className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs space-y-4 sm:p-5"
       >
+        {inConversation && (
+          <div
+            ref={messagesListRef}
+            className="max-h-[46vh] space-y-3 overflow-y-auto overscroll-contain rounded-xl border border-border-subtle bg-canvas/40 p-3.5 text-xs"
+            aria-live="polite"
+          >
+            {messages.map((msg) => (
+              <div
+                key={msg.id}
+                data-chat-msg-id={msg.id}
+                className={`flex ${msg.sender === "user" ? "justify-end" : "justify-start"}`}
+              >
+                <div
+                  className={`max-w-[88%] whitespace-pre-wrap rounded-xl px-3.5 py-2.5 leading-relaxed ${
+                    msg.sender === "user"
+                      ? "bg-accent text-accent-ink font-medium"
+                      : "border border-border-subtle border-l-[3px] border-l-accent bg-surface text-ink"
+                  }`}
+                >
+                  {msg.sender === "bot" && (
+                    <span className="mb-1 block text-xs font-semibold text-ink-muted">
+                      Resposta do Copiloto
+                    </span>
+                  )}
+                  {msg.text || (
+                    <span className="inline-flex items-center gap-2 text-ink-muted">
+                      <span>Digitando</span>
+                      <span className="inline-flex items-center gap-1" aria-hidden="true">
+                        <span className="motion-typing-dot size-1.5 rounded-full bg-accent" />
+                        <span
+                          className="motion-typing-dot size-1.5 rounded-full bg-accent"
+                          style={{ animationDelay: "180ms" }}
+                        />
+                        <span
+                          className="motion-typing-dot size-1.5 rounded-full bg-accent"
+                          style={{ animationDelay: "360ms" }}
+                        />
+                      </span>
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))}
+            <div ref={endRef} />
+          </div>
+        )}
+
         <form
+          ref={composerRef}
           onSubmit={(event) => {
             event.preventDefault();
             void handleSendPrompt();
@@ -475,7 +612,7 @@ export default function OwnerCopilotPage() {
               )}
               <span>{streaming ? "Respondendo…" : "Enviar"}</span>
             </Button>
-            {messages.length > 0 && (
+            {inConversation && (
               <Button
                 type="button"
                 variant="outline"
@@ -497,41 +634,6 @@ export default function OwnerCopilotPage() {
           >
             <AlertCircle className="mt-0.5 size-4 shrink-0 text-[var(--status-danger)]" aria-hidden="true" />
             <span>{chatError}</span>
-          </div>
-        )}
-
-        {messages.length > 0 && (
-          <div
-            className="max-h-[46vh] space-y-3 overflow-y-auto overscroll-contain rounded-xl border border-border-subtle bg-canvas/40 p-3.5 text-xs"
-            aria-live="polite"
-          >
-            {messages.map((msg) => (
-              <div
-                key={msg.id}
-                className={`flex ${msg.sender === "user" ? "justify-end" : "justify-start"}`}
-              >
-                <div
-                  className={`max-w-[88%] whitespace-pre-wrap rounded-xl px-3.5 py-2.5 leading-relaxed ${
-                    msg.sender === "user"
-                      ? "bg-accent text-accent-ink font-medium"
-                      : "border border-border-subtle border-l-[3px] border-l-accent bg-surface text-ink"
-                  }`}
-                >
-                  {msg.sender === "bot" && (
-                    <span className="mb-1 block text-xs font-semibold text-ink-muted">
-                      Resposta do Copiloto
-                    </span>
-                  )}
-                  {msg.text || (
-                    <span className="inline-flex items-center gap-1.5 text-ink-muted">
-                      <Loader2 className="size-3.5 animate-spin text-accent" aria-hidden="true" />
-                      Analisando…
-                    </span>
-                  )}
-                </div>
-              </div>
-            ))}
-            <div ref={endRef} />
           </div>
         )}
       </section>
@@ -575,7 +677,7 @@ export default function OwnerCopilotPage() {
 
       {/* ABA 1: PERGUNTAR */}
       {activeTab === "ask" && (
-        <section aria-label="Atalhos de como usar" className="grid gap-3 md:grid-cols-3">
+        <section key="tab-ask" aria-label="Atalhos de como usar" className="motion-tab-fade grid gap-3 md:grid-cols-3">
           {ASK_SHORTCUTS.map((card) => (
             <button
               key={card.id}
@@ -604,7 +706,7 @@ export default function OwnerCopilotPage() {
 
       {/* ABA 2: CRIAR (Radar de oportunidades /v1/intelligence/insights) */}
       {activeTab === "create" && (
-        <section aria-label="Oportunidades sugeridas" className="space-y-4">
+        <section key="tab-create" aria-label="Oportunidades sugeridas" className="motion-tab-fade space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-base font-semibold text-ink">
@@ -668,13 +770,14 @@ export default function OwnerCopilotPage() {
               </p>
             </div>
           ) : (
-            <div className="grid gap-3 md:grid-cols-2">
+            <div ref={insightsGridRef} className="grid gap-3 md:grid-cols-2">
               {insights.map((card) => {
                 const preview = extractInsightPreview(card);
                 const isDismissing = dismissingId === card.id;
                 return (
                   <article
                     key={card.id}
+                    data-motion-reveal
                     className="flex flex-col justify-between gap-4 rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs"
                   >
                     <div className="space-y-2">
@@ -732,7 +835,7 @@ export default function OwnerCopilotPage() {
 
       {/* ABA 3: ANALISAR (POST /v1/ai/copilot/chat inline) */}
       {activeTab === "analyze" && (
-        <section aria-label="Análises sob demanda" className="grid gap-4">
+        <section key="tab-analyze" aria-label="Análises sob demanda" className="motion-tab-fade grid gap-4">
           {ANALYZE_CARDS.map((card) => {
             const state = analyzeState[card.id];
             return (
@@ -827,15 +930,15 @@ export default function OwnerCopilotPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="review-insight-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
         >
           <div
-            className="fixed inset-0"
+            className="motion-overlay fixed inset-0 bg-black/60 backdrop-blur-xs"
             onClick={() => {
               if (!executing) setReviewTarget(null);
             }}
           />
-          <div className="relative z-10 max-h-[90dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-border-subtle bg-surface p-5 shadow-2xl space-y-4">
+          <div className="motion-popover relative z-10 max-h-[90dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-border-subtle bg-surface p-5 shadow-2xl space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div className="space-y-1">
                 <StatusBadge

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, CalendarDays, ChartNoAxesCombined, RefreshCw, Star, Users } from "lucide-react";
 import Link from "next/link";
 import { apiRequest } from "@/lib/api-client";
@@ -10,6 +10,7 @@ import { getTodayIsoDateInTimezone } from "@/lib/format";
 import { usePrivacy } from "@/lib/privacy-context";
 import { maskCurrency } from "@/components/ui/sensitive-value";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { useBarGrow, useCountUp, useReveal } from "@/lib/motion";
 
 type PeriodDays = 7 | 30 | 90;
 type ExecutiveSummary = {
@@ -102,9 +103,53 @@ export default function OwnerExecutiveDashboard() {
 
   const daily = data?.revenue.daily ?? [];
   const team = [...(data?.team ?? [])].sort((a, b) => b.revenueInCents - a.revenueInCents);
+  const teamMaxRevenue = Math.max(1, ...team.map((person) => person.revenueInCents));
   const chartMax = Math.max(1, ...daily.map((point) => point.servicesInCents + point.clubInCents));
   const dateLabel = (value: string) => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" })
     .format(new Date(`${value}T12:00:00Z`));
+
+  const kpiGridRef = useRef<HTMLElement | null>(null);
+  const revenueChartRef = useRef<HTMLDivElement | null>(null);
+  const teamRankRef = useRef<HTMLDivElement | null>(null);
+  const revenueValueRef = useRef<HTMLSpanElement | null>(null);
+  const attendanceValueRef = useRef<HTMLSpanElement | null>(null);
+  const subscribersValueRef = useRef<HTMLSpanElement | null>(null);
+  const aiBookingsValueRef = useRef<HTMLSpanElement | null>(null);
+
+  const hasData = Boolean(data);
+  useReveal(kpiGridRef, { ready: hasData, y: 8, stagger: 0.04, maxItems: 8 });
+  useBarGrow(revenueChartRef, {
+    axis: "y",
+    selector: "[data-motion-bar='revenue']",
+    duration: 0.58,
+    stagger: 0.015,
+    ready: hasData && daily.length > 0,
+  });
+  useBarGrow(teamRankRef, {
+    axis: "x",
+    selector: "[data-motion-bar='rank']",
+    duration: 0.45,
+    stagger: 0.04,
+    ready: hasData && team.length > 0,
+  });
+
+  useCountUp(revenueValueRef, data?.revenue.totalInCents ?? 0, {
+    ready: hasData,
+    disabled: hideSensitiveValues,
+    format: (val) => maskCurrency(money.format(Math.round(val) / 100), hideSensitiveValues),
+  });
+  useCountUp(attendanceValueRef, data?.attendance.ratePercent ?? 0, {
+    ready: hasData,
+    format: (val) => `${number.format(val)}%`,
+  });
+  useCountUp(subscribersValueRef, data?.club.activeSubscribers ?? 0, {
+    ready: hasData,
+    format: (val) => number.format(Math.round(val)),
+  });
+  useCountUp(aiBookingsValueRef, data?.ai.whatsappBookings ?? 0, {
+    ready: hasData,
+    format: (val) => number.format(Math.round(val)),
+  });
 
   if (loading && !data) return <Skeleton />;
   if (error && !data) return (
@@ -122,23 +167,23 @@ export default function OwnerExecutiveDashboard() {
   const summaries = [
     {
       label: "Faturamento",
-      value: fmtMoney(data.revenue.totalInCents),
+      value: <span ref={revenueValueRef} className="tabular-nums">{formatMoney(data.revenue.totalInCents)}</span>,
       detail: <>Serviços {fmtMoney(data.revenue.servicesInCents)} <span className="px-1 text-ink-muted">·</span> Clube {fmtMoney(data.revenue.clubInCents)} <span className="px-1 text-ink-muted">·</span> Pix {fmtMoney(data.revenue.pixSignalsInCents)}</>,
       trend: data.revenue.changePercent,
     },
     {
       label: "Comparecimento",
-      value: <>{number.format(data.attendance.ratePercent)}%</>,
+      value: <span ref={attendanceValueRef} className="tabular-nums">{number.format(data.attendance.ratePercent)}%</span>,
       detail: <>{fmtNumber(data.attendance.noShowsAvoided)} faltas evitadas</>,
     },
     {
       label: "Assinantes ativos",
-      value: fmtNumber(data.club.activeSubscribers),
+      value: <span ref={subscribersValueRef} className="tabular-nums">{number.format(data.club.activeSubscribers || 0)}</span>,
       detail: <>MRR {fmtMoney(data.club.mrrInCents)}</>,
     },
     {
       label: "Reservas pela IA",
-      value: fmtNumber(data.ai.whatsappBookings),
+      value: <span ref={aiBookingsValueRef} className="tabular-nums">{number.format(data.ai.whatsappBookings || 0)}</span>,
       detail: (
         <span
           title="Percentual de atendimentos resolvidos por respostas automáticas (Camada L0) sem consumo de tokens de IA (L0 ÷ total de interações)."
@@ -167,9 +212,9 @@ export default function OwnerExecutiveDashboard() {
         </div>
       </header>
 
-      <section aria-label="Indicadores principais" className="grid grid-cols-2 divide-x divide-y divide-border-subtle overflow-hidden rounded-lg bg-surface sm:grid-cols-4 sm:divide-y-0">
+      <section ref={kpiGridRef} aria-label="Indicadores principais" className="grid grid-cols-2 divide-x divide-y divide-border-subtle overflow-hidden rounded-lg bg-surface sm:grid-cols-4 sm:divide-y-0">
         {summaries.map((item) => (
-          <article key={item.label} className="min-w-0 px-3 py-3 sm:px-4 sm:py-4">
+          <article key={item.label} data-motion-reveal className="min-w-0 px-3 py-3 sm:px-4 sm:py-4">
             <h2 className="truncate text-xs font-medium text-ink-muted">{item.label}</h2>
             <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
               <p className="text-lg font-semibold tracking-tight text-ink tabular-nums sm:text-xl">{item.value}</p>
@@ -204,7 +249,7 @@ export default function OwnerExecutiveDashboard() {
             </div>
           ) : (
             <>
-              <div className="mt-7 flex h-52 items-end gap-1 border-b border-border-subtle px-1 sm:gap-2">
+              <div ref={revenueChartRef} className="mt-7 flex h-52 items-end gap-1 border-b border-border-subtle px-1 sm:gap-2">
                 {daily.map((point) => {
                   const services = point.servicesInCents / chartMax;
                   const club = point.clubInCents / chartMax;
@@ -212,8 +257,8 @@ export default function OwnerExecutiveDashboard() {
                     <div key={point.date} role="img" tabIndex={0}
                       aria-label={`${shortDate(point.date, locale)}: avulso ${formatMoney(point.servicesInCents)}, clube ${formatMoney(point.clubInCents)}`}
                       className="group relative flex h-full min-w-0 flex-1 items-end justify-center gap-0.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-emerald-500/50">
-                      <div className="h-full w-1/2 max-w-5 origin-bottom rounded-t-sm bg-accent transition-transform duration-200" style={{ transform: `scaleY(${services === 0 ? 0 : Math.max(0.02, services)})` }} />
-                      <div className="h-full w-1/2 max-w-5 origin-bottom rounded-t-sm bg-violet-500 transition-transform duration-200" style={{ transform: `scaleY(${club === 0 ? 0 : Math.max(0.02, club)})` }} />
+                      <div data-motion-bar="revenue" className="h-full w-1/2 max-w-5 origin-bottom rounded-t-sm bg-accent transition-transform duration-200" style={{ transform: `scaleY(${services === 0 ? 0 : Math.max(0.02, services)})` }} />
+                      <div data-motion-bar="revenue" className="h-full w-1/2 max-w-5 origin-bottom rounded-t-sm bg-violet-500 transition-transform duration-200" style={{ transform: `scaleY(${club === 0 ? 0 : Math.max(0.02, club)})` }} />
                       <div role="tooltip" className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 hidden w-44 -translate-x-1/2 rounded-lg bg-ink p-3 text-xs text-surface shadow-lg group-hover:block group-focus:block">
                         <p className="mb-2 font-semibold">{dateLabel(point.date)}</p>
                         <p className="flex justify-between"><span>Avulso</span><span className="tabular-nums">{formatMoney(point.servicesInCents)}</span></p>
@@ -246,20 +291,35 @@ export default function OwnerExecutiveDashboard() {
               <Link href="/owner/appointments" className="mt-2 inline-block cursor-pointer text-xs font-medium text-accent hover:underline">Abrir agenda</Link>
             </div>
           ) : (
-            <div className="mt-5 overflow-x-auto">
+            <div ref={teamRankRef} className="mt-5 overflow-x-auto">
               <table className="w-full min-w-[390px] text-left text-xs">
                 <thead className="text-xs text-ink-muted"><tr>
                   <th className="pb-2 font-medium">Profissional</th><th className="pb-2 text-right font-medium">Faturamento</th>
                   <th className="pb-2 text-right font-medium">Atend.</th><th className="pb-2 text-right font-medium">Comissão</th>
                 </tr></thead>
-                <tbody>{team.map((person, index) => (
-                  <tr key={person.id} className="border-t border-border-subtle">
-                    <td className="py-3 pr-2"><span className="mr-2 text-ink-muted tabular-nums">{String(index + 1).padStart(2, "0")}</span><span className="font-medium text-ink">{person.name}</span></td>
-                    <td className="py-3 text-right font-medium text-ink tabular-nums">{fmtMoney(person.revenueInCents)}</td>
-                    <td className="py-3 text-right text-ink-secondary tabular-nums">{fmtNumber(person.appointmentsCount)}</td>
-                    <td className="py-3 text-right text-ink-secondary tabular-nums">{fmtMoney(person.commissionInCents)}</td>
-                  </tr>
-                ))}</tbody>
+                <tbody>{team.map((person, index) => {
+                  const share = Math.max(0.04, Math.min(1, person.revenueInCents / teamMaxRevenue));
+                  return (
+                    <tr key={person.id} className="border-t border-border-subtle">
+                      <td className="py-3 pr-2">
+                        <div className="flex items-center">
+                          <span className="mr-2 text-ink-muted tabular-nums">{String(index + 1).padStart(2, "0")}</span>
+                          <span className="font-medium text-ink">{person.name}</span>
+                        </div>
+                        <div className="mt-1.5 h-1 w-full max-w-36 overflow-hidden rounded-full bg-subtle">
+                          <div
+                            data-motion-bar="rank"
+                            className="h-full w-full origin-left rounded-full bg-accent/70 transition-transform duration-300"
+                            style={{ transform: `scaleX(${share})` }}
+                          />
+                        </div>
+                      </td>
+                      <td className="py-3 text-right font-medium text-ink tabular-nums">{fmtMoney(person.revenueInCents)}</td>
+                      <td className="py-3 text-right text-ink-secondary tabular-nums">{fmtNumber(person.appointmentsCount)}</td>
+                      <td className="py-3 text-right text-ink-secondary tabular-nums">{fmtMoney(person.commissionInCents)}</td>
+                    </tr>
+                  );
+                })}</tbody>
               </table>
             </div>
           )}

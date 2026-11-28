@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -19,6 +19,7 @@ import {
 import { getCurrencyFormatter } from "@/lib/format";
 import { usePrivacy } from "@/lib/privacy-context";
 import { maskCurrency } from "@/components/ui/sensitive-value";
+import { useBarGrow, useReveal } from "@/lib/motion";
 
 interface ExecutiveKpisSectionProps {
   from: string;
@@ -30,6 +31,11 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
   const [data, setData] = useState<ExecutiveDashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [rankingTab, setRankingTab] = useState<"services" | "professionals">("services");
+  const kpiCardsRef = useRef<HTMLDivElement | null>(null);
+  const splitBarRef = useRef<HTMLDivElement | null>(null);
+
+  useReveal(kpiCardsRef, { ready: Boolean(data), y: 8, stagger: 0.04, maxItems: 8 });
+  useBarGrow(splitBarRef, { axis: "x", duration: 0.4, stagger: 0.05, ready: Boolean(data) });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -90,9 +96,9 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
       </div>
 
       {/* Linha 1: 3 KPIs Executivos */}
-      <div className="grid gap-4 md:grid-cols-3">
+      <div ref={kpiCardsRef} className="grid gap-4 md:grid-cols-3">
         {/* Card 1: Receita Avulsa vs. MRR do Clube VIP */}
-        <article className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs space-y-3">
+        <article data-motion-reveal className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs space-y-3">
           <div className="flex items-start justify-between gap-2">
             <div>
               <p className="text-xs font-semibold text-ink-secondary">Receita Avulsa vs. MRR Clube VIP</p>
@@ -105,14 +111,16 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
             </span>
           </div>
 
-          <div className="h-2 w-full overflow-hidden rounded-full bg-subtle flex">
+          <div ref={splitBarRef} className="h-2 w-full overflow-hidden rounded-full bg-subtle flex">
             <div
-              className="h-full bg-[var(--status-warning)] transition-[width] duration-200"
+              data-motion-bar
+              className="h-full origin-left bg-[var(--status-warning)]"
               style={{ width: `${clubPct}%` }}
               title={`MRR Clube VIP: ${clubPct}%`}
             />
             <div
-              className="h-full bg-accent transition-[width] duration-200"
+              data-motion-bar
+              className="h-full origin-left bg-accent"
               style={{ width: `${avulsaPct}%` }}
               title={`Receita Avulsa: ${avulsaPct}%`}
             />
@@ -137,7 +145,7 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
         </article>
 
         {/* Card 2: Conversão de Sinais Anti-No-Show */}
-        <article className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs space-y-3">
+        <article data-motion-reveal className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs space-y-3">
           <div className="flex items-start justify-between gap-2">
             <div>
               <p className="text-xs font-semibold text-ink-secondary">Conversão de Sinais Anti-No-Show</p>
@@ -164,7 +172,7 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
         </article>
 
         {/* Card 3: Taxa de Comparecimento (VIP vs. Avulsos) */}
-        <article className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs space-y-3">
+        <article data-motion-reveal className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs space-y-3">
           <div className="flex items-start justify-between gap-2">
             <div>
               <p className="text-xs font-semibold text-ink-secondary">Taxa de Comparecimento</p>

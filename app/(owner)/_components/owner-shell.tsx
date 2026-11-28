@@ -121,9 +121,9 @@ function QuickCreateDropdown({
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
           <div
             role="menu"
-            className={`absolute ${
-              align === "right" ? "right-0" : "left-0"
-            } top-full mt-1.5 z-40 w-56 rounded-xl border border-border-subtle bg-surface p-1.5 shadow-xl text-xs space-y-0.5`}
+            className={`${
+              align === "right" ? "motion-popover right-0" : "motion-popover-left left-0"
+            } absolute top-full mt-1.5 z-40 w-56 rounded-xl border border-border-subtle bg-surface p-1.5 shadow-xl text-xs space-y-0.5`}
           >
             <Link
               href="/owner/appointments?action=new-appointment"
@@ -615,10 +615,10 @@ export function OwnerShell({ children }: { children: ReactNode }) {
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs"
+            className="motion-overlay fixed inset-0 bg-black/60 backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="owner-sidebar relative z-10 flex h-full w-72 max-w-[85vw] flex-col border-r border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-primary)] shadow-2xl animate-in slide-in-from-left duration-200 [&_a]:cursor-pointer [&_button]:cursor-pointer">
+          <aside className="owner-sidebar motion-drawer-left relative z-10 flex h-full w-72 max-w-[85vw] flex-col border-r border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-primary)] shadow-2xl [&_a]:cursor-pointer [&_button]:cursor-pointer">
             <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-3 py-2">
               <span className="truncate text-xs font-semibold text-ink-secondary">
                 {session.company.companyName}
@@ -739,39 +739,42 @@ export function OwnerShell({ children }: { children: ReactNode }) {
                         aria-hidden="true"
                       />
                     </button>
-                    {expanded && (
-                      <div className="ml-4 mt-1 space-y-1 border-l border-[var(--border-subtle)] py-1 pl-2.5">
-                        {group.items.map((item, index) => {
-                          const itemActive = Boolean(
-                            item.href && isActive(item.href),
-                          );
-                          return item.href ? (
-                            <Link
-                              key={`${group.key}-${item.label}-${index}`}
-                              href={item.href}
-                              onClick={() => setMobileMenuOpen(false)}
-                              aria-current={itemActive ? "page" : undefined}
-                              className={`relative flex min-h-10 items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                                itemActive ? sidebarActive : sidebarInactive
-                              }`}
-                            >
-                              {itemActive && sidebarActiveBar}
-                              <span className="truncate">{item.label}</span>
-                            </Link>
-                          ) : (
-                            <span
-                              key={`${group.key}-${item.label}-${index}`}
-                              className="flex min-h-9 items-center justify-between gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-muted"
-                            >
-                              <span className="truncate">{item.label}</span>
-                              <span className="shrink-0 text-xs opacity-75">
-                                {product.comingSoon}
+                    <div className="motion-accordion" data-open={expanded} aria-hidden={!expanded}>
+                      <div>
+                        <div className="ml-4 mt-1 space-y-1 border-l border-[var(--border-subtle)] py-1 pl-2.5">
+                          {group.items.map((item, index) => {
+                            const itemActive = Boolean(
+                              item.href && isActive(item.href),
+                            );
+                            return item.href ? (
+                              <Link
+                                key={`${group.key}-${item.label}-${index}`}
+                                href={item.href}
+                                tabIndex={expanded ? undefined : -1}
+                                onClick={() => setMobileMenuOpen(false)}
+                                aria-current={itemActive ? "page" : undefined}
+                                className={`relative flex min-h-10 items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                                  itemActive ? sidebarActive : sidebarInactive
+                                }`}
+                              >
+                                {itemActive && sidebarActiveBar}
+                                <span className="truncate">{item.label}</span>
+                              </Link>
+                            ) : (
+                              <span
+                                key={`${group.key}-${item.label}-${index}`}
+                                className="flex min-h-9 items-center justify-between gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-muted"
+                              >
+                                <span className="truncate">{item.label}</span>
+                                <span className="shrink-0 text-xs opacity-75">
+                                  {product.comingSoon}
+                                </span>
                               </span>
-                            </span>
-                          );
-                        })}
+                            );
+                          })}
+                        </div>
                       </div>
-                    )}
+                    </div>
                   </div>
                 );
               })}
@@ -1030,7 +1033,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
                         sideOffset={14}
                         className="z-50"
                       >
-                        <Popover.Popup className="owner-sidebar max-h-[var(--available-height)] w-60 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-2 text-[var(--ink-primary)] shadow-lg outline-none">
+                        <Popover.Popup className="owner-sidebar motion-base-popover max-h-[var(--available-height)] w-60 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-2 text-[var(--ink-primary)] shadow-lg outline-none">
                           <Popover.Title className="px-2.5 py-2 text-xs font-semibold uppercase tracking-wide text-[var(--ink-secondary)]">
                             {group.label}
                           </Popover.Title>
@@ -1072,11 +1075,13 @@ export function OwnerShell({ children }: { children: ReactNode }) {
                       aria-hidden="true"
                     />
                   </button>
-                  {expanded && (
-                    <div className="ml-4 mt-1 space-y-1 border-l border-[var(--border-subtle)] py-1 pl-2.5">
-                      {items}
+                  <div className="motion-accordion" data-open={expanded} aria-hidden={!expanded}>
+                    <div>
+                      <div className="ml-4 mt-1 space-y-1 border-l border-[var(--border-subtle)] py-1 pl-2.5">
+                        {expanded ? items : null}
+                      </div>
                     </div>
-                  )}
+                  </div>
                 </div>
               );
             })}
@@ -1199,7 +1204,13 @@ export function OwnerShell({ children }: { children: ReactNode }) {
                 : "py-5 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:py-6 lg:pb-24"
             }`}
           >
-            {children}
+            {isAgendaPage ? (
+              children
+            ) : (
+              <div key={pathname} className="motion-page-enter">
+                {children}
+              </div>
+            )}
           </main>
         </div>
       </div>
