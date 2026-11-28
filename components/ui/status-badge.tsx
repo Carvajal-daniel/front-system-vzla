@@ -10,14 +10,6 @@ const dotColorClasses: Record<StatusTone, string> = {
   accent: "bg-accent",
 };
 
-const barBorderClasses: Record<StatusTone, string> = {
-  success: "border-l-[var(--status-success)]",
-  warning: "border-l-[var(--status-warning)]",
-  danger: "border-l-[var(--status-danger)]",
-  neutral: "border-l-border-strong",
-  accent: "border-l-accent",
-};
-
 export function appointmentStatusTone(status: AppointmentStatus): StatusTone {
   switch (status) {
     case "CONFIRMED":
@@ -84,13 +76,16 @@ export function StatusBadge({
     return (
       <span
         className={[
-          "inline-flex items-center rounded-md border border-border-subtle border-l-[3px] bg-surface px-2.5 py-0.5 text-xs font-semibold text-ink whitespace-nowrap",
-          barBorderClasses[tone],
+          "inline-flex items-center gap-1.5 rounded-md border border-border-subtle bg-surface px-2.5 py-0.5 text-xs font-semibold text-ink whitespace-nowrap",
           className,
         ]
           .filter(Boolean)
           .join(" ")}
       >
+        <span
+          aria-hidden="true"
+          className={`size-2 shrink-0 rounded-full ${dotColorClasses[tone]}`}
+        />
         {label}
       </span>
     );

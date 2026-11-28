@@ -289,11 +289,7 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
       {oauthBanner && (
         <div
           role={oauthBanner.type === "error" ? "alert" : "status"}
-          className={`flex items-start justify-between gap-3 rounded-2xl border border-border-subtle border-l-[3px] bg-surface p-4 text-sm text-ink ${
-            oauthBanner.type === "success"
-              ? "border-l-[var(--status-success)]"
-              : "border-l-[var(--status-danger)]"
-          }`}
+          className="flex items-start justify-between gap-3 rounded-2xl border border-border-subtle bg-surface p-4 text-sm text-ink"
         >
           <div className="flex items-start gap-2.5">
             {oauthBanner.type === "success" ? (
@@ -315,13 +311,7 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
       )}
 
       {/* Banner de Status Atual no Topo */}
-      <div
-        className={`rounded-2xl border border-border-subtle border-l-[3px] bg-surface p-5 shadow-xs transition-colors ${
-          status?.connected
-            ? "border-l-[var(--status-success)]"
-            : "border-l-[var(--status-warning)]"
-        }`}
-      >
+      <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs transition-colors">
         {loading ? (
           <div className="flex items-center gap-3 text-sm text-ink-secondary">
             <Loader2 className="size-4 animate-spin text-accent" aria-hidden />
@@ -410,7 +400,7 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
             </div>
 
             {isMpConnected ? (
-              <div className="space-y-1.5 rounded-xl border border-border-subtle border-l-[3px] border-l-[var(--status-success)] bg-subtle/50 p-3 text-xs">
+              <div className="space-y-1.5 rounded-xl border border-border-subtle bg-subtle/50 p-3 text-xs">
                 <p className="font-semibold text-ink">
                   {status?.accountLabel || "Conta vinculada via OAuth"}
                 </p>
@@ -491,7 +481,7 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
             </div>
 
             {isAsaasConnected ? (
-              <div className="space-y-1 rounded-xl border border-border-subtle border-l-[3px] border-l-[var(--status-success)] bg-subtle/50 p-3 text-xs">
+              <div className="space-y-1 rounded-xl border border-border-subtle bg-subtle/50 p-3 text-xs">
                 <p className="font-semibold text-ink">
                   {status?.accountLabel || "Conta Asaas ativa"}
                 </p>
@@ -603,10 +593,10 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
 
       {/* Card Modo Sandbox (Testes) */}
       <div
-        className={`flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between ${
+        className={`flex flex-col gap-3 rounded-2xl border bg-surface p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between ${
           highlightFallbackOptions && !isSandboxActive
-            ? "border-l-[3px] border-l-accent"
-            : ""
+            ? "border-border-strong bg-subtle/40"
+            : "border-border-subtle"
         }`}
       >
         <div className="flex items-start gap-3">

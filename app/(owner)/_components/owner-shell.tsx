@@ -510,12 +510,11 @@ export function OwnerShell({ children }: { children: ReactNode }) {
     },
   ];
   const mobileItems = [
-    { href: "/owner/dashboard", label: "Dashboard", icon: ChartNoAxesCombined },
+    { href: "/owner/dashboard", label: locale === "es" ? "Panel" : "Painel", icon: ChartNoAxesCombined },
     { href: "/owner/appointments", label: product.agenda, icon: CalendarDays },
     { href: "/owner/finance", label: product.overviewReceipts, icon: Receipt },
     { href: "/owner/clients", label: product.clients, icon: Users },
-    { href: "/owner/team", label: product.team, icon: Users },
-    { href: "/owner/settings", label: product.settings, icon: Settings },
+    { href: "/owner/settings", label: "Config.", icon: Settings },
   ];
 
   const isActive = (href: string) => {
@@ -585,7 +584,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
       data-theme={mode}
       className={[
         mode === "dark" ? "dark" : "",
-        "dashboard-shell min-h-dvh flex flex-col bg-canvas text-ink transition-colors duration-200",
+        "dashboard-shell min-h-dvh flex flex-col overflow-x-clip bg-canvas text-ink transition-colors duration-200",
         isAgendaPage ? "h-dvh overflow-hidden" : "",
       ]
         .filter(Boolean)
@@ -631,7 +630,9 @@ export function OwnerShell({ children }: { children: ReactNode }) {
             <Link
               href="/owner/appointments"
               aria-current={isAgendaPage ? "page" : undefined}
-              className={`hidden sm:inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+              aria-label={product.agenda}
+              title={product.agenda}
+              className={`inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2 text-xs font-semibold transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent min-[390px]:min-w-0 min-[390px]:px-2.5 sm:min-h-9 sm:px-3 ${
                 isAgendaPage
                   ? "border-border-strong bg-subtle text-ink shadow-xs"
                   : "border-border-subtle bg-surface text-ink-secondary hover:border-border-strong hover:text-ink"
@@ -641,10 +642,10 @@ export function OwnerShell({ children }: { children: ReactNode }) {
                 className={`size-4 shrink-0 ${isAgendaPage ? "text-accent" : ""}`}
                 aria-hidden="true"
               />
-              <span>{product.agenda}</span>
+              <span className="hidden min-[390px]:inline">{product.agenda}</span>
             </Link>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-2">
             {!isAgendaPage && (
               <>
                 <span className="sm:hidden">
@@ -687,8 +688,8 @@ export function OwnerShell({ children }: { children: ReactNode }) {
             className="motion-overlay fixed inset-0 bg-black/60 backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="owner-sidebar motion-drawer-left relative z-10 flex h-full w-72 max-w-[85vw] flex-col border-r border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-primary)] shadow-2xl [&_a]:cursor-pointer [&_button]:cursor-pointer">
-            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-3 py-2">
+          <aside className="owner-sidebar motion-drawer-left relative z-10 flex h-full w-[min(86vw,320px)] flex-col border-r border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-primary)] shadow-2xl [&_a]:cursor-pointer [&_button]:cursor-pointer">
+            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3">
               <span className="truncate text-xs font-semibold text-ink-secondary">
                 {session.company.companyName}
               </span>
@@ -703,19 +704,19 @@ export function OwnerShell({ children }: { children: ReactNode }) {
             </div>
 
             {/* Bloco 1: Assistente + WhatsApp */}
-            <div className="space-y-2 border-b border-[var(--border-subtle)] p-2.5">
+            <div className="space-y-3 border-b border-[var(--border-subtle)] p-4">
               <Link
                 href="/owner/copiloto"
                 onClick={() => setMobileMenuOpen(false)}
                 aria-current={copilotoActive ? "page" : undefined}
-                className={`relative flex min-h-11 items-center gap-2.5 rounded-xl border px-2.5 text-sm font-semibold transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                className={`flex min-h-12 items-center gap-3 rounded-xl border p-2 text-sm font-semibold transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                   copilotoActive
                     ? "border-[var(--border-strong)] bg-subtle text-ink shadow-xs"
                     : "border-[var(--border-subtle)] bg-surface text-ink hover:bg-subtle/70"
                 }`}
               >
-                <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-border-subtle bg-subtle text-accent">
-                  <Sparkles className="size-[18px]" aria-hidden="true" />
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-border-subtle bg-subtle text-accent">
+                  <Sparkles className="size-5" aria-hidden="true" />
                 </span>
                 <span className="min-w-0 flex-1 truncate">{navLabels.assistant}</span>
               </Link>
@@ -767,13 +768,13 @@ export function OwnerShell({ children }: { children: ReactNode }) {
             </div>
 
             {/* Bloco 2: Navegação por setores no Drawer Mobile */}
-            <nav className="flex-1 space-y-4 overflow-y-auto px-2.5 py-3">
+            <nav className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
               {navSections.map((section, sectionIdx) => (
                 <div
                   key={section.key}
                   className={
                     sectionIdx > 0
-                      ? "space-y-2 border-t border-[var(--border-subtle)] pt-3"
+                      ? "space-y-2 border-t border-[var(--border-subtle)] pt-4"
                       : "space-y-2"
                   }
                 >
@@ -791,7 +792,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
                             href={entry.href}
                             onClick={() => setMobileMenuOpen(false)}
                             aria-current={active ? "page" : undefined}
-                            className={`flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-[color,background-color,transform] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                            className={`flex min-h-12 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-[color,background-color,transform] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                               active ? sidebarActive : sidebarInactive
                             }`}
                           >
@@ -822,7 +823,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
                               )
                             }
                             aria-expanded={expanded}
-                            className={`flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-[color,background-color,transform] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                            className={`flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium transition-[color,background-color,transform] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                               isSelected ? sidebarActive : sidebarInactive
                             }`}
                           >
@@ -891,12 +892,12 @@ export function OwnerShell({ children }: { children: ReactNode }) {
               ))}
             </nav>
 
-            <div className="space-y-2 border-t border-[var(--border-subtle)] p-2.5">
+            <div className="shrink-0 space-y-2 border-t border-[var(--border-subtle)] p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
               <Link
                 href="/owner/settings"
                 onClick={() => setMobileMenuOpen(false)}
                 title={`${session.name} (${session.email})`}
-                className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-lg border border-transparent bg-subtle/60 px-2.5 py-2 transition-[color,background-color] hover:bg-subtle cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                className="flex min-h-12 min-w-0 items-center gap-2.5 rounded-lg border border-transparent bg-subtle/60 px-3 py-2 transition-[color,background-color] hover:bg-subtle cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
                 {session.avatarUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -942,8 +943,8 @@ export function OwnerShell({ children }: { children: ReactNode }) {
           className="owner-sidebar hidden overflow-hidden border-r border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-primary)] lg:fixed lg:top-14 lg:bottom-0 lg:z-30 lg:flex lg:flex-col [&_a]:cursor-pointer [&_button]:cursor-pointer"
         >
           {/* Bloco 1: Assistente + WhatsApp */}
-          <div className="space-y-2 border-b border-[var(--border-subtle)] p-2.5">
-            {/* Assistente: linha própria neutra com sparkle no acento, sem selo e sem barra lateral */}
+          <div className={`space-y-2 border-b border-[var(--border-subtle)] ${collapsed ? "p-3" : "p-2.5"}`}>
+            {/* Assistente: tile 40x40 (44x44 no toque), radius uniforme, fundo neutro elevado, ícone 20px no acento */}
             <Link
               href="/owner/copiloto"
               onClick={() => setFlyout(null)}
@@ -953,7 +954,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
               className={`flex items-center rounded-xl border text-sm font-semibold transition-[color,background-color] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                 collapsed
                   ? "mx-auto size-11 justify-center p-0"
-                  : "min-h-10 gap-2.5 px-2.5"
+                  : "min-h-11 gap-2.5 p-1.5 pr-3"
               } ${
                 copilotoActive
                   ? "border-[var(--border-strong)] bg-subtle text-ink shadow-xs"
@@ -961,13 +962,13 @@ export function OwnerShell({ children }: { children: ReactNode }) {
               }`}
             >
               <span
-                className={`grid shrink-0 place-items-center rounded-lg text-accent ${
+                className={`grid shrink-0 place-items-center rounded-xl text-accent ${
                   collapsed
                     ? "size-10 bg-subtle"
-                    : "size-7 border border-border-subtle bg-subtle"
+                    : "size-10 border border-border-subtle bg-subtle"
                 }`}
               >
-                <Sparkles className={collapsed ? "size-5" : "size-[18px]"} aria-hidden="true" />
+                <Sparkles className="size-5" aria-hidden="true" />
               </span>
               {!collapsed && (
                 <span className="min-w-0 flex-1">{navLabels.assistant}</span>
@@ -1320,8 +1321,8 @@ export function OwnerShell({ children }: { children: ReactNode }) {
           <main
             className={`w-full flex-1 px-3.5 sm:px-5 lg:px-6 ${
               isAgendaPage
-                ? "min-h-0 overflow-hidden pt-3 pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-4"
-                : "py-5 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:py-6 lg:pb-24"
+                ? "min-h-0 overflow-hidden pt-3 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-4"
+                : "py-5 pb-[calc(7.5rem+env(safe-area-inset-bottom))] lg:py-6 lg:pb-24"
             }`}
           >
             {isAgendaPage ? (
@@ -1335,12 +1336,12 @@ export function OwnerShell({ children }: { children: ReactNode }) {
         </div>
       </div>
 
-      {/* Bottom Bar Mobile com safe-area e 6 atalhos principais */}
+      {/* Bottom Bar Mobile com safe-area e 5 colunas iguais (ícone 22px + rótulo 12px sem truncar) */}
       <nav
         aria-label="Navegação móvel"
-        className="owner-sidebar fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border-subtle)] bg-[var(--surface-elevated)]/95 pb-[env(safe-area-inset-bottom)] text-[var(--ink-primary)] backdrop-blur-md lg:hidden shadow-lg"
+        className="owner-sidebar fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border-subtle)] bg-[var(--surface-elevated)]/95 px-1.5 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] text-[var(--ink-primary)] backdrop-blur-md lg:hidden shadow-lg"
       >
-        <div className="mx-auto grid w-full max-w-lg grid-cols-6">
+        <div className="mx-auto grid w-full max-w-lg grid-cols-5 gap-1">
           {mobileItems.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.href);
@@ -1350,23 +1351,17 @@ export function OwnerShell({ children }: { children: ReactNode }) {
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={[
-                  "relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-1 py-1.5 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent",
+                  "flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-xl border px-1 py-1.5 text-xs font-medium transition-[color,background-color] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent",
                   active
-                    ? "text-ink font-semibold"
-                    : "text-[var(--ink-secondary)] hover:text-ink",
+                    ? "border-[var(--border-strong)] bg-subtle text-ink font-semibold shadow-xs"
+                    : "border-transparent text-[var(--ink-secondary)] hover:text-ink",
                 ].join(" ")}
               >
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute top-0 h-0.5 w-8 rounded-full bg-accent"
-                  />
-                )}
                 <Icon
-                  className={`size-4.5 shrink-0 ${active ? "text-accent" : ""}`}
+                  className={`size-[22px] shrink-0 ${active ? "text-accent" : ""}`}
                   aria-hidden="true"
                 />
-                <span className="w-full truncate text-center leading-tight">
+                <span className="whitespace-nowrap text-center leading-none">
                   {item.label}
                 </span>
               </Link>

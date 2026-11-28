@@ -269,7 +269,7 @@ export function PlanUsagePopover() {
             </div>
 
             {isQuotaBlocked && (
-              <div className="flex items-start gap-2 rounded-lg border border-border-subtle border-l-[3px] border-l-[var(--status-danger)] bg-subtle/60 p-2.5 text-xs text-ink">
+              <div className="flex items-start gap-2 rounded-lg border border-border-subtle bg-subtle/60 p-2.5 text-xs text-ink">
                 <AlertCircle
                   className="mt-0.5 size-4 shrink-0 text-[var(--status-danger)]"
                   aria-hidden="true"
@@ -283,7 +283,7 @@ export function PlanUsagePopover() {
             )}
 
             {(isNearLimit || isOver80) && (
-              <div className="flex items-start gap-2 rounded-lg border border-border-subtle border-l-[3px] border-l-[var(--status-warning)] bg-subtle/60 p-2.5 text-xs text-ink">
+              <div className="flex items-start gap-2 rounded-lg border border-border-subtle bg-subtle/60 p-2.5 text-xs text-ink">
                 <AlertTriangle
                   className="mt-0.5 size-4 shrink-0 text-[var(--status-warning)]"
                   aria-hidden="true"

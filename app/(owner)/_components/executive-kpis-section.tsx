@@ -127,7 +127,7 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
           </div>
 
           <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded-xl border border-border-subtle border-l-[3px] border-l-[var(--status-warning)] bg-subtle/50 px-2.5 py-2">
+            <div className="rounded-xl border border-border-subtle bg-subtle/50 px-2.5 py-2">
               <p className="text-xs font-medium text-ink-secondary">
                 MRR Clube ({revenueSplit.activeSubscribersCount} ativos)
               </p>
@@ -163,7 +163,7 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
             <strong className="text-ink">{depositConversion.totalCharges}</strong> cobranças de sinal confirmadas no período.
           </p>
 
-          <div className="flex items-center justify-between rounded-xl border border-border-subtle border-l-[3px] border-l-[var(--status-success)] bg-canvas/40 px-3 py-2 text-xs">
+          <div className="flex items-center justify-between rounded-xl border border-border-subtle bg-canvas/40 px-3 py-2 text-xs">
             <span className="text-ink-secondary">Total recebido em sinais</span>
             <span className="font-bold tabular-nums text-ink">
               {fmt(depositConversion.totalDepositedInCents)}
@@ -184,7 +184,7 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
           </div>
 
           <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded-xl border border-border-subtle border-l-[3px] border-l-[var(--status-success)] bg-subtle/50 p-2.5">
+            <div className="rounded-xl border border-border-subtle bg-subtle/50 p-2.5">
               <p className="text-xs font-semibold text-ink">
                 Clube VIP
               </p>

@@ -23,7 +23,7 @@ export function FloatingAssistantButton() {
       href="/owner/copiloto"
       aria-label={`Abrir ${NAV_LABELS.assistant}`}
       title={NAV_LABELS.assistant}
-      className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 grid size-12 cursor-pointer select-none place-items-center rounded-full bg-accent text-accent-ink shadow-lg transition-[transform,opacity] duration-150 hover:opacity-95 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:right-6 lg:bottom-6"
+      className="fixed right-4 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-30 grid size-12 cursor-pointer select-none place-items-center rounded-full bg-accent text-accent-ink shadow-lg transition-[transform,opacity] duration-150 hover:opacity-95 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:right-6 lg:bottom-6"
     >
       <Sparkles className="size-5" strokeWidth={1.75} aria-hidden="true" />
     </Link>

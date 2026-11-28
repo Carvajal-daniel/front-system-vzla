@@ -217,7 +217,7 @@ export function WhatsAppConnectionWizard({
       {/* TELA DE SUCESSO QUANDO CONECTADO */}
       {isConnected ? (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          <div className="space-y-4 rounded-2xl border border-border-subtle border-l-[3px] border-l-[var(--status-success)] bg-subtle/40 p-5">
+          <div className="space-y-4 rounded-2xl border border-border-subtle bg-subtle/40 p-5">
             <div className="flex items-start gap-3">
               <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-border-subtle bg-surface text-ink-secondary">
                 <CheckCircle2 size={20} aria-hidden="true" />
@@ -360,7 +360,7 @@ export function WhatsAppConnectionWizard({
               onClick={() => setSelectedMode("AI")}
               className={`group flex flex-col justify-between rounded-2xl border p-5 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                 selectedMode === "AI"
-                  ? "border-border-strong border-l-[3px] border-l-accent bg-subtle shadow-xs"
+                  ? "border-border-strong bg-subtle shadow-xs"
                   : "border-border-subtle bg-surface hover:border-border-strong"
               }`}
             >
@@ -413,7 +413,7 @@ export function WhatsAppConnectionWizard({
               onClick={() => setSelectedMode("REMINDERS_ONLY")}
               className={`group flex flex-col justify-between rounded-2xl border p-5 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                 selectedMode === "REMINDERS_ONLY"
-                  ? "border-border-strong border-l-[3px] border-l-accent bg-subtle shadow-xs"
+                  ? "border-border-strong bg-subtle shadow-xs"
                   : "border-border-subtle bg-surface hover:border-border-strong"
               }`}
             >
@@ -525,7 +525,7 @@ export function WhatsAppConnectionWizard({
           </div>
 
           {/* Aviso de boas práticas anti-bloqueio */}
-          <div className="space-y-3 rounded-2xl border border-border-subtle border-l-[3px] border-l-[var(--status-warning)] bg-subtle/60 p-4">
+          <div className="space-y-3 rounded-2xl border border-border-subtle bg-subtle/60 p-4">
             <div className="flex items-start gap-2.5">
               <ShieldAlert
                 size={18}
@@ -623,7 +623,7 @@ export function WhatsAppConnectionWizard({
                       />
                     </div>
                   ) : (
-                    <div className="flex items-center gap-2 rounded-xl border border-border-subtle border-l-[3px] border-l-[var(--status-warning)] bg-subtle/60 px-4 py-3 text-xs text-ink">
+                    <div className="flex items-center gap-2 rounded-xl border border-border-subtle bg-subtle/60 px-4 py-3 text-xs text-ink">
                       <AlertTriangle
                         size={15}
                         className="shrink-0 text-[var(--status-warning)]"

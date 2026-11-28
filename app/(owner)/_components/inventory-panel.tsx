@@ -208,7 +208,7 @@ export function InventoryPanel() {
         </Button>
       </div>
     </header>
-    {notice && <p role="status" className="rounded-lg border border-border-subtle border-l-[3px] border-l-accent bg-subtle px-4 py-2 text-sm font-medium text-ink">{notice}</p>}
+    {notice && <p role="status" className="rounded-lg border border-border-subtle bg-subtle px-4 py-2 text-sm font-medium text-ink">{notice}</p>}
     {summary ? <section className="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-label={f.summaryTitle}>
       <StockCard title={x.totalItems} icon={Package} value={number.format(summary.totalItems)} onClick={showAllItems} />
       <StockCard title={x.stockCost} icon={Wallet} value={money(summary.stockCostCents)} />
@@ -252,7 +252,7 @@ export function InventoryPanel() {
                   const critical = item.currentStock === 0;
                   const low = item.currentStock <= item.minStock;
                   const badge = critical ? "bg-[var(--status-danger-bg)] text-[var(--status-danger-ink)]"
-                    : low ? "border border-border-subtle border-l-[3px] border-l-[var(--status-warning)] bg-surface text-ink" : "border border-border-subtle border-l-[3px] border-l-[var(--status-success)] bg-surface text-ink";
+                    : low ? "border border-border-subtle bg-surface text-ink" : "border border-border-subtle bg-surface text-ink";
                   return <tr key={item.id}>
                     <th scope="row" className={tableCell + " font-semibold"}>
                       {item.name}{item.sku && <span className="mt-1 block font-normal text-ink-muted">{item.sku}</span>}

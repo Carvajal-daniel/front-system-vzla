@@ -663,7 +663,7 @@ export function NotificationsBell() {
                       className={
                         alert.isRead
                           ? "bg-surface"
-                          : "border-l-[3px] border-l-[var(--status-danger)] bg-surface"
+                          : "bg-subtle/40"
                       }
                     >
                       <div className="px-3.5 py-2.5 text-xs">
@@ -785,7 +785,7 @@ export function NotificationsBell() {
       {toastMessage && (
         <div
           role="status"
-          className="fixed bottom-20 right-4 z-50 rounded-xl border border-border-subtle border-l-[3px] border-l-accent bg-surface px-3.5 py-2.5 text-xs font-semibold text-ink shadow-lg lg:bottom-6"
+          className="fixed bottom-20 right-4 z-50 rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-xs font-semibold text-ink shadow-lg lg:bottom-6"
         >
           <StatusDot tone="accent" label={toastMessage} />
         </div>

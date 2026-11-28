@@ -713,7 +713,7 @@ export default function WhatsAppSettingsPage() {
             {showDatafy && (
               <div className="space-y-4 border-t border-border-subtle p-5">
                 {currentPlan === "TRIAL" && (
-                  <div className="rounded-xl border border-border-subtle border-l-[3px] border-l-[var(--status-warning)] bg-subtle/60 p-3.5 text-xs text-ink">
+                  <div className="rounded-xl border border-border-subtle bg-subtle/60 p-3.5 text-xs text-ink">
                     <p className="font-semibold">
                       {es
                         ? "Recurso recomendado para planes superiores"

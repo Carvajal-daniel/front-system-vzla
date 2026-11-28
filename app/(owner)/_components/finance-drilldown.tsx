@@ -106,7 +106,7 @@ export function FinanceDrilldown({ kind, data, money, revision, onClose, onPayme
         <DetailBlock title={x.expenseImpact}>
           <Values rows={expenses.byCategory.map(({ category, cashPaidCents }) => [f.expenseCategories[category], money(cashPaidCents)])} />
         </DetailBlock>
-        <p className="rounded-lg border border-border-subtle border-l-[3px] border-l-accent bg-subtle p-3 text-sm font-semibold text-ink">
+        <p className="rounded-lg border border-border-subtle bg-subtle p-3 text-sm font-semibold text-ink">
           {f.commissionDueOverview}{" "}<strong className="tabular-nums">{money(data.insights.unsettledCommissionInCents)}</strong>
         </p>
       </div> : <Values rows={[

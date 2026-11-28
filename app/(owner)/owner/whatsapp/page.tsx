@@ -788,8 +788,8 @@ export default function WhatsAppInboxPage() {
                               isInbound
                                 ? "rounded-tl-sm border border-border-subtle bg-subtle/70 text-ink"
                                 : isAi
-                                  ? "rounded-tr-sm border border-border-subtle border-l-[3px] border-l-accent bg-surface text-ink"
-                                  : "rounded-tr-sm border border-border-subtle border-l-[3px] border-l-border-strong bg-surface text-ink"
+                                  ? "rounded-tr-sm border border-border-strong bg-subtle text-ink"
+                                  : "rounded-tr-sm border border-border-subtle bg-surface text-ink"
                             }`}
                           >
                             <div className="mb-1 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-ink-secondary">

@@ -551,7 +551,7 @@ export default function OwnerCopilotPage() {
                   className={`max-w-[88%] whitespace-pre-wrap rounded-xl px-3.5 py-2.5 leading-relaxed ${
                     msg.sender === "user"
                       ? "bg-accent text-accent-ink font-medium"
-                      : "border border-border-subtle border-l-[3px] border-l-accent bg-surface text-ink"
+                      : "border border-border-subtle bg-surface text-ink"
                   }`}
                 >
                   {msg.sender === "bot" && (
@@ -630,7 +630,7 @@ export default function OwnerCopilotPage() {
         {chatError && (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-xl border border-border-subtle border-l-[3px] border-l-[var(--status-danger)] bg-subtle/60 p-3 text-xs text-ink"
+            className="flex items-start gap-2 rounded-xl border border-border-subtle bg-subtle/60 p-3 text-xs text-ink"
           >
             <AlertCircle className="mt-0.5 size-4 shrink-0 text-[var(--status-danger)]" aria-hidden="true" />
             <span>{chatError}</span>
@@ -744,7 +744,7 @@ export default function OwnerCopilotPage() {
           ) : insightsError ? (
             <div
               role="alert"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-subtle border-l-[3px] border-l-[var(--status-danger)] bg-surface p-4 text-xs text-ink"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-surface p-4 text-xs text-ink"
             >
               <span className="flex items-center gap-2">
                 <AlertCircle className="size-4 shrink-0 text-[var(--status-danger)]" aria-hidden="true" />
@@ -883,7 +883,7 @@ export default function OwnerCopilotPage() {
                 {!state?.loading && state?.error && (
                   <div
                     role="alert"
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle border-l-[3px] border-l-[var(--status-danger)] bg-subtle/50 p-3 text-xs text-ink"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-subtle/50 p-3 text-xs text-ink"
                   >
                     <span className="flex items-center gap-2">
                       <AlertCircle className="size-4 shrink-0 text-[var(--status-danger)]" aria-hidden="true" />
@@ -900,7 +900,7 @@ export default function OwnerCopilotPage() {
                 )}
 
                 {!state?.loading && !state?.error && state?.reply !== undefined && state.reply !== null && (
-                  <div className="rounded-xl border border-border-subtle border-l-[3px] border-l-accent bg-canvas/50 p-3.5 space-y-2">
+                  <div className="rounded-xl border border-border-subtle bg-canvas/50 p-3.5 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <StatusDot tone="accent" label="Resposta do Copiloto" />
                       <span className="text-xs text-ink-muted">
@@ -1004,7 +1004,7 @@ export default function OwnerCopilotPage() {
             {executeError && (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-xl border border-border-subtle border-l-[3px] border-l-[var(--status-danger)] bg-subtle/60 p-3 text-xs text-ink"
+                className="flex items-start gap-2 rounded-xl border border-border-subtle bg-subtle/60 p-3 text-xs text-ink"
               >
                 <AlertCircle className="mt-0.5 size-4 shrink-0 text-[var(--status-danger)]" aria-hidden="true" />
                 <span>{executeError}</span>

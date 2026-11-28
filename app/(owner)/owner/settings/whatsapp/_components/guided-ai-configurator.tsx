@@ -470,7 +470,7 @@ export function GuidedAiConfigurator({
                     }
                     className={`rounded-xl border p-3.5 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                       draft.recurringBehavior === "suggest_usual"
-                        ? "border-border-strong border-l-[3px] border-l-accent bg-subtle text-ink"
+                        ? "border-border-strong bg-subtle text-ink"
                         : "border-border-subtle bg-surface hover:border-border-strong"
                     }`}
                   >
@@ -497,7 +497,7 @@ export function GuidedAiConfigurator({
                     }
                     className={`rounded-xl border p-3.5 text-left transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                       draft.recurringBehavior === "ask_every_time"
-                        ? "border-border-strong border-l-[3px] border-l-accent bg-subtle text-ink"
+                        ? "border-border-strong bg-subtle text-ink"
                         : "border-border-subtle bg-surface hover:border-border-strong"
                     }`}
                   >
@@ -695,7 +695,7 @@ export function GuidedAiConfigurator({
                         key={opt.id}
                         className={`flex min-h-11 items-center gap-2.5 rounded-xl border px-3 py-2.5 text-xs font-medium cursor-pointer transition-colors sm:min-h-10 ${
                           checked
-                            ? "border-border-strong border-l-[3px] border-l-accent bg-subtle text-ink"
+                            ? "border-border-strong bg-subtle text-ink"
                             : "border-border-subtle bg-surface text-ink-secondary hover:bg-subtle/50"
                         }`}
                       >

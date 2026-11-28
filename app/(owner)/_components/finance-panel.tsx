@@ -478,7 +478,7 @@ export function FinancePanel() {
           </div>
 
           <div className="mt-4 grid grid-cols-2 gap-2 border-t border-border-subtle/60 pt-3">
-            <div className="rounded-xl border border-border-subtle border-l-[3px] border-l-[var(--status-success)] bg-subtle/50 p-2.5">
+            <div className="rounded-xl border border-border-subtle bg-subtle/50 p-2.5">
               <span className="text-xs font-semibold text-ink-secondary block">
                 {es ? "Cobrado (comandas filtradas)" : "Recebido (comandas filtradas)"}
               </span>
@@ -489,7 +489,7 @@ export function FinancePanel() {
               </span>
             </div>
 
-            <div className="rounded-xl border border-border-subtle border-l-[3px] border-l-[var(--status-danger)] bg-subtle/50 p-2.5">
+            <div className="rounded-xl border border-border-subtle bg-subtle/50 p-2.5">
               <span className="text-xs font-semibold text-ink-secondary block">
                 {es ? "Saldo Pendiente" : "Saldo Devedor (Fiado)"}
               </span>

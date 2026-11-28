@@ -93,7 +93,7 @@ export function OnlinePaymentSettingsPanel() {
         </div>
 
         {connectionStatus?.connected && enabled && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-subtle border-l-[3px] border-l-[var(--status-success)] bg-surface px-4 py-3 text-xs text-ink">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-surface px-4 py-3 text-xs text-ink">
             <div className="flex items-center gap-2 font-medium">
               <CheckCircle2 size={16} className="shrink-0 text-[var(--status-success)]" aria-hidden />
               <span>
@@ -251,7 +251,7 @@ export function OnlinePaymentSettingsPanel() {
               />
             </div>
 
-            <div className="rounded-xl border border-border-subtle border-l-[3px] border-l-[var(--status-warning)] bg-canvas/30 p-3 text-xs text-ink-secondary flex items-start gap-2">
+            <div className="rounded-xl border border-border-subtle bg-canvas/30 p-3 text-xs text-ink-secondary flex items-start gap-2">
               <AlertCircle size={15} className="shrink-0 text-[var(--status-warning)] mt-0.5" />
               <span>
                 Este aviso será exibido com destaque antes do cliente concluir a reserva no link público do seu salão.
