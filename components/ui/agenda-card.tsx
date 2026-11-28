@@ -23,8 +23,15 @@ import {
   Wallet,
   XCircle,
 } from "lucide-react";
-import { apiRequest } from "@/lib/api-client";
-import { isAppointmentPaid, isReadyToComplete, isUnpaidCompleted, whatsAppReminder } from "@/lib/agenda";
+import { toast } from "sonner";
+import { ApiError, apiRequest } from "@/lib/api-client";
+import {
+  buildWhatsAppReminderDraft,
+  dispatchInternalWhatsAppMessage,
+  isAppointmentPaid,
+  isReadyToComplete,
+  isUnpaidCompleted,
+} from "@/lib/agenda";
 import type { ReminderSettings } from "@/lib/company-settings";
 import { formatDateTimeInTimezone, formatPriceFromCents, formatTimeInTimezone } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
@@ -286,30 +293,55 @@ export function WhatsAppLink({
 }) {
   const { locale } = useLocale();
   const copy = agendaStrings(locale);
-  const link = whatsAppReminder(appointment, locale, timezone, "reminder", {
+  const [sending, setSending] = useState(false);
+  const draft = buildWhatsAppReminderDraft(appointment, locale, timezone, "reminder", {
     companyName,
     professionalName: person?.name,
     reminders,
     appUrl: bookingAppUrl,
   });
-  if (!link) return null;
+  if (!draft) return null;
+
+  const handleDispatch = async (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation();
+    if (sending) return;
+    setSending(true);
+    try {
+      await dispatchInternalWhatsAppMessage({
+        to: draft.phone,
+        content: draft.message,
+        originModule: "AGENDA",
+        purpose: "REMINDER",
+        contactName: appointment.clientName,
+      });
+      toast.success("Lembrete enviado via WhatsApp interno!");
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível enviar a mensagem pelo WhatsApp interno.",
+      );
+    } finally {
+      setSending(false);
+    }
+  };
+
   return (
-    <a
-      href={link}
-      target="_blank"
-      rel="noopener noreferrer"
+    <button
+      type="button"
+      disabled={sending}
       title={copy.whatsapp}
       aria-label={copy.whatsapp}
       data-agenda-quick-action
-      onClick={(event) => event.stopPropagation()}
+      onClick={(event) => void handleDispatch(event)}
       className={
         glyphOnly
-          ? "relative z-10 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-[#25D366] transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-accent"
-          : "relative z-10 grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg border border-border-subtle bg-surface text-[#25D366] transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-accent"
+          ? "relative z-10 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-[#25D366] transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-accent"
+          : "relative z-10 grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg border border-border-subtle bg-surface text-[#25D366] transition-colors hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-accent"
       }
     >
       <WhatsAppIcon className="size-3.5" />
-    </a>
+    </button>
   );
 }
 
@@ -563,12 +595,54 @@ export function AgendaAppointmentDetails({
   const formattedSchedule = formatScheduledDateTime(appointment.startsAt, timezone, locale);
   const blockedFinishMessage = `Disponível apenas após a data e horário agendados (${formattedSchedule})`;
 
-  const whatsAppLink = whatsAppReminder(appointment, locale, timezone, "reminder", {
+  const whatsAppDraft = buildWhatsAppReminderDraft(appointment, locale, timezone, "reminder", {
     companyName: props.companyName,
     professionalName: person?.name,
     reminders: props.reminders,
     appUrl: props.bookingAppUrl,
   });
+  const [whatsAppModalOpen, setWhatsAppModalOpen] = useState(false);
+  const [whatsAppDraftText, setWhatsAppDraftText] = useState("");
+  const [whatsAppSending, setWhatsAppSending] = useState(false);
+  const [whatsAppError, setWhatsAppError] = useState("");
+
+  const openWhatsAppComposer = () => {
+    if (!whatsAppDraft) return;
+    setWhatsAppDraftText(whatsAppDraft.message);
+    setWhatsAppError("");
+    setWhatsAppModalOpen(true);
+  };
+
+  const handleSendInternalWhatsApp = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!whatsAppDraft || whatsAppSending) return;
+    const text = whatsAppDraftText.trim();
+    if (!text) {
+      setWhatsAppError("Digite a mensagem antes de enviar.");
+      return;
+    }
+    setWhatsAppSending(true);
+    setWhatsAppError("");
+    try {
+      await dispatchInternalWhatsAppMessage({
+        to: whatsAppDraft.phone,
+        content: text,
+        originModule: "AGENDA",
+        purpose: "REMINDER",
+        contactName: appointment.clientName,
+      });
+      toast.success("Mensagem enviada via WhatsApp interno!");
+      setWhatsAppModalOpen(false);
+    } catch (err) {
+      setWhatsAppError(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível enviar a mensagem pelo WhatsApp interno.",
+      );
+    } finally {
+      setWhatsAppSending(false);
+    }
+  };
 
   const handleCompleteAndInvoice = () => {
     if (!Number.isNaN(startsAtMs) && Date.now() < startsAtMs) return;
@@ -629,17 +703,17 @@ export function AgendaAppointmentDetails({
           </button>
         )}
 
-        {/* Secundário outline: Enviar WhatsApp (não verde sólido grande) */}
-        {whatsAppLink && (
-          <a
-            href={whatsAppLink}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-subtle bg-surface px-3.5 text-xs font-semibold text-ink transition-colors hover:border-border-strong hover:bg-subtle focus-visible:outline-2 focus-visible:outline-accent sm:min-h-10"
+        {/* Secundário outline: Enviar WhatsApp interno via MessagingService */}
+        {whatsAppDraft && (
+          <button
+            type="button"
+            disabled={busy || whatsAppSending}
+            onClick={openWhatsAppComposer}
+            className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-subtle bg-surface px-3.5 text-xs font-semibold text-ink transition-colors hover:border-border-strong hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-accent sm:min-h-10"
           >
             <WhatsAppIcon className="size-4 text-[#25D366]" />
             <span>Enviar WhatsApp</span>
-          </a>
+          </button>
         )}
 
         {/* Menu "⋯": Editar, Cliente Faltou, Cancelar (com confirmação), Histórico */}
@@ -942,6 +1016,61 @@ export function AgendaAppointmentDetails({
           </p>
         )}
       </div>
+
+      {whatsAppModalOpen && whatsAppDraft && (
+        <AgendaDialog
+          centered
+          title="Enviar WhatsApp (Interno)"
+          closeDisabled={whatsAppSending}
+          onClose={() => setWhatsAppModalOpen(false)}
+        >
+          <form onSubmit={(e) => void handleSendInternalWhatsApp(e)} className="space-y-3">
+            <div className="rounded-xl border border-border-subtle bg-subtle/40 px-3 py-2 text-xs text-ink-secondary">
+              Destinatário: <strong className="text-ink">{appointment.clientName}</strong>{" "}
+              <span className="font-mono">({whatsAppDraft.phone})</span>
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="agenda-internal-whatsapp-msg" className="text-xs font-semibold text-ink">
+                Mensagem
+              </label>
+              <textarea
+                id="agenda-internal-whatsapp-msg"
+                rows={4}
+                value={whatsAppDraftText}
+                onChange={(e) => setWhatsAppDraftText(e.target.value)}
+                disabled={whatsAppSending}
+                className="w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-sm text-ink outline-none focus-visible:border-accent"
+              />
+            </div>
+            {whatsAppError && (
+              <p
+                role="alert"
+                className="rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] p-2.5 text-xs text-[var(--status-danger-ink)]"
+              >
+                {whatsAppError}
+              </p>
+            )}
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={whatsAppSending}
+                onClick={() => setWhatsAppModalOpen(false)}
+                className="min-h-10 cursor-pointer rounded-xl border border-border-subtle bg-surface px-3.5 text-xs font-semibold text-ink hover:bg-subtle disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={whatsAppSending || !whatsAppDraftText.trim()}
+                className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-ink hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <WhatsAppIcon className="size-3.5" />
+                <span>{whatsAppSending ? "Enviando..." : "Enviar agora"}</span>
+              </button>
+            </div>
+          </form>
+        </AgendaDialog>
+      )}
 
       {registerModalOpen && (
         <AgendaDialog

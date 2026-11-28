@@ -43,6 +43,7 @@ import type { PhoneCountryCode, PublicAvailabilityResponse } from "@/lib/types/p
 import type { Service, ServiceCollaboratorsResponse } from "@/lib/types/service";
 import type { Collaborator } from "@/lib/types/team";
 import { useWaitlist } from "@/lib/use-waitlist";
+import { loyaltyApi, type LoyaltyRewardDTO } from "@/lib/loyalty-api";
 import { useCompanySettings } from "@/lib/use-company-settings";
 import type { ClubSubscription } from "@/lib/online-payments";
 import { AgendaBlockForm } from "./agenda-block-form";
@@ -162,7 +163,37 @@ export function AgendaEditor({
 
   const [savingAppointment, setSavingAppointment] = useState(false);
   const [appointmentError, setAppointmentError] = useState("");
+  const [overrideReason, setOverrideReason] = useState("");
+  const [availableLoyaltyRewards, setAvailableLoyaltyRewards] = useState<LoyaltyRewardDTO[]>([]);
+  const [selectedLoyaltyRewardId, setSelectedLoyaltyRewardId] = useState<string>("");
   const [refreshAvailability, setRefreshAvailability] = useState(0);
+  const isStartedAppointment = Boolean(
+    appointment && Date.parse(appointment.startsAt) <= Date.now(),
+  );
+
+  // Etapa 4: Consulta prêmios de fidelidade disponíveis (EARNED) pelo telefone do cliente ao agendar.
+  useEffect(() => {
+    if (appointment) return;
+    const digits = stripNonDigits(phone);
+    if (digits.length < 8) {
+      setAvailableLoyaltyRewards([]);
+      setSelectedLoyaltyRewardId("");
+      return;
+    }
+    const controller = new AbortController();
+    const formatted = formatPhoneToE164(country, phone);
+    void loyaltyApi
+      .getClientAvailableRewards(formatted, controller.signal)
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        const earned = (res.rewards ?? []).filter((r) => r.status === "EARNED");
+        setAvailableLoyaltyRewards(earned);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setAvailableLoyaltyRewards([]);
+      });
+    return () => controller.abort();
+  }, [appointment, country, phone]);
 
   const [links, setLinks] = useState<Result<string[]>>({ key: "" });
   const [availability, setAvailability] = useState<Result<string[]>>({ key: "" });
@@ -417,8 +448,19 @@ export function AgendaEditor({
     const recurrenceNote = isRecurring ? `\n[Recorrência]: ${recurrenceInterval}` : "";
     const combinedNotes = `${notes.trim()}${extraServicesNote}${recurrenceNote}`.trim();
 
+    if (isStartedAppointment && overrideReason.trim().length < 5) {
+      setAppointmentError(
+        "Este atendimento já iniciou. Informe o motivo obrigatório do ajuste (mínimo 5 caracteres).",
+      );
+      return;
+    }
+
     const payload: CreateAppointmentPayload | RescheduleAppointmentPayload = appointment
-      ? { startsAt: time, collaboratorId: personId }
+      ? {
+          startsAt: time,
+          collaboratorId: personId,
+          ...(isStartedAppointment ? { overrideReason: overrideReason.trim() } : {}),
+        }
       : {
           serviceId,
           collaboratorId: personId,
@@ -437,6 +479,13 @@ export function AgendaEditor({
           body: payload,
         },
       );
+      if (!appointment && selectedLoyaltyRewardId) {
+        try {
+          await loyaltyApi.reserveReward(selectedLoyaltyRewardId, saved.id);
+        } catch {
+          // Mantém o agendamento criado mesmo se a reserva do prêmio falhar.
+        }
+      }
       toast.success(
         appointment
           ? "Agendamento reprogramado com sucesso!"
@@ -445,12 +494,14 @@ export function AgendaEditor({
       onSaved(saved);
     } catch (failure) {
       setAppointmentError(
-        failure instanceof ApiError &&
-          /^Appointment must start on a \d+-minute boundary\.$/.test(failure.message)
-          ? copy.slotBoundary
-          : failure instanceof ApiError && failure.status === 409
-            ? t.common.noAvailableSlotsForDay
-            : t.errors.networkDescription,
+        failure instanceof ApiError && failure.status === 422
+          ? failure.message
+          : failure instanceof ApiError &&
+              /^Appointment must start on a \d+-minute boundary\.$/.test(failure.message)
+            ? copy.slotBoundary
+            : failure instanceof ApiError && failure.status === 409
+              ? t.common.noAvailableSlotsForDay
+              : t.errors.networkDescription,
       );
       setTime("");
       setRefreshAvailability((value) => value + 1);
@@ -766,6 +817,32 @@ export function AgendaEditor({
               <span>{locale === "es" ? "Saldo pendiente" : "Saldo devedor"} · {formatPriceFromCents(pendingDebt, locale, company.currency)}</span>
             </div>
           )}
+          {!appointment && availableLoyaltyRewards.length > 0 && (
+            <div
+              role="status"
+              className="space-y-2 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200"
+            >
+              <p className="font-semibold">
+                🎁 Cliente possui {availableLoyaltyRewards.length} prêmio
+                {availableLoyaltyRewards.length > 1 ? "s" : ""} disponível:{" "}
+                {availableLoyaltyRewards[0]?.rewardName}
+              </p>
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-ink">
+                <input
+                  type="checkbox"
+                  checked={Boolean(selectedLoyaltyRewardId)}
+                  onChange={(e) =>
+                    setSelectedLoyaltyRewardId(
+                      e.target.checked ? (availableLoyaltyRewards[0]?.id ?? "") : "",
+                    )
+                  }
+                  className="size-4 accent-accent"
+                />
+                Reservar este prêmio de fidelidade para este agendamento
+              </label>
+            </div>
+          )}
+
           {!appointment && activeClientSubscription && (
             <div role="status" className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
               <Crown aria-hidden="true" size={16} className="shrink-0" />
@@ -988,6 +1065,32 @@ export function AgendaEditor({
                 </label>
               </div>
             </>
+          )}
+
+          {isStartedAppointment && (
+            <div className="space-y-1.5 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3">
+              <label
+                htmlFor="agenda-override-reason"
+                className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300"
+              >
+                <ShieldAlert size={15} className="shrink-0" aria-hidden="true" />
+                <span>Override de Administrador — Motivo obrigatório (atendimento já iniciado)</span>
+              </label>
+              <textarea
+                id="agenda-override-reason"
+                rows={2}
+                required
+                minLength={5}
+                maxLength={500}
+                value={overrideReason}
+                onChange={(event) => setOverrideReason(event.target.value)}
+                placeholder="Ex.: Ajuste excepcional solicitado pelo cliente devido a atraso operacional..."
+                className={field}
+              />
+              <p className="text-xs text-ink-secondary">
+                Esta alteração será gravada no log de auditoria com data, responsável e motivo.
+              </p>
+            </div>
           )}
 
           {appointmentError && (

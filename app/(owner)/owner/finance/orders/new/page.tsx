@@ -664,21 +664,29 @@ export default function NewOrderPage() {
     if (!defaultProd) return;
     const price = defaultProd.salePriceCents || defaultProd.costPriceCents;
 
-    setItems((prev) => [
-      ...prev,
-      {
-        id: `line_${Date.now()}_${Math.random().toString(36).substring(2, 5)}`,
-        type: "PRODUCT",
-        itemId: defaultProd.id,
-        name: defaultProd.name,
-        // Padrão: Venda da Empresa (Sem comissão) quando em modo avulso, ou primeiro profissional
-        collaboratorId: saleMode === "WALK_IN" ? "" : (safeCollaborators[0]?.id || ""),
-        quantity: 1,
-        unitPriceCents: price,
-        commissionPercentage: saleMode === "WALK_IN" ? 0 : 10,
-        subtotalCents: price,
-      },
-    ]);
+    setItems((prev) => {
+      // Prioriza o profissional vinculado ao serviço da comanda (ou agendamento de origem) como vendedor padrão do produto
+      const serviceCollabId =
+        prev.find((it) => it.type === "SERVICE" && it.collaboratorId)?.collaboratorId ??
+        prev.find((it) => it.collaboratorId)?.collaboratorId ??
+        "";
+      const defaultCollabId =
+        serviceCollabId || (saleMode === "WALK_IN" ? "" : (safeCollaborators[0]?.id || ""));
+      return [
+        ...prev,
+        {
+          id: `line_${Date.now()}_${Math.random().toString(36).substring(2, 5)}`,
+          type: "PRODUCT",
+          itemId: defaultProd.id,
+          name: defaultProd.name,
+          collaboratorId: defaultCollabId,
+          quantity: 1,
+          unitPriceCents: price,
+          commissionPercentage: defaultCollabId ? 10 : 0,
+          subtotalCents: price,
+        },
+      ];
+    });
   };
 
   const handleAddTipLine = () => {
@@ -1545,7 +1553,10 @@ export default function NewOrderPage() {
       </form>
       {showMobileSummary && <div className="fixed inset-0 z-50 flex items-end bg-black/40 lg:hidden" role="presentation" onClick={() => setShowMobileSummary(false)}><section role="dialog" aria-modal="true" aria-label={copy.paymentSummary} onClick={(event) => event.stopPropagation()} className="w-full rounded-t-2xl border border-border-subtle bg-surface p-5 pb-[calc(env(safe-area-inset-bottom)+6rem)]"><div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-semibold">{copy.paymentSummary}</h2><button type="button" onClick={() => setShowMobileSummary(false)} className="min-h-11 cursor-pointer px-3 text-sm">{isEs ? "Cerrar" : "Fechar"}</button></div><p className="flex justify-between text-sm"><span>{copy.subtotal}</span><span className="tabular-nums">{formatPriceFromCents(subtotalCents, locale, currency)}</span></p><p className="mt-3 flex justify-between text-lg font-semibold"><span>{copy.totalOrder}</span><span className="tabular-nums">{formatPriceFromCents(totalCents, locale, currency)}</span></p><p className="mt-2 flex justify-between text-sm"><span>{copy.paidAmount}</span><span className="tabular-nums">{formatPriceFromCents(totalPaidCents, locale, currency)}</span></p><p className="mt-2 flex justify-between text-sm"><span>{copy.remainingAmount}</span><span className="tabular-nums">{formatPriceFromCents(remainingCents, locale, currency)}</span></p></section></div>}
       {onlinePix && <PixChargeDialog request={onlinePix.request}
-        onClose={() => { setOnlinePix(null); router.push("/owner/finance"); }}
+        onClose={() => {
+          // Nunca redireciona para fora da comanda ao fechar ou ocorrer erro no modal de Pix, preservando 100% do estado
+          setOnlinePix(null);
+        }}
         onConfirmed={() => {
           if (onlinePix.loyaltyCode && program.autoPointOnCompletion) {
             addPoints(onlinePix.request.clientId, 1, `Pontuação da comanda ${onlinePix.loyaltyCode}`);

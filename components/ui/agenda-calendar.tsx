@@ -428,7 +428,9 @@ export function AgendaTimeGrid({
   function handleEventPointerDown(e: React.PointerEvent, appointment: Appointment) {
     if (!isOwner || !blocksReady || e.button !== 0 || dragPendingRef.current) return;
     if ((e.target as Element).closest("[data-agenda-quick-action]")) return;
+    // Trava operacional: bloqueia arraste de atendimentos finalizados/cancelados/no-show ou que já iniciaram (startsAt <= now).
     if (appointment.status !== "PENDING" && appointment.status !== "CONFIRMED") return;
+    if (Date.parse(appointment.startsAt) <= (now || Date.now())) return;
     setHoveredSlot(null);
     setHoveredEvent(null);
     const pointerId = e.pointerId;
@@ -808,11 +810,23 @@ export function AgendaTimeGrid({
                       </div>;
                     }
                     const isBeingDragged = dragState?.appointment.id === row.id;
-                    const isDraggable = isOwner && (row.status === "PENDING" || row.status === "CONFIRMED");
+                    const isTerminalStatus =
+                      row.status === "COMPLETED" ||
+                      row.status === "CANCELED" ||
+                      row.status === "NO_SHOW";
+                    const hasStarted = Date.parse(row.startsAt) <= (now || Date.now());
+                    const isStartedLocked = isOwner && !isTerminalStatus && hasStarted;
+                    const isDraggable = isOwner && !isTerminalStatus && !hasStarted;
                     return (
                       <div
                         key={row.id}
                         data-agenda-event-wrapper={row.id}
+                        data-agenda-locked={isStartedLocked || isTerminalStatus || undefined}
+                        title={
+                          isStartedLocked
+                            ? "Não é possível mover um atendimento que já iniciou"
+                            : undefined
+                        }
                         onPointerDown={(e) => handleEventPointerDown(e, row)}
                         onPointerEnter={(e) => {
                           if (dragState) return;
@@ -833,7 +847,13 @@ export function AgendaTimeGrid({
                         }}
                         className={`absolute z-10 px-0.5 select-none transition-opacity ${
                           isBeingDragged ? "opacity-35 pointer-events-none" : ""
-                        } ${isDraggable ? "group/agenda-drag cursor-pointer active:cursor-grabbing" : ""} ${isDraggable && dayPeople ? "touch-none" : ""}`}
+                        } ${
+                          isDraggable
+                            ? "group/agenda-drag cursor-pointer active:cursor-grabbing"
+                            : isStartedLocked
+                              ? "cursor-not-allowed"
+                              : ""
+                        } ${isDraggable && dayPeople ? "touch-none" : ""}`}
                         style={position}
                       >
                         {renderBlock(row, isWeekView || end - start <= 30)}

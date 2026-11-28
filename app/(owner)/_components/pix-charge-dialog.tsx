@@ -122,7 +122,21 @@ export function PixChargeDialog({ request, onClose, onConfirmed }: {
             : (es ? "Escanea el QR o comparte el código Pix." : "Escaneie o QR Code ou compartilhe o código Pix.")}</DialogDescription>
         </DialogHeader>
         {!charge && !error && <p role="status" className="flex items-center gap-2 py-4 text-ink-secondary"><Loader2 className="size-4 motion-safe:animate-spin" aria-hidden />{es ? "Generando Pix…" : "Gerando Pix…"}</p>}
-        {error && <div className="space-y-3"><p role="alert" className="text-[var(--status-danger-ink)]">{error}</p><Button type="button" variant="outline" onClick={() => { setError(""); setAttempt((n) => n + 1); }}>{es ? "Reintentar" : "Tentar novamente"}</Button></div>}
+        {error && (
+          <div className="space-y-3">
+            <p role="alert" className="rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] p-3 text-sm text-[var(--status-danger-ink)]">
+              {error}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" variant="outline" className="cursor-pointer" onClick={() => { setError(""); setAttempt((n) => n + 1); }}>
+                {es ? "Reintentar" : "Tentar novamente"}
+              </Button>
+              <Button type="button" variant="ghost" className="cursor-pointer" onClick={onClose}>
+                {es ? "Cerrar" : "Fechar"}
+              </Button>
+            </div>
+          </div>
+        )}
         {charge && <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-subtle px-4 py-3">
             <div><p className="text-xs text-ink-secondary">{es ? "Importe de la cobranza" : "Valor da cobrança"}</p><p className="text-xl font-semibold tabular-nums">{formatPriceFromCents(charge.amountCents, locale, "BRL")}</p></div>

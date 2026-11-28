@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowRight, QrCode, Receipt, Sparkles, Wallet, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Banknote, ChevronDown, CreditCard, Landmark, Plus, QrCode, Receipt, Sparkles, User, Wallet, X } from "lucide-react";
 import { PaidBadge } from "@/components/ui/agenda-status";
 import { useSession } from "@/components/ui/auth-guard";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { isAppointmentPaid } from "@/lib/agenda";
 import { formatDateTimeInTimezone, formatPriceFromCents, getTodayIsoDateInTimezone } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { agendaStrings } from "@/lib/i18n/agenda";
+import { sendInternalWhatsApp } from "@/lib/internal-whatsapp";
 import { billingDocument, getBillingClients, paymentError, type BillingClient, type GatewaySettings, type PaymentProvider, type PixRequest } from "@/lib/online-payments";
 import { useCompanySettings } from "@/lib/use-company-settings";
 import type { Appointment } from "@/lib/types/appointment";
@@ -44,6 +45,29 @@ function currencyInput(cents: number) {
   return (Math.max(0, cents) / 100).toFixed(2);
 }
 
+// Formata mensagem do comprovante para envio exclusivo pelo MessagingService interno.
+function buildReceiptWhatsAppText(
+  receipt: PrintableReceiptData,
+  locale: Parameters<typeof formatPriceFromCents>[1],
+): string {
+  const isEs = locale === "es";
+  const money = (cents: number) => formatPriceFromCents(cents, locale, receipt.currency);
+  const itemsText = receipt.items
+    .map((item) => `• ${item.name} (${item.quantity}x): ${money(item.subtotalCents)}`)
+    .join("\n");
+  const balanceLine =
+    receipt.openInCents > 0
+      ? isEs
+        ? `\nSaldo pendiente: ${money(receipt.openInCents)}`
+        : `\nSaldo pendente: ${money(receipt.openInCents)}`
+      : "";
+
+  if (isEs) {
+    return `¡Hola ${receipt.clientName}! Aquí tienes tu comprobante ${receipt.receiptCode} de ${receipt.companyName}:\n\n${itemsText}\n\nTotal pagado: ${money(receipt.paidCents)}${balanceLine}\n\n¡Gracias por tu preferencia!`;
+  }
+  return `Olá ${receipt.clientName}! Segue o seu comprovante ${receipt.receiptCode} de ${receipt.companyName}:\n\n${itemsText}\n\nTotal pago: ${money(receipt.paidCents)}${balanceLine}\n\nObrigado pela preferência!`;
+}
+
 export function ReceiptDialog({ appointmentId, order, candidates = [], timezone, onClose, onChanged, closingOrder = false, allowOnlinePix = false }: {
   appointmentId?: string;
   order?: SavedFinanceOrder;
@@ -62,6 +86,7 @@ export function ReceiptDialog({ appointmentId, order, candidates = [], timezone,
   const dialog = useRef<HTMLDialogElement>(null);
   const [selected, setSelected] = useState(appointmentId ?? "");
   const [busy, setBusy] = useState(false);
+  const [sendingOrderWa, setSendingOrderWa] = useState(false);
   const [gateway, setGateway] = useState<GatewaySettings>();
   const [pixRequest, setPixRequest] = useState<PixRequest | null>(null);
   const showingPix = pixRequest !== null;
@@ -157,7 +182,25 @@ export function ReceiptDialog({ appointmentId, order, candidates = [], timezone,
           onClick={onClose} disabled={busy}><X aria-hidden="true" /></Button>
       </div>
       {orderReceiptData ? (
-        <PrintableReceipt data={orderReceiptData} />
+        <PrintableReceipt
+          data={orderReceiptData}
+          sendingWhatsApp={sendingOrderWa}
+          onSendWhatsApp={
+            orderReceiptData.clientPhone
+              ? () => {
+                  setSendingOrderWa(true);
+                  void sendInternalWhatsApp({
+                    to: orderReceiptData.clientPhone!,
+                    content: buildReceiptWhatsAppText(orderReceiptData, locale),
+                    originModule: "CLIENTS",
+                    purpose: "INDIVIDUAL",
+                    contactName: orderReceiptData.clientName,
+                    defaultCountry: timezone === "America/Caracas" ? "VE" : "BR",
+                  }).finally(() => setSendingOrderWa(false));
+                }
+              : undefined
+          }
+        />
       ) : (
         <>
           {!appointmentId && candidates.length > 0 && (
@@ -301,14 +344,32 @@ function ReceiptDetails({ data, companyInfo, appointment, professionalName, time
   const [otherMethod, setOtherMethod] = useState<PaymentMethod>("PIX");
   const [pixDocument, setPixDocument] = useState("");
   const [refund, setRefund] = useState<{ id: string; amount: string; reason: string; date: string } | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const idempotency = useRef<{ payload: string; key: string } | null>(null);
   const submitting = useRef(false);
   const [completedForClosure, setCompletedForClosure] = useState(false);
+  const [showPaymentForm, setShowPaymentForm] = useState(() => data.collectedInCents <= 0);
+  const [sendingReceiptWa, setSendingReceiptWa] = useState(false);
+  const prevCollectedRef = useRef(data.collectedInCents);
+
+  // Transiciona automaticamente para a Etapa B (Recibo) assim que um pagamento é confirmado.
+  useEffect(() => {
+    if (data.collectedInCents > prevCollectedRef.current && data.collectedInCents > 0) {
+      setShowPaymentForm(false);
+    } else if (data.collectedInCents <= 0) {
+      setShowPaymentForm(true);
+    }
+    prevCollectedRef.current = data.collectedInCents;
+  }, [data.collectedInCents]);
+
   const canChargePix = pixProvider !== "NONE" && data.currency === "BRL" && data.openInCents > 0 &&
     data.collectedInCents === 0 && !data.commissionPaidAt;
+  const showPixActions = canChargePix && method === "PIX";
+  const hasPayments = data.collectedInCents > 0;
+  const isReceiptStage = hasPayments && !showPaymentForm;
   const money = (cents: number) => formatPriceFromCents(cents, locale, data.currency);
   const localDate = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
 
@@ -383,6 +444,8 @@ function ReceiptDetails({ data, companyInfo, appointment, professionalName, time
   }
 
   async function startPix() {
+    // Auto-seleciona Pix imediatamente ao acionar "Gerar QR Code Pix"
+    setMethod("PIX");
     if (submitting.current || !canChargePix) return;
     const phone = appointment?.clientPhone.replace(/\D/g, "");
     if (!appointment || !phone) {
@@ -509,162 +572,353 @@ function ReceiptDetails({ data, companyInfo, appointment, professionalName, time
 
   return (
     <div className="space-y-4">
-      {/* Comprovante imprimível formatado */}
-      <PrintableReceipt data={printableData} />
+      {error && <p role="alert" className="no-print rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3 py-2 text-xs font-medium text-[var(--status-danger-ink)]">{error}</p>}
+      {notice && <p role="status" className="no-print rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-700 dark:text-emerald-300">{notice}</p>}
 
-      {/* Banner de Comanda Completa (oculto na impressão e oculto quando já pago/fechado para impedir cobrança duplicada) */}
-      {!isAppointmentPaid(data) && data.canCollect && data.openInCents > 0 && (
-        <div className="no-print flex items-center justify-between gap-3 rounded-xl border border-accent/30 bg-accent/10 p-3 text-xs">
-          <span className="text-ink">
-            {locale === "es"
-              ? "Para incluir productos, propina o más detalles en este cobro:"
-              : "Para incluir produtos, gorjeta ou mais detalhes nessa cobrança:"}
-          </span>
-          <Link
-            href={`/owner/finance/orders/new?appointmentId=${encodeURIComponent(data.appointmentId)}`}
-            onClick={onClose}
-            className="inline-flex cursor-pointer items-center gap-1 font-bold text-accent hover:underline shrink-0"
-          >
-            <span>{locale === "es" ? "Abrir Comanda Completa" : "Abrir Comanda Completa"}</span>
-            <ArrowRight size={13} />
-          </Link>
+      {isReceiptStage ? (
+        /* Etapa B — Comprovante / Recibo (exibido exclusivamente após pagamento confirmado) */
+        <div className="space-y-4">
+          <PrintableReceipt
+            data={printableData}
+            sendingWhatsApp={sendingReceiptWa}
+            onSendWhatsApp={
+              printableData.clientPhone
+                ? () => {
+                    setSendingReceiptWa(true);
+                    void sendInternalWhatsApp({
+                      to: printableData.clientPhone!,
+                      content: buildReceiptWhatsAppText(printableData, locale),
+                      originModule: "CLIENTS",
+                      purpose: "INDIVIDUAL",
+                      contactName: printableData.clientName,
+                      defaultCountry: timezone === "America/Caracas" ? "VE" : "BR",
+                    }).finally(() => setSendingReceiptWa(false));
+                  }
+                : undefined
+            }
+          />
+
+          {data.openInCents > 0 && data.canCollect && (
+            <div className="no-print flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs">
+              <span className="font-medium text-ink">
+                {locale === "es"
+                  ? `Saldo pendiente: ${money(data.openInCents)}`
+                  : `Saldo restante em aberto: ${money(data.openInCents)}`}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className={actionCursor}
+                onClick={() => {
+                  setAmount(currencyInput(data.openInCents));
+                  setShowPaymentForm(true);
+                }}
+              >
+                <Plus className="size-3.5" aria-hidden="true" />
+                {locale === "es" ? "Registrar pago restante" : "Registrar pagamento restante"}
+              </Button>
+            </div>
+          )}
+        </div>
+      ) : (
+        /* Etapa A — Registro de Pagamento (sem card de recibo antes da confirmação) */
+        <div className="no-print space-y-4">
+          {hasPayments && (
+            <div className="flex justify-start">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className={actionCursor}
+                onClick={() => setShowPaymentForm(false)}
+              >
+                <ArrowLeft className="size-3.5" aria-hidden="true" />
+                {locale === "es" ? "Volver al comprobante" : "Voltar ao comprovante"}
+              </Button>
+            </div>
+          )}
+
+          {/* Banner de Comanda Completa (oculto na impressão e oculto quando já pago/fechado para impedir cobrança duplicada) */}
+          {!isAppointmentPaid(data) && data.canCollect && data.openInCents > 0 && (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-accent/30 bg-accent/10 p-3 text-xs">
+              <span className="text-ink">
+                {locale === "es"
+                  ? "Para incluir productos, propina o más detalles en este cobro:"
+                  : "Para incluir produtos, gorjeta ou mais detalhes nessa cobrança:"}
+              </span>
+              <Link
+                href={`/owner/finance/orders/new?appointmentId=${encodeURIComponent(data.appointmentId)}`}
+                onClick={onClose}
+                className="inline-flex cursor-pointer items-center gap-1 font-bold text-accent hover:underline shrink-0"
+              >
+                <span>{locale === "es" ? "Abrir Comanda Completa" : "Abrir Comanda Completa"}</span>
+                <ArrowRight size={13} />
+              </Link>
+            </div>
+          )}
+
+          {/* Topo: Resumo compacto do cliente, serviço/profissional e cards de métricas */}
+          <div className="rounded-xl border border-border-subtle bg-subtle/50 p-3.5 space-y-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0 space-y-0.5">
+                <p className="flex items-center gap-1.5 text-sm font-semibold text-ink">
+                  <User className="size-4 shrink-0 text-accent" aria-hidden="true" />
+                  <span className="truncate">{data.clientName}</span>
+                </p>
+                <p className="text-xs text-ink-secondary">
+                  {data.serviceName}
+                  {professionalName ? ` · ${professionalName}` : ""}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full border border-border-subtle bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-ink-secondary">
+                  {t.status[completedForClosure ? "COMPLETED" : data.status]}
+                </span>
+                {isAppointmentPaid(data) && <PaidBadge label={agendaStrings(locale).paid} />}
+                {closingOrder && data.status === "CONFIRMED" && !completedForClosure && (
+                  <Button type="button" variant="outline" size="sm" className={actionCursor} disabled={sending}
+                    onClick={() => void completeForClosure()}>
+                    {agendaStrings(locale).completeForClosure}
+                  </Button>
+                )}
+              </div>
+            </div>
+            {data.historical && <p className="text-xs text-ink-muted">{f.legacy}</p>}
+
+            <dl className="grid gap-2 text-xs tabular-nums sm:grid-cols-3">
+              <div className="rounded-xl border border-border-subtle bg-surface p-2.5">
+                <dt className="text-[11px] font-medium text-ink-secondary">{f.gross}</dt>
+                <dd className="mt-1 text-base font-bold text-ink">{money(data.netInCents)}</dd>
+              </div>
+              <div className="rounded-xl border border-border-subtle bg-surface p-2.5">
+                <dt className="text-[11px] font-medium text-ink-secondary">{f.collected}</dt>
+                <dd className="mt-1 text-base font-bold text-emerald-600 dark:text-emerald-400">
+                  {money(data.collectedInCents)}
+                </dd>
+              </div>
+              <div className={`rounded-xl border p-2.5 ${
+                (data.retainedInCents || data.openInCents) > 0
+                  ? "border-accent/40 bg-accent/10"
+                  : "border-border-subtle bg-surface"
+              }`}>
+                <dt className="text-[11px] font-medium text-ink-secondary">
+                  {data.retainedInCents ? f.retained : f.outstanding}
+                </dt>
+                <dd className={`mt-1 text-base font-bold ${
+                  (data.retainedInCents || data.openInCents) > 0 ? "text-accent" : "text-ink"
+                }`}>
+                  {money(data.retainedInCents || data.openInCents)}
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          {/* Previsão de fidelidade */}
+          {data.openInCents > 0 && (
+            <div className="flex items-center gap-1.5 rounded-lg bg-surface-subtle px-3 py-2 text-xs text-ink-secondary">
+              <Sparkles size={13} className="text-amber-500" />
+              <span>
+                {locale === "es" ? (
+                  <>Este pago generará <strong className="text-ink">{Math.round(data.openInCents / 100)} puntos</strong> de fidelidad para el cliente.</>
+                ) : (
+                  <>Este pagamento gerará <strong className="text-ink">{Math.round(data.openInCents / 100)} pontos</strong> de fidelidade para o cliente.</>
+                )}
+              </span>
+            </div>
+          )}
+          {data.retainedInCents > 0 && <p className="text-xs text-ink-muted">{f.retainedHint}</p>}
+          {data.canCollect && !refund && (
+            <form onSubmit={submitReceipt} className="space-y-3.5 rounded-xl border border-border-subtle bg-surface p-3.5">
+              <fieldset disabled={sending} className="space-y-3.5">
+                {/* Seleção visual de Forma de Pagamento em Pills/Cards */}
+                <div className="space-y-1.5">
+                  <span className="block text-xs font-semibold text-ink-secondary">{f.method}</span>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label={f.method}>
+                    {paymentMethods.map((item) => {
+                      const selected = method === item;
+                      const MethodIcon =
+                        item === "PIX"
+                          ? QrCode
+                          : item === "CASH"
+                            ? Banknote
+                            : item === "CREDIT_CARD"
+                              ? CreditCard
+                              : Landmark;
+                      return (
+                        <button
+                          key={item}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          onClick={() => setMethod(item)}
+                          className={`flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border px-2.5 py-2.5 text-xs font-semibold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 ${
+                            selected
+                              ? "border-accent bg-accent/12 text-accent shadow-xs"
+                              : "border-border-subtle bg-subtle/40 text-ink-secondary hover:border-border-strong hover:text-ink"
+                          }`}
+                        >
+                          <MethodIcon className="size-4 shrink-0" aria-hidden="true" />
+                          <span className="truncate text-center leading-tight">{f.paymentMethods[item]}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="space-y-1 text-xs">
+                    <span className="font-medium text-ink-secondary">{f.amount} · {data.currency}</span>
+                    <Input required inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} className={control} />
+                  </label>
+                  <label className="space-y-1 text-xs">
+                    <span className="font-medium text-ink-secondary">{f.effectiveOn}</span>
+                    <Input required type="date" max={today} value={date} onChange={(event) => setDate(event.target.value)} className={choice} />
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-ink has-disabled:cursor-not-allowed">
+                    <input type="checkbox" className="cursor-pointer accent-accent disabled:cursor-not-allowed" checked={split} onChange={(event) => setSplit(event.target.checked)} />
+                    {f.split}
+                  </label>
+                  <Button type="button" size="sm" variant="outline" className={actionCursor} onClick={() => {
+                    if (split) setOtherAmount(currencyInput(data.openInCents - toCents(amount)));
+                    else setAmount(currencyInput(data.openInCents));
+                  }}>{f.useRemainder}</Button>
+                </div>
+
+                {split && (
+                  <div className="space-y-2.5 rounded-xl border border-border-subtle bg-subtle/40 p-3">
+                    <span className="block text-xs font-semibold text-ink-secondary">{f.secondMethod}</span>
+                    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4" role="radiogroup" aria-label={f.secondMethod}>
+                      {paymentMethods.map((item) => {
+                        const selected = otherMethod === item;
+                        const isSameAsPrimary = method === item;
+                        const MethodIcon =
+                          item === "PIX"
+                            ? QrCode
+                            : item === "CASH"
+                              ? Banknote
+                              : item === "CREDIT_CARD"
+                                ? CreditCard
+                                : Landmark;
+                        return (
+                          <button
+                            key={item}
+                            type="button"
+                            role="radio"
+                            aria-checked={selected}
+                            disabled={isSameAsPrimary}
+                            onClick={() => setOtherMethod(item)}
+                            className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-xs font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-40 ${
+                              selected && !isSameAsPrimary
+                                ? "border-accent bg-accent/12 text-accent"
+                                : "border-border-subtle bg-surface text-ink-secondary hover:border-border-strong hover:text-ink"
+                            }`}
+                          >
+                            <MethodIcon className="size-3.5 shrink-0" aria-hidden="true" />
+                            <span className="truncate">{f.paymentMethods[item]}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <label className="block space-y-1 text-xs">
+                      <span className="font-medium text-ink-secondary">{f.amount} · {data.currency}</span>
+                      <Input required inputMode="decimal" value={otherAmount} onChange={(event) => setOtherAmount(event.target.value)} className={control} />
+                    </label>
+                  </div>
+                )}
+              </fieldset>
+              {showPixActions && pixProvider === "ASAAS" && (
+                <label className="block space-y-1 text-xs">
+                  <span className="font-medium text-ink-secondary">{locale === "es" ? "CPF o CNPJ para Pix Online" : "CPF ou CNPJ para Pix Online"}</span>
+                  <Input inputMode="numeric" maxLength={18} value={pixDocument} disabled={sending}
+                    onChange={(event) => setPixDocument(event.target.value)} className={control} />
+                </label>
+              )}
+              <div className="flex flex-wrap gap-2 pt-1">
+                <Button type="submit" disabled={sending} className={actionCursor}>{sending ? t.common.saving : f.saveReceipt}</Button>
+                {showPixActions && <Button type="button" variant="outline" disabled={sending} className={actionCursor} onClick={() => void startPix()}>
+                  <QrCode aria-hidden="true" />
+                  {locale === "es" ? "Generar código QR Pix" : "Gerar QR Code Pix"}
+                </Button>}
+              </div>
+            </form>
+          )}
         </div>
       )}
 
-      <div className="no-print space-y-4">
-        <div>
-          <p className="text-sm font-semibold">{data.clientName} · {data.serviceName}</p>
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <span className="text-xs text-ink-secondary">{t.status[completedForClosure ? "COMPLETED" : data.status]}</span>
-            {isAppointmentPaid(data) && <PaidBadge label={agendaStrings(locale).paid} />}
-            {closingOrder && data.status === "CONFIRMED" && !completedForClosure && (
-              <Button type="button" variant="outline" size="sm" className={actionCursor} disabled={sending}
-                onClick={() => void completeForClosure()}>
-                {agendaStrings(locale).completeForClosure}
-              </Button>
-            )}
-          </div>
-          {data.historical && <p className="mt-1 text-xs text-ink-muted">{f.legacy}</p>}
-        </div>
-        <dl className="grid gap-2 rounded-xl bg-subtle p-3 text-xs tabular-nums sm:grid-cols-3">
-          {[[f.gross, data.netInCents], [f.collected, data.collectedInCents],
-            [data.retainedInCents ? f.retained : f.outstanding, data.retainedInCents || data.openInCents]].map(([label, value]) => (
-            <div key={label}><dt className="text-ink-secondary">{label}</dt><dd className="mt-1 text-sm font-semibold">{money(Number(value))}</dd></div>
-          ))}
-        </dl>
-
-        {/* Previsão de fidelidade */}
-        {data.openInCents > 0 && (
-          <div className="flex items-center gap-1.5 rounded-lg bg-surface-subtle px-3 py-2 text-xs text-ink-secondary">
-            <Sparkles size={13} className="text-amber-500" />
-            <span>
-              {locale === "es" ? (
-                <>Este pago generará <strong className="text-ink">{Math.round(data.openInCents / 100)} puntos</strong> de fidelidad para el cliente.</>
-              ) : (
-                <>Este pagamento gerará <strong className="text-ink">{Math.round(data.openInCents / 100)} pontos</strong> de fidelidade para o cliente.</>
-              )}
+      {/* Rodapé: Histórico colapsável e limpo de pagamentos e estornos */}
+      <div className="no-print">
+        <section aria-label={f.paymentHistory} className="rounded-xl border border-border-subtle bg-surface">
+          <button
+            type="button"
+            onClick={() => setHistoryOpen((prev) => !prev)}
+            aria-expanded={historyOpen || refund !== null}
+            className="flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs font-semibold text-ink hover:bg-subtle/60 rounded-xl transition-colors"
+          >
+            <span className="flex items-center gap-2">
+              <span>{f.paymentHistory}</span>
+              <span className="rounded-full bg-subtle px-2 py-0.5 text-[11px] font-semibold text-ink-secondary tabular-nums">
+                {data.receipts.length}
+              </span>
             </span>
-          </div>
-        )}
-        {data.retainedInCents > 0 && <p className="text-xs text-ink-muted">{f.retainedHint}</p>}
-        {error && <p role="alert" className="text-sm text-[var(--status-danger-ink)]">{error}</p>}
-        {notice && <p role="status" className="text-sm text-accent">{notice}</p>}
-        {data.canCollect && !refund && (
-          <form onSubmit={submitReceipt} className="space-y-3 rounded-xl border border-border-subtle p-3">
-            <fieldset disabled={sending} className="grid gap-3 sm:grid-cols-2">
-              <label className="space-y-1 text-xs"><span>{f.method}</span>
-                <select value={method} onChange={(event) => setMethod(event.target.value as PaymentMethod)} className={choice}>
-                  {paymentMethods.map((item) => <option key={item} value={item} className={optionCursor}>{f.paymentMethods[item]}</option>)}
-                </select>
-              </label>
-              <label className="space-y-1 text-xs"><span>{f.amount} · {data.currency}</span>
-                <Input required inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} className={control} />
-              </label>
-              <label className="space-y-1 text-xs"><span>{f.effectiveOn}</span>
-                <Input required type="date" max={today} value={date} onChange={(event) => setDate(event.target.value)} className={choice} />
-              </label>
-              <div className="flex flex-wrap items-end gap-2">
-                <Button type="button" size="sm" variant="outline" className={actionCursor} onClick={() => {
-                  if (split) setOtherAmount(currencyInput(data.openInCents - toCents(amount)));
-                  else setAmount(currencyInput(data.openInCents));
-                }}>{f.useRemainder}</Button>
-              </div>
-              <label className="flex cursor-pointer items-center gap-2 text-xs has-disabled:cursor-not-allowed sm:col-span-2">
-                <input type="checkbox" className="cursor-pointer accent-accent disabled:cursor-not-allowed" checked={split} onChange={(event) => setSplit(event.target.checked)} />{f.split}
-              </label>
-              {split && <>
-                <label className="space-y-1 text-xs"><span>{f.secondMethod}</span>
-                  <select value={otherMethod} onChange={(event) => setOtherMethod(event.target.value as PaymentMethod)} className={choice}>
-                    {paymentMethods.map((item) => <option key={item} value={item} disabled={method === item} className={optionCursor}>{f.paymentMethods[item]}</option>)}
-                  </select>
-                </label>
-                <label className="space-y-1 text-xs"><span>{f.amount} · {data.currency}</span>
-                  <Input required inputMode="decimal" value={otherAmount} onChange={(event) => setOtherAmount(event.target.value)} className={control} />
-                </label>
-              </>}
-            </fieldset>
-            {canChargePix && pixProvider === "ASAAS" && (
-              <label className="block space-y-1 text-xs">
-                <span>{locale === "es" ? "CPF o CNPJ para Pix Online" : "CPF ou CNPJ para Pix Online"}</span>
-                <Input inputMode="numeric" maxLength={18} value={pixDocument} disabled={sending}
-                  onChange={(event) => setPixDocument(event.target.value)} className={control} />
-              </label>
-            )}
-            <div className="flex flex-wrap gap-2">
-              <Button type="submit" disabled={sending} className={actionCursor}>{sending ? t.common.saving : f.saveReceipt}</Button>
-              {canChargePix && <Button type="button" variant="outline" disabled={sending} className={actionCursor} onClick={() => void startPix()}>
-                <QrCode aria-hidden="true" />
-                {locale === "es" ? "Generar código QR Pix" : "Gerar QR Code Pix"}
-              </Button>}
-            </div>
-          </form>
-        )}
-
-        <section aria-label={f.paymentHistory}>
-          <h3 className="text-sm font-semibold">{f.paymentHistory}</h3>
-          {!data.receipts.length ? <p className="mt-2 text-sm text-ink-muted">{f.historyEmpty}</p> : (
-            <ul className="mt-2 divide-y divide-border-subtle">
-              {data.receipts.map((item) => (
-                <li key={item.id} className="space-y-2 py-2.5 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                    <div>
-                      <p className="font-semibold">
-                        {item.reversesReceiptId ? f.refundRecorded : f.receiptRecorded} · {f.paymentMethods[item.method]}
-                      </p>
-                      <p className="mt-1 text-ink-muted">
-                        {localDate.format(new Date(item.effectiveOn))} · {f.recordedBy} {formatDateTimeInTimezone(item.recordedAt, timezone, locale)}
-                      </p>
-                      {item.reason && <p className="mt-1 text-ink-secondary">{item.reason}</p>}
-                    </div>
-                    <span className="font-semibold tabular-nums">{money(item.reversesReceiptId ? -item.amountInCents : item.amountInCents)}</span>
-                  </div>
-                  {item.refundableInCents > 0 && refund?.id !== item.id &&
-                    <Button type="button" size="sm" variant="outline" disabled={sending} className={actionCursor} onClick={() => setRefund({
-                      id: item.id, amount: currencyInput(item.refundableInCents), reason: "", date: today,
-                    })}>{f.refund}</Button>}
-                  {refund?.id === item.id && (
-                    <form className="space-y-2 rounded-lg border border-border-subtle p-3" onSubmit={submitRefund}>
-                      <p className="font-medium">{f.refundAvailable} · {money(item.refundableInCents)}</p>
-                      <fieldset disabled={sending} className="grid gap-2 sm:grid-cols-2">
-                        <label className="space-y-1"><span>{f.amount} · {data.currency}</span>
-                          <Input required inputMode="decimal" className={disabledCursor} value={refund.amount} onChange={(event) => setRefund({ ...refund, amount: event.target.value })} />
-                        </label>
-                        <label className="space-y-1"><span>{f.effectiveOn}</span>
-                          <Input required type="date" className={actionCursor} min={item.effectiveOn} max={today} value={refund.date} onChange={(event) => setRefund({ ...refund, date: event.target.value })} />
-                        </label>
-                        <label className="space-y-1 sm:col-span-2"><span>{f.refundReason}</span>
-                          <Input required maxLength={500} className={disabledCursor} value={refund.reason} onChange={(event) => setRefund({ ...refund, reason: event.target.value })} />
-                        </label>
-                      </fieldset>
-                      <div className="flex gap-2">
-                        <Button type="submit" disabled={sending} className={actionCursor}>{f.refund}</Button>
-                        <Button type="button" variant="outline" disabled={sending} className={actionCursor} onClick={() => setRefund(null)}>{t.common.cancel}</Button>
+            <ChevronDown
+              className={`size-4 text-ink-muted transition-transform ${historyOpen || refund !== null ? "rotate-180" : ""}`}
+              aria-hidden="true"
+            />
+          </button>
+          {(historyOpen || refund !== null) && (
+            <div className="border-t border-border-subtle px-3.5 pb-3 pt-2">
+              {!data.receipts.length ? <p className="text-xs text-ink-muted">{f.historyEmpty}</p> : (
+                <ul className="divide-y divide-border-subtle">
+                  {data.receipts.map((item) => (
+                    <li key={item.id} className="space-y-2 py-2.5 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                        <div>
+                          <p className="font-semibold">
+                            {item.reversesReceiptId ? f.refundRecorded : f.receiptRecorded} · {f.paymentMethods[item.method]}
+                          </p>
+                          <p className="mt-1 text-ink-muted">
+                            {localDate.format(new Date(item.effectiveOn))} · {f.recordedBy} {formatDateTimeInTimezone(item.recordedAt, timezone, locale)}
+                          </p>
+                          {item.reason && <p className="mt-1 text-ink-secondary">{item.reason}</p>}
+                        </div>
+                        <span className="font-semibold tabular-nums">{money(item.reversesReceiptId ? -item.amountInCents : item.amountInCents)}</span>
                       </div>
-                    </form>
-                  )}
-                </li>
-              ))}
-            </ul>
+                      {item.refundableInCents > 0 && refund?.id !== item.id &&
+                        <Button type="button" size="sm" variant="outline" disabled={sending} className={actionCursor} onClick={() => {
+                          setHistoryOpen(true);
+                          setRefund({
+                            id: item.id, amount: currencyInput(item.refundableInCents), reason: "", date: today,
+                          });
+                        }}>{f.refund}</Button>}
+                      {refund?.id === item.id && (
+                        <form className="space-y-2 rounded-lg border border-border-subtle p-3" onSubmit={submitRefund}>
+                          <p className="font-medium">{f.refundAvailable} · {money(item.refundableInCents)}</p>
+                          <fieldset disabled={sending} className="grid gap-2 sm:grid-cols-2">
+                            <label className="space-y-1"><span>{f.amount} · {data.currency}</span>
+                              <Input required inputMode="decimal" className={disabledCursor} value={refund.amount} onChange={(event) => setRefund({ ...refund, amount: event.target.value })} />
+                            </label>
+                            <label className="space-y-1"><span>{f.effectiveOn}</span>
+                              <Input required type="date" className={actionCursor} min={item.effectiveOn} max={today} value={refund.date} onChange={(event) => setRefund({ ...refund, date: event.target.value })} />
+                            </label>
+                            <label className="space-y-1 sm:col-span-2"><span>{f.refundReason}</span>
+                              <Input required maxLength={500} className={disabledCursor} value={refund.reason} onChange={(event) => setRefund({ ...refund, reason: event.target.value })} />
+                            </label>
+                          </fieldset>
+                          <div className="flex gap-2">
+                            <Button type="submit" disabled={sending} className={actionCursor}>{f.refund}</Button>
+                            <Button type="button" variant="outline" disabled={sending} className={actionCursor} onClick={() => setRefund(null)}>{t.common.cancel}</Button>
+                          </div>
+                        </form>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           )}
         </section>
       </div>

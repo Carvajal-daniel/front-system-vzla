@@ -232,7 +232,7 @@ export function PlanUsagePopover() {
 
         {isTrialPlan && (
           <Link
-            href="/owner/settings"
+            href="/configuracoes/meu-plano"
             className="hidden min-h-8 items-center gap-1.5 rounded-md bg-accent px-2.5 text-xs font-semibold text-accent-ink hover:bg-accent-hover transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent xl:inline-flex"
           >
             <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
@@ -319,7 +319,7 @@ export function PlanUsagePopover() {
             <p className="sr-only">{session.company.companyName}</p>
 
             <Link
-              href="/owner/settings"
+              href="/configuracoes/meu-plano"
               onClick={() => setOpen(false)}
               className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-accent px-3.5 text-xs font-semibold text-accent-ink hover:bg-accent-hover transition-colors shadow-xs cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-10"
             >

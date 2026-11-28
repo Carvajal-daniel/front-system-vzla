@@ -26,6 +26,11 @@ import { isUnpaidCompleted } from "@/lib/agenda";
 import { formatDateTimeInTimezone } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import {
+  notificationsApi,
+  type NotificationCategory,
+  type NotificationItemDTO,
+} from "@/lib/notifications-api";
+import {
   INSIGHTS_UPDATED_EVENT,
   intelligenceApi,
   type ProactiveInsightItem,
@@ -96,6 +101,12 @@ export function NotificationsBell() {
   const endpoint = isOwner ? "/appointments" : "/me/appointments";
 
   const [open, setOpen] = useState(false);
+  const [activeCategoryTab, setActiveCategoryTab] = useState<
+    "ALL" | NotificationCategory
+  >("ALL");
+  const [persistedNotifications, setPersistedNotifications] = useState<
+    NotificationItemDTO[]
+  >([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [unpaidCompleted, setUnpaidCompleted] = useState<Appointment[]>([]);
   const [unreadIds, setUnreadIds] = useState<Set<string>>(() => new Set());
@@ -244,6 +255,18 @@ export function NotificationsBell() {
     }
   }, [endpoint, playNewNotification, storageKey, t.notifications.newBookingToast]);
 
+  const pollPersistedNotifications = useCallback(async () => {
+    if (!isOwner) return;
+    try {
+      const res = await notificationsApi.list();
+      if (Array.isArray(res?.items)) {
+        setPersistedNotifications(res.items);
+      }
+    } catch {
+      // Falha silenciosa no polling
+    }
+  }, [isOwner]);
+
   useEffect(() => {
     installNotificationAudioUnlock();
     const onVisibilityChange = () => {
@@ -256,6 +279,7 @@ export function NotificationsBell() {
       void pollAppointments();
       void pollAiInsights();
       void pollOwnerAlerts();
+      void pollPersistedNotifications();
     };
     const initialTimer = window.setTimeout(run, 400);
     const interval = window.setInterval(run, POLL_INTERVAL_MS);
@@ -275,7 +299,7 @@ export function NotificationsBell() {
       window.removeEventListener(INSIGHTS_UPDATED_EVENT, onInsightsUpdated);
       window.removeEventListener(OWNER_ALERTS_UPDATED_EVENT, onOwnerAlertsUpdated);
     };
-  }, [pollAppointments, pollAiInsights, pollOwnerAlerts]);
+  }, [pollAppointments, pollAiInsights, pollOwnerAlerts, pollPersistedNotifications]);
 
   useEffect(() => {
     if (!open) return;
@@ -367,12 +391,47 @@ export function NotificationsBell() {
   const unreadOwnerAlertsCount = isOwner
     ? ownerAlerts.filter((item) => !item.isRead).length
     : 0;
-  const insightsTotalCount = isOwner ? aiPendingCount + unreadOwnerAlertsCount : 0;
-  const totalBadgeCount =
+  const unreadPersistedByCategory = useCallback(
+    (category: NotificationCategory) =>
+      persistedNotifications.filter((n) => n.category === category && !n.readAt)
+        .length,
+    [persistedNotifications],
+  );
+  const agendaTabCount =
     pendingConfirmation.length +
     awaitingConclusion.length +
-    openBalancesTotal +
-    insightsTotalCount;
+    unreadPersistedByCategory("AGENDA");
+  const financeTabCount = isOwner
+    ? openBalancesTotal + unreadPersistedByCategory("FINANCE")
+    : 0;
+  const loyaltyClientsTabCount = isOwner
+    ? unreadOwnerAlertsCount + unreadPersistedByCategory("LOYALTY_CLIENTS")
+    : 0;
+  const aiInsightsTabCount = isOwner
+    ? aiPendingCount + unreadPersistedByCategory("AI_INSIGHTS")
+    : 0;
+  const totalBadgeCount =
+    agendaTabCount +
+    financeTabCount +
+    loyaltyClientsTabCount +
+    aiInsightsTabCount;
+
+  const showAgendaSection =
+    activeCategoryTab === "ALL" || activeCategoryTab === "AGENDA";
+  const showFinanceSection =
+    isOwner && (activeCategoryTab === "ALL" || activeCategoryTab === "FINANCE");
+  const showLoyaltySection =
+    isOwner &&
+    (activeCategoryTab === "ALL" || activeCategoryTab === "LOYALTY_CLIENTS");
+  const showAiInsightsSection =
+    isOwner &&
+    (activeCategoryTab === "ALL" || activeCategoryTab === "AI_INSIGHTS");
+
+  const filteredPersisted = persistedNotifications
+    .filter(
+      (n) => activeCategoryTab === "ALL" || n.category === activeCategoryTab,
+    )
+    .slice(0, 10);
 
   const panelContent = (
     <>
@@ -401,89 +460,197 @@ export function NotificationsBell() {
         </div>
       </div>
 
+      {/* Etapa 6: Abas Categorizadas com filtragem estrita por slug/categoria e contadores sincronizados */}
+      <div
+        role="tablist"
+        aria-label="Categorias de notificações"
+        className="flex items-center gap-1 overflow-x-auto border-b border-border-subtle bg-canvas/50 px-2.5 py-1.5"
+      >
+        {(
+          [
+            { id: "ALL", slug: "todas", label: "Todas", count: totalBadgeCount },
+            { id: "AGENDA", slug: "agenda", label: "Agenda", count: agendaTabCount },
+            ...(isOwner
+              ? ([
+                  {
+                    id: "FINANCE",
+                    slug: "financeiro",
+                    label: "Financeiro",
+                    count: financeTabCount,
+                  },
+                  {
+                    id: "LOYALTY_CLIENTS",
+                    slug: "fidelidade-clientes",
+                    label: "Fidelidade & Clientes",
+                    count: loyaltyClientsTabCount,
+                  },
+                  {
+                    id: "AI_INSIGHTS",
+                    slug: "insights-ia",
+                    label: "Insights IA",
+                    count: aiInsightsTabCount,
+                  },
+                ] as const)
+              : []),
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.slug}
+            type="button"
+            role="tab"
+            data-tab-slug={tab.slug}
+            aria-selected={activeCategoryTab === tab.id}
+            onClick={() => {
+              setActiveCategoryTab(tab.id);
+              if (isOwner) {
+                void notificationsApi
+                  .list(tab.id === "ALL" ? undefined : tab.id)
+                  .then((res) => {
+                    if (tab.id === "ALL") {
+                      setPersistedNotifications(res.items);
+                    } else {
+                      setPersistedNotifications((prev) => [
+                        ...prev.filter((n) => n.category !== tab.id),
+                        ...res.items,
+                      ]);
+                    }
+                  })
+                  .catch(() => undefined);
+              }
+            }}
+            className={`inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+              activeCategoryTab === tab.id
+                ? "bg-accent text-accent-ink shadow-xs"
+                : "text-ink-secondary hover:bg-subtle hover:text-ink"
+            }`}
+          >
+            <span>{tab.label}</span>
+            {tab.count > 0 && (
+              <span
+                className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold tabular-nums ${
+                  activeCategoryTab === tab.id
+                    ? "bg-surface/20 text-accent-ink"
+                    : "bg-subtle text-ink"
+                }`}
+              >
+                {tab.count}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+
       <div className="flex-1 divide-y divide-border-subtle overflow-y-auto overscroll-contain sm:max-h-[70dvh]">
-        {/* 1. Agendamentos aguardando confirmação */}
-        <section aria-label="Agendamentos aguardando confirmação">
-          <div className="flex items-center justify-between gap-2 bg-subtle/40 px-3.5 py-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
-              <CalendarClock className="size-3.5 text-[var(--status-warning)]" aria-hidden="true" />
-              Agendamentos aguardando confirmação
-            </span>
-            <StatusBadge
-              tone={pendingConfirmation.length > 0 ? "warning" : "neutral"}
-              label={String(pendingConfirmation.length)}
-            />
+        {/* Notificações persistidas filtradas estritamente pela categoria da aba */}
+        {filteredPersisted.map((item) => (
+          <div
+            key={item.id}
+            className="flex items-start justify-between gap-2 px-3.5 py-2.5 text-xs hover:bg-subtle/40"
+          >
+            <div className="min-w-0 space-y-0.5">
+              <p className="font-semibold text-ink truncate">{item.title}</p>
+              <p className="text-ink-secondary line-clamp-2">{item.description}</p>
+            </div>
+            {item.actionUrl && (
+              <Link
+                href={item.actionUrl}
+                onClick={() => {
+                  void notificationsApi.markRead(item.id).catch(() => undefined);
+                  setOpen(false);
+                }}
+                className="shrink-0 rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] font-semibold text-accent hover:bg-subtle"
+              >
+                {item.actionLabel ?? "Abrir"}
+              </Link>
+            )}
           </div>
-          {pendingConfirmation.length === 0 ? (
-            <p className="px-3.5 py-2.5 text-xs text-ink-muted">
-              Nenhum agendamento pendente de confirmação.
-            </p>
-          ) : (
-            <ul className="divide-y divide-border-subtle/60">
-              {pendingConfirmation.map((appt) => (
-                <li key={appt.id}>
-                  <button
-                    type="button"
-                    onClick={() => handleSelectAppointment(appt.id)}
-                    className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-subtle/70"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold text-ink">{appt.clientName}</p>
-                      <p className="truncate text-ink-secondary">{appt.serviceNameSnapshot}</p>
-                      <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
-                        {formatDateTimeInTimezone(appt.startsAt, session.company.timezone, locale)}
-                      </p>
-                    </div>
-                    <ArrowRight className="size-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        ))}
 
-        {/* 2. Atendimentos encerrados aguardando conclusão */}
-        <section aria-label="Atendimentos encerrados aguardando conclusão">
-          <div className="flex items-center justify-between gap-2 bg-subtle/40 px-3.5 py-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
-              <Clock3 className="size-3.5 text-accent" aria-hidden="true" />
-              Atendimentos encerrados aguardando conclusão
-            </span>
-            <StatusBadge
-              tone={awaitingConclusion.length > 0 ? "accent" : "neutral"}
-              label={String(awaitingConclusion.length)}
-            />
-          </div>
-          {awaitingConclusion.length === 0 ? (
-            <p className="px-3.5 py-2.5 text-xs text-ink-muted">
-              Nenhum atendimento encerrado aguardando conclusão.
-            </p>
-          ) : (
-            <ul className="divide-y divide-border-subtle/60">
-              {awaitingConclusion.map((appt) => (
-                <li key={appt.id}>
-                  <button
-                    type="button"
-                    onClick={() => handleSelectAppointment(appt.id)}
-                    className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-subtle/70"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold text-ink">{appt.clientName}</p>
-                      <p className="truncate text-ink-secondary">{appt.serviceNameSnapshot}</p>
-                      <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
-                        {formatDateTimeInTimezone(appt.endsAt, session.company.timezone, locale)}
-                      </p>
-                    </div>
-                    <ArrowRight className="size-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        {/* 1. MÓDULO AGENDA: Agendamentos aguardando confirmação + Atendimentos encerrados aguardando conclusão */}
+        {showAgendaSection && (
+          <>
+            <section aria-label="Agendamentos aguardando confirmação">
+              <div className="flex items-center justify-between gap-2 bg-subtle/40 px-3.5 py-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
+                  <CalendarClock className="size-3.5 text-[var(--status-warning)]" aria-hidden="true" />
+                  Agendamentos aguardando confirmação
+                </span>
+                <StatusBadge
+                  tone={pendingConfirmation.length > 0 ? "warning" : "neutral"}
+                  label={String(pendingConfirmation.length)}
+                />
+              </div>
+              {pendingConfirmation.length === 0 ? (
+                <p className="px-3.5 py-2.5 text-xs text-ink-muted">
+                  Nenhum agendamento pendente de confirmação.
+                </p>
+              ) : (
+                <ul className="divide-y divide-border-subtle/60">
+                  {pendingConfirmation.map((appt) => (
+                    <li key={appt.id}>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectAppointment(appt.id)}
+                        className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-subtle/70"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-ink">{appt.clientName}</p>
+                          <p className="truncate text-ink-secondary">{appt.serviceNameSnapshot}</p>
+                          <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
+                            {formatDateTimeInTimezone(appt.startsAt, session.company.timezone, locale)}
+                          </p>
+                        </div>
+                        <ArrowRight className="size-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
 
-        {/* 3. Saldos em aberto (comandas aguardando fechamento + concluídos com saldo em aberto) */}
-        {isOwner && (
+            <section aria-label="Atendimentos encerrados aguardando conclusão">
+              <div className="flex items-center justify-between gap-2 bg-subtle/40 px-3.5 py-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
+                  <Clock3 className="size-3.5 text-accent" aria-hidden="true" />
+                  Atendimentos encerrados aguardando conclusão
+                </span>
+                <StatusBadge
+                  tone={awaitingConclusion.length > 0 ? "accent" : "neutral"}
+                  label={String(awaitingConclusion.length)}
+                />
+              </div>
+              {awaitingConclusion.length === 0 ? (
+                <p className="px-3.5 py-2.5 text-xs text-ink-muted">
+                  Nenhum atendimento encerrado aguardando conclusão.
+                </p>
+              ) : (
+                <ul className="divide-y divide-border-subtle/60">
+                  {awaitingConclusion.map((appt) => (
+                    <li key={appt.id}>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectAppointment(appt.id)}
+                        className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-subtle/70"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-ink">{appt.clientName}</p>
+                          <p className="truncate text-ink-secondary">{appt.serviceNameSnapshot}</p>
+                          <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
+                            {formatDateTimeInTimezone(appt.endsAt, session.company.timezone, locale)}
+                          </p>
+                        </div>
+                        <ArrowRight className="size-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </>
+        )}
+
+        {/* 2. MÓDULO FINANCEIRO: Exclusivamente comandas aguardando fechamento e saldos em aberto */}
+        {showFinanceSection && (
           <section aria-label="Saldos em aberto">
             <div className="flex items-center justify-between gap-2 bg-subtle/40 px-3.5 py-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
@@ -581,37 +748,27 @@ export function NotificationsBell() {
           </section>
         )}
 
-        {/* 4. Insights (Oportunidades IA + Alertas do Dono) */}
-        {isOwner && (
-          <section aria-label="Insights">
+        {/* 3. MÓDULO FIDELIDADE & CLIENTES: Exclusivamente alertas de clientes, avaliações e fidelidade */}
+        {showLoyaltySection && (
+          <section aria-label="Fidelidade e Clientes">
             <div className="flex items-center justify-between gap-2 bg-subtle/40 px-3.5 py-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
-                <Sparkles className="size-3.5 text-accent" aria-hidden="true" />
-                Insights
+                <Bell className="size-3.5 text-accent" aria-hidden="true" />
+                Fidelidade & Clientes
               </span>
-              <div className="flex items-center gap-2">
-                <StatusBadge
-                  tone={insightsTotalCount > 0 ? "accent" : "neutral"}
-                  label={String(insightsTotalCount)}
-                />
-                <Link
-                  href="/owner/copiloto"
-                  onClick={() => setOpen(false)}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline cursor-pointer"
-                >
-                  <span>Assistente</span>
-                  <ArrowRight className="size-3" aria-hidden="true" />
-                </Link>
-              </div>
+              <StatusBadge
+                tone={loyaltyClientsTabCount > 0 ? "accent" : "neutral"}
+                label={String(loyaltyClientsTabCount)}
+              />
             </div>
 
-            {ownerAlerts.length === 0 && aiInsights.length === 0 ? (
+            {ownerAlerts.length === 0 ? (
               <p className="px-3.5 py-2.5 text-xs text-ink-muted">
-                Nenhum insight ou alerta pendente no momento.
+                Nenhum alerta de fidelidade ou cliente no momento.
               </p>
             ) : (
               <ul className="divide-y divide-border-subtle/60">
-                {ownerAlerts.slice(0, 5).map((alert) => {
+                {ownerAlerts.slice(0, 6).map((alert) => {
                   const meta = OWNER_ALERT_META[alert.type];
                   const expanded = expandedAlertId === alert.id;
                   const score =
@@ -621,11 +778,7 @@ export function NotificationsBell() {
                   return (
                     <li
                       key={alert.id}
-                      className={
-                        alert.isRead
-                          ? "bg-surface"
-                          : "bg-subtle/40"
-                      }
+                      className={alert.isRead ? "bg-surface" : "bg-subtle/40"}
                     >
                       <div className="px-3.5 py-2.5 text-xs">
                         <button
@@ -686,8 +839,42 @@ export function NotificationsBell() {
                     </li>
                   );
                 })}
+              </ul>
+            )}
+          </section>
+        )}
 
-                {aiInsights.slice(0, 4).map((insight) => (
+        {/* 4. MÓDULO INSIGHTS IA: Exclusivamente insights proativos de IA */}
+        {showAiInsightsSection && (
+          <section aria-label="Insights IA">
+            <div className="flex items-center justify-between gap-2 bg-subtle/40 px-3.5 py-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
+                <Sparkles className="size-3.5 text-accent" aria-hidden="true" />
+                Insights IA
+              </span>
+              <div className="flex items-center gap-2">
+                <StatusBadge
+                  tone={aiInsightsTabCount > 0 ? "accent" : "neutral"}
+                  label={String(aiInsightsTabCount)}
+                />
+                <Link
+                  href="/owner/copiloto"
+                  onClick={() => setOpen(false)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline cursor-pointer"
+                >
+                  <span>Assistente</span>
+                  <ArrowRight className="size-3" aria-hidden="true" />
+                </Link>
+              </div>
+            </div>
+
+            {aiInsights.length === 0 ? (
+              <p className="px-3.5 py-2.5 text-xs text-ink-muted">
+                Nenhum insight de IA pendente no momento.
+              </p>
+            ) : (
+              <ul className="divide-y divide-border-subtle/60">
+                {aiInsights.slice(0, 5).map((insight) => (
                   <li key={insight.id}>
                     <Link
                       href="/owner/copiloto"

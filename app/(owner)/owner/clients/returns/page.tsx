@@ -16,6 +16,7 @@ import {
 import { toast } from "sonner";
 import { formatDateTimeInTimezone, formatPriceFromCents } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { sendInternalWhatsApp } from "@/lib/internal-whatsapp";
 import { useSession } from "@/components/ui/auth-guard";
 import { SensitiveValue } from "@/components/ui/sensitive-value";
 import { useClients } from "@/lib/use-clients";
@@ -228,12 +229,7 @@ export default function ClientReturnsPage() {
               <tbody className="divide-y divide-border-subtle/50">
                 {returnClients.map((client) => {
                   const phoneDigits = client.phone.replace(/\D/g, "");
-                  const returnMessage = encodeURIComponent(
-                    `Olá ${client.name}! Já se passaram ${client.daysAgo} dias desde o seu último atendimento de ${client.lastService} no ${session.company.companyName}. ✨\n\nQue tal garantir seu horário para a manutenção e retoque nesta semana? Vamos reservar sua vaga?`,
-                  );
-                  const waLink = phoneDigits
-                    ? `https://wa.me/55${phoneDigits}?text=${returnMessage}`
-                    : null;
+                  const returnText = `Olá ${client.name}! Já se passaram ${client.daysAgo} dias desde o seu último atendimento de ${client.lastService} no ${session.company.companyName}. ✨\n\nQue tal garantir seu horário para a manutenção e retoque nesta semana? Vamos reservar sua vaga?`;
                   const lastVisitDate = formatDateTimeInTimezone(
                     client.lastVisitAt!,
                     timezone,
@@ -271,16 +267,23 @@ export default function ClientReturnsPage() {
                       </td>
 
                       <td className="py-3 px-4 text-right whitespace-nowrap space-x-2">
-                        {waLink && (
-                          <a
-                            href={waLink}
-                            target="_blank"
-                            rel="noopener noreferrer"
+                        {phoneDigits && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void sendInternalWhatsApp({
+                                to: client.phone,
+                                content: returnText,
+                                originModule: "CLIENTS",
+                                purpose: "REMINDER",
+                                contactName: client.name,
+                              })
+                            }
                             className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors cursor-pointer shadow-xs"
                           >
                             <MessageCircle size={13} />
                             Lembrar no WhatsApp
-                          </a>
+                          </button>
                         )}
 
                         <Link

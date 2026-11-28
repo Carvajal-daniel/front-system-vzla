@@ -22,6 +22,7 @@ import {
   Save,
   ShieldAlert,
   Sparkles,
+  Trash2,
   User,
   UserCheck,
   UserX,
@@ -31,6 +32,11 @@ import {
 import { toast } from "sonner";
 import { formatDateTimeInTimezone, formatPriceFromCents } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { sendInternalWhatsApp } from "@/lib/internal-whatsapp";
+import { AgendaDialog } from "@/components/ui/agenda-controls";
+import { Button } from "@/components/ui/button";
+import { InternalWhatsAppModal } from "@/components/ui/internal-whatsapp-modal";
+import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 import { useSession } from "@/components/ui/auth-guard";
 import { SensitiveValue } from "@/components/ui/sensitive-value";
 import { selectedClientFields } from "@/lib/company-settings";
@@ -62,7 +68,8 @@ export default function ClientProfilePage({
   const { settings } = useCompanySettings(companyId);
   const visibleFields = new Set(selectedClientFields(settings).map(({ id }) => id));
 
-  const { getClient, fetchClientById, saveClientDetails, toggleBlockClient, loading } =
+  const router = useRouter();
+  const { getClient, fetchClientById, saveClientDetails, toggleBlockClient, deleteClient, loading } =
     useClients(companyId);
   const { program, getClientLoyalty, addPoints, redeemReward } = useLoyalty(companyId);
 
@@ -72,6 +79,9 @@ export default function ClientProfilePage({
   const [activeTab, setActiveTab] = useState<"history" | "anamnesis" | "loyalty">("history");
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deletingClient, setDeletingClient] = useState(false);
+  const [whatsAppModalOpen, setWhatsAppModalOpen] = useState(false);
   const [editForm, setEditForm] = useState({
     name: "",
     phone: "",
@@ -138,12 +148,7 @@ export default function ClientProfilePage({
   }
 
   const phoneDigits = client.phone.replace(/\D/g, "");
-  const waLink = phoneDigits ? `https://wa.me/55${phoneDigits}` : null;
-  const waDebtMessage = phoneDigits
-    ? `https://wa.me/55${phoneDigits}?text=${encodeURIComponent(
-        `Olá ${client.name}! Notamos um saldo pendente de R$ ${(client.pendingDebtCents / 100).toFixed(2)} referente aos seus atendimentos no ${session.company.companyName}. Gostaria de acertar via PIX?`,
-      )}`
-    : null;
+  const debtMessageText = `Olá ${client.name}! Notamos um saldo pendente de R$ ${(client.pendingDebtCents / 100).toFixed(2)} referente aos seus atendimentos no ${session.company.companyName}. Gostaria de acertar via PIX?`;
 
   return (
     <div className="space-y-6">
@@ -201,16 +206,15 @@ export default function ClientProfilePage({
               Editar Dados
             </button>
 
-            {waLink && (
-              <a
-                href={waLink}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors cursor-pointer"
+            {phoneDigits && (
+              <button
+                type="button"
+                onClick={() => setWhatsAppModalOpen(true)}
+                className="flex items-center gap-1.5 rounded-xl bg-[#25D366] px-3 py-2 text-xs font-semibold text-white hover:bg-[#1fb858] transition-colors cursor-pointer"
               >
-                <MessageCircle size={14} />
+                <WhatsAppIcon className="size-3.5" color="#FFFFFF" />
                 WhatsApp
-              </a>
+              </button>
             )}
 
             <button
@@ -237,9 +241,76 @@ export default function ClientProfilePage({
               <ShieldAlert size={14} />
               {client.isBlocked ? "Desbloquear Agendamento" : "Bloquear Agendamento"}
             </button>
+
+            <button
+              type="button"
+              onClick={() => setDeleteModalOpen(true)}
+              className="flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-surface px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer dark:text-rose-400"
+              title="Excluir cliente"
+            >
+              <Trash2 size={14} />
+              Excluir cliente
+            </button>
           </div>
         </div>
       </div>
+
+      <InternalWhatsAppModal
+        open={whatsAppModalOpen}
+        title={client.pendingDebtCents > 0 ? "Cobrar débito via WhatsApp" : "Enviar WhatsApp"}
+        contactName={client.name}
+        phone={client.phone}
+        initialMessage={
+          client.pendingDebtCents > 0
+            ? debtMessageText
+            : `Olá ${client.name}! Tudo bem? Aqui é da equipe ${session.company.companyName}.`
+        }
+        originModule="CLIENTS"
+        purpose={client.pendingDebtCents > 0 ? "REMINDER" : "INDIVIDUAL"}
+        defaultCountry={timezone === "America/Caracas" ? "VE" : "BR"}
+        onClose={() => setWhatsAppModalOpen(false)}
+      />
+
+      {deleteModalOpen && (
+        <AgendaDialog
+          title="Excluir cliente?"
+          onClose={() => !deletingClient && setDeleteModalOpen(false)}
+          closeDisabled={deletingClient}
+        >
+          <p className="text-sm text-ink-secondary">
+            Tem certeza que deseja excluir <strong className="text-ink">{client.name}</strong>? Esta ação não pode ser desfeita.
+            Os registros históricos de agendamentos e financeiro serão preservados.
+          </p>
+          <div className="mt-4 flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={deletingClient}
+              onClick={() => setDeleteModalOpen(false)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={deletingClient}
+              onClick={async () => {
+                setDeletingClient(true);
+                try {
+                  await deleteClient(client);
+                  toast.success("Cliente excluído com sucesso.");
+                  router.push("/owner/clients");
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : "Não foi possível excluir o cliente.");
+                  setDeletingClient(false);
+                }
+              }}
+            >
+              {deletingClient ? "Excluindo..." : "Excluir cliente"}
+            </Button>
+          </div>
+        </AgendaDialog>
+      )}
 
       {/* 5 KPIs de Resumo Financeiro e Visitas */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
@@ -316,16 +387,22 @@ export default function ClientProfilePage({
             </SensitiveValue>
           </div>
 
-          {client.pendingDebtCents > 0 && waDebtMessage && (
-            <a
-              href={waDebtMessage}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:underline"
+          {client.pendingDebtCents > 0 && phoneDigits && (
+            <button
+              type="button"
+              onClick={() =>
+                void sendInternalWhatsApp({
+                  to: client.phone,
+                  content: debtMessageText,
+                  originModule: "CLIENTS",
+                  contactName: client.name,
+                })
+              }
+              className="mt-2 inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-rose-600 hover:underline"
             >
               <MessageCircle size={12} />
               Cobrar no WhatsApp
-            </a>
+            </button>
           )}
         </div>
       </div>

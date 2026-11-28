@@ -98,10 +98,13 @@ export default function BookingLinkPage() {
   }
 
   function handleWhatsAppShare() {
-    const text = encodeURIComponent(
-      `Olá! Agora você pode agendar seu horário com rapidez e comodidade diretamente pelo nosso link online:\n\n${bookingUrl}\n\nEsperamos você!`,
-    );
-    window.open(`https://api.whatsapp.com/send?text=${text}`, "_blank");
+    const shareText = `Olá! Agora você pode agendar seu horário com rapidez e comodidade diretamente pelo nosso link online:\n\n${bookingUrl}\n\nEsperamos você!`;
+    if (navigator.clipboard) {
+      void navigator.clipboard.writeText(shareText);
+      toast.success(
+        "Mensagem com o link copiada! Cole no Inbox interno do WhatsApp para enviar.",
+      );
+    }
   }
 
   function handlePrintQrCode() {

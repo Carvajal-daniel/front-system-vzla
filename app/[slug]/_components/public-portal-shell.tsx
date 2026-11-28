@@ -23,17 +23,14 @@ type PortalTab = "booking" | "club";
 function buildWhatsAppUrl(
   whatsapp: string | null,
   phone: string | null,
-  companyName: string,
+  _companyName: string,
 ): string | null {
   const raw = whatsapp || phone;
   if (!raw) return null;
   const digits = stripNonDigits(raw);
   if (digits.length < 10) return null;
-  const fullNumber = digits.length <= 11 ? `55${digits}` : digits;
-  const text = encodeURIComponent(
-    `Olá! Gostaria de falar com ${companyName} sobre agendamento.`,
-  );
-  return `https://wa.me/${fullNumber}?text=${text}`;
+  const fullNumber = digits.length <= 11 ? `+55${digits}` : `+${digits}`;
+  return `tel:${fullNumber}`;
 }
 
 export function PublicPortalShell({ data }: PublicPortalShellProps) {
@@ -41,6 +38,36 @@ export function PublicPortalShell({ data }: PublicPortalShellProps) {
 
   const [activeTab, setActiveTab] = useState<PortalTab>("booking");
   const [avatarFailed, setAvatarFailed] = useState(false);
+
+  // Etapa 8: Captura automática de UTMs e clickIds (fbclid/ttclid/ctwa_clid) no Portal Público.
+  useMemo(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const utmSource = params.get("utm_source")?.trim();
+    const utmCampaign = params.get("utm_campaign")?.trim();
+    const utmContent = params.get("utm_content")?.trim();
+    const clickId =
+      params.get("fbclid")?.trim() ??
+      params.get("ttclid")?.trim() ??
+      params.get("ctwa_clid")?.trim() ??
+      undefined;
+    if (utmSource || utmCampaign || clickId) {
+      try {
+        window.sessionStorage.setItem(
+          `cloudgo:utm:${company.id}`,
+          JSON.stringify({
+            acquisitionSource: utmSource ?? (clickId ? "instagram_ads" : "organic"),
+            utmCampaign: utmCampaign ?? null,
+            utmContent: utmContent ?? null,
+            clickId: clickId ?? null,
+            sourceConfidence: clickId || utmSource ? "HIGH" : "LOW",
+          }),
+        );
+      } catch {
+        // Ignora indisponibilidade de sessionStorage
+      }
+    }
+  }, [company.id]);
 
   // Estado compartilhado de identificação entre as abas Agendar Horário e Clube VIP
   const [clientName, setClientName] = useState("");

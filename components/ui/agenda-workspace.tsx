@@ -5,7 +5,7 @@ import type { FormEvent, ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { AlertTriangle, CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Loader2, PanelLeftClose, PanelLeftOpen, Plus, RotateCw, SlidersHorizontal, Users, Wallet, XCircle } from "lucide-react";
 import { toast, Toaster } from "sonner";
-import { agendaBoundary, agendaClock, agendaMonth, agendaRange, agendaViews, findAppointmentConflict, formatAgendaDay, isAppointmentPaid, isReadyToComplete, isUnpaidCompleted, localDayMinuteToUtcIso, overlapsScheduleBlock, shiftAgendaDay, shiftAgendaMonth, whatsAppReminder } from "@/lib/agenda";
+import { agendaBoundary, agendaClock, agendaMonth, agendaRange, agendaViews, buildWhatsAppReminderDraft, dispatchInternalWhatsAppMessage, findAppointmentConflict, formatAgendaDay, isAppointmentPaid, isReadyToComplete, isUnpaidCompleted, localDayMinuteToUtcIso, overlapsScheduleBlock, shiftAgendaDay, shiftAgendaMonth } from "@/lib/agenda";
 import type { AgendaView } from "@/lib/agenda";
 import { ApiError, apiRequest } from "@/lib/api-client";
 import { agendaBookingSignal } from "@/lib/agenda-sync";
@@ -597,9 +597,25 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
   const displayedPayments = visiblePayments ?? (pay.key.endsWith(`/${changedPayment}/${refresh}`) ? pay.rows : undefined);
   const paymentLoading = pay.key !== paymentKey && !displayedPayments && periodRows.some((row) => row.status === "COMPLETED");
   const readyToComplete = useMemo(() => global.confirmed.filter((row) => isReadyToComplete(row, now)), [global.confirmed, now]);
+  // Pendências operacionais no período visível (dia/semana/mês) para o banner contextual no topo da agenda
+  const visiblePendingCompletionCount = useMemo(
+    () => periodRows.filter((row) => isReadyToComplete(row, now)).length,
+    [periodRows, now],
+  );
+  const visiblePendingPaymentCount = useMemo(
+    () =>
+      canManagePayments
+        ? periodRows.filter(
+            (row) =>
+              row.awaitingClosure === true ||
+              isUnpaidCompleted(row, displayedPayments?.get(row.id)),
+          ).length
+        : 0,
+    [canManagePayments, periodRows, displayedPayments],
+  );
   const shown = useMemo(() => periodRows.filter((row) => {
     if (status === "readyToComplete") return isReadyToComplete(row, now);
-    if (status === "unpaidCompleted") return isUnpaidCompleted(row, displayedPayments?.get(row.id));
+    if (status === "unpaidCompleted") return row.awaitingClosure === true || isUnpaidCompleted(row, displayedPayments?.get(row.id));
     return filterStatus(row, status);
   }), [now, periodRows, status, displayedPayments]);
   const rowsByDay = useMemo(() => {
@@ -776,15 +792,34 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
       dismissWaitlistOffer();
       if (!row) return;
       saved(row);
-      const link = whatsAppReminder(row, locale, timezone, "placement", {
+      const draft = buildWhatsAppReminderDraft(row, locale, timezone, "placement", {
         companyName: company?.companyName,
         professionalName: staff.get(row.collaboratorId)?.name,
         reminders: settings.reminders,
         appUrl: bookingAppUrl,
       });
-      toast.success("Encaixe confirmado!", link ? {
+      toast.success("Encaixe confirmado!", draft ? {
         duration: 15_000,
-        action: { label: "Enviar WhatsApp", onClick: () => window.open(link, "_blank", "noopener,noreferrer") },
+        action: {
+          label: "Enviar WhatsApp",
+          onClick: () => {
+            void dispatchInternalWhatsAppMessage({
+              to: draft.phone,
+              content: draft.message,
+              originModule: "AGENDA",
+              purpose: "REMINDER",
+              contactName: row.clientName,
+            })
+              .then(() => toast.success("Mensagem enviada via WhatsApp interno!"))
+              .catch((err) =>
+                toast.error(
+                  err instanceof ApiError
+                    ? err.message
+                    : "Não foi possível enviar a mensagem pelo WhatsApp interno.",
+                ),
+              );
+          },
+        },
       } : undefined);
     } catch (failure) {
       setOfferError(failure instanceof ApiError && failure.status === 409
@@ -976,6 +1011,11 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
     const paid = isAppointmentPaid(payment);
     const awaitingClosure = canManagePayments && row.awaitingClosure === true;
     const unpaidCompleted = showAlertActions && isUnpaidCompleted(row, payment);
+    const needsCompletion =
+      row.status === "CONFIRMED" &&
+      !Number.isNaN(Date.parse(row.startsAt)) &&
+      (now || Date.now()) >= Date.parse(row.startsAt);
+    const needsCharge = canManagePayments && (awaitingClosure || unpaidCompleted);
     const isCompleted = row.status === "COMPLETED";
     const isCanceled = row.status === "CANCELED" || row.status === "NO_SHOW";
     const statusLabel = awaitingClosure ? copy.awaitingClosure : t.status[row.status];
@@ -1070,6 +1110,34 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
               <span className="flex w-full shrink-0 flex-wrap items-center gap-x-2 gap-y-0.5 pt-0.5 text-xs leading-tight">
                 <StatusDot tone={statusTone} label={statusLabel} />
                 {paid && <PaidBadge compact label={copy.paid} />}
+                {needsCompletion && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                    <span className="size-1.5 rounded-full bg-amber-500 animate-pulse" aria-hidden="true" />
+                    {locale === "es" ? "Concluir ahora" : "Concluir agora"}
+                  </span>
+                )}
+                {needsCharge && (
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    data-agenda-quick-action
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      openPayments(row.id, awaitingClosure);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        openPayments(row.id, awaitingClosure);
+                      }
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300"
+                  >
+                    <Wallet size={10} aria-hidden="true" />
+                    {locale === "es" ? "Cobrar" : "Cobrar"}
+                  </span>
+                )}
               </span>
             </>
           )}
@@ -1543,6 +1611,81 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
             )}
           </div>
         </div>
+
+        {/* Barra de alerta contextual para atendimentos pendentes de conclusão ou pagamento no período */}
+        {!main.loading && (visiblePendingCompletionCount > 0 || visiblePendingPaymentCount > 0) && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex shrink-0 flex-wrap items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-ink"
+          >
+            {visiblePendingCompletionCount > 0 && (
+              <div className="flex flex-1 min-w-[220px] items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 font-medium">
+                  <span aria-hidden="true">⏰</span>
+                  <span>
+                    {locale === "es"
+                      ? `${visiblePendingCompletionCount} atención(es) ya finalizaron su horario y esperan conclusión`
+                      : `${visiblePendingCompletionCount} atendimento(s) já encerraram o horário e aguardam conclusão`}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    changeStatus(status === "readyToComplete" ? "" : "readyToComplete")
+                  }
+                  className={`shrink-0 cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    status === "readyToComplete"
+                      ? "border-amber-600 bg-amber-600 text-white"
+                      : "border-amber-500/40 bg-surface text-amber-800 hover:bg-amber-500/15 dark:text-amber-300"
+                  }`}
+                >
+                  {status === "readyToComplete"
+                    ? locale === "es"
+                      ? "Ver todos"
+                      : "Ver todos"
+                    : locale === "es"
+                      ? "Revisar"
+                      : "Revisar"}
+                </button>
+              </div>
+            )}
+            {visiblePendingCompletionCount > 0 && visiblePendingPaymentCount > 0 && (
+              <span className="hidden h-4 w-px bg-border-strong sm:inline-block" aria-hidden="true" />
+            )}
+            {visiblePendingPaymentCount > 0 && (
+              <div className="flex flex-1 min-w-[220px] items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 font-medium">
+                  <span aria-hidden="true">💰</span>
+                  <span>
+                    {locale === "es"
+                      ? `${visiblePendingPaymentCount} atención(es) concluida(s) con pago pendiente`
+                      : `${visiblePendingPaymentCount} atendimento(s) concluído(s) com pagamento pendente`}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    changeStatus(status === "unpaidCompleted" ? "" : "unpaidCompleted")
+                  }
+                  className={`shrink-0 cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    status === "unpaidCompleted"
+                      ? "border-emerald-600 bg-emerald-600 text-white"
+                      : "border-emerald-500/40 bg-surface text-emerald-800 hover:bg-emerald-500/15 dark:text-emerald-300"
+                  }`}
+                >
+                  {status === "unpaidCompleted"
+                    ? locale === "es"
+                      ? "Ver todos"
+                      : "Ver todos"
+                    : locale === "es"
+                      ? "Filtrar"
+                      : "Filtrar"}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {main.error ? <div className="rounded-xl border border-border-subtle bg-surface p-5 text-sm text-ink-secondary" role="alert">{t.errors.networkDescription}</div>
           : view === "list" ? <div className="min-h-0 space-y-4 overflow-auto overscroll-contain">

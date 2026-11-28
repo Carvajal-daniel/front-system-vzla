@@ -45,6 +45,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
+import { sendInternalWhatsApp } from "@/lib/internal-whatsapp";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 import { usePlanLimits } from "@/lib/use-plan-limits";
 import {
@@ -177,9 +178,12 @@ export function TeamPanel() {
 
   const handleSendInviteWhatsApp = () => {
     if (!invite) return;
-    const digits = stripNonDigits(invite.phoneE164);
-    const text = encodeURIComponent(buildInviteMessage(invite));
-    window.open(`https://wa.me/${digits}?text=${text}`, "_blank", "noopener,noreferrer");
+    void sendInternalWhatsApp({
+      to: invite.phoneE164,
+      content: buildInviteMessage(invite),
+      originModule: "OPERATIONS",
+      contactName: invite.name,
+    });
   };
 
   const handleOpenQuickLeave = async (collab: Collaborator) => {
@@ -635,16 +639,22 @@ export function TeamPanel() {
                     </Link>
 
                     {hasWhatsapp ? (
-                      <a
-                        href={`https://wa.me/${whatsappDigits}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void sendInternalWhatsApp({
+                            to: whatsappDigits,
+                            content: `Olá ${collab.name}! Tudo bem?`,
+                            originModule: "OPERATIONS",
+                            contactName: collab.name,
+                          })
+                        }
                         title={td.whatsappAction}
                         aria-label={td.whatsappAction}
                         className="cursor-pointer inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-subtle text-[#25D366] hover:border-emerald-500/40 hover:bg-emerald-500/10 transition-colors"
                       >
                         <WhatsAppIcon className="h-4 w-4" />
-                      </a>
+                      </button>
                     ) : (
                       <button
                         type="button"

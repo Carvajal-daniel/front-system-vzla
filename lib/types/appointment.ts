@@ -59,6 +59,7 @@ export interface UpdateAppointmentStatusPayload {
 export interface RescheduleAppointmentPayload {
   startsAt: string;
   collaboratorId?: string;
+  overrideReason?: string;
 }
 
 export interface AppointmentAuditLog {
@@ -72,6 +73,8 @@ export interface AppointmentAuditLog {
   authorizedById: string;
   authorizedByName: string;
   authorizedByRole: string;
+  beforeSnapshot?: Record<string, unknown> | null;
+  afterSnapshot?: Record<string, unknown> | null;
   createdAt: string;
 }
 

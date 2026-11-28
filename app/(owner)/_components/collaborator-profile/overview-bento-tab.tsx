@@ -36,6 +36,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
+import { sendInternalWhatsApp } from "@/lib/internal-whatsapp";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 
 const ALLOWED_AVATAR_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -537,15 +538,21 @@ export function OverviewBentoTab({
             {/* Ações do Card */}
             <div className="flex flex-col gap-2 pt-2">
               {hasWhatsapp && (
-                <a
-                  href={`https://wa.me/${whatsappDigits}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  type="button"
+                  onClick={() =>
+                    void sendInternalWhatsApp({
+                      to: whatsappDigits,
+                      content: `Olá ${collaborator.name}! Precisamos falar sobre a sua agenda.`,
+                      originModule: "OPERATIONS",
+                      contactName: collaborator.name,
+                    })
+                  }
                   className="cursor-pointer inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2.5 text-xs font-semibold text-white transition-colors"
                 >
                   <WhatsAppIcon className="h-4 w-4 text-white" />
                   {cp.whatsappSendBtn}
-                </a>
+                </button>
               )}
 
               <Button

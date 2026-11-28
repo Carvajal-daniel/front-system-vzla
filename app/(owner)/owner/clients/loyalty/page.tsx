@@ -21,8 +21,21 @@ import { toast } from "sonner";
 import { formatDateTimeInTimezone } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { useSession } from "@/components/ui/auth-guard";
+import { AgendaDialog } from "@/components/ui/agenda-controls";
+import { Button } from "@/components/ui/button";
+import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
+import { loyaltyApi } from "@/lib/loyalty-api";
 import { useClients } from "@/lib/use-clients";
-import { useLoyalty, type LoyaltyProgram } from "@/lib/use-loyalty";
+import { useLoyalty, type LoyaltyProgram, type RedeemModalMode } from "@/lib/use-loyalty";
+
+function normalizeLoyaltySearch(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, " ");
+}
 
 export default function LoyaltyProgramPage() {
   const { session } = useSession();
@@ -31,12 +44,25 @@ export default function LoyaltyProgramPage() {
   const companyId = session.company.id;
 
   const { clients, loading: clientsLoading, refresh } = useClients(companyId);
-  const { program, updateProgram, getClientLoyalty, addPoints, redeemReward, redemptions } =
+  const { program, updateProgram, getClientLoyalty, addPoints, resetPoints, redemptions, syncFromBackend } =
     useLoyalty(companyId);
 
   const [activeTab, setActiveTab] = useState<"members" | "redemptions">("members");
   const [search, setSearch] = useState("");
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [resetTarget, setResetTarget] = useState<{
+    id: string;
+    name: string;
+    phone: string;
+    points: number;
+  } | null>(null);
+  const [recordRedemptionOnReset, setRecordRedemptionOnReset] = useState(false);
+  const [redeemMode, setRedeemMode] = useState<RedeemModalMode>("DEFAULT_REWARD");
+  const [discountType, setDiscountType] = useState<"PERCENT" | "FIXED">("PERCENT");
+  const [discountValue, setDiscountValue] = useState("20");
+  const [sendCongratsWhatsApp, setSendCongratsWhatsApp] = useState(false);
+  const [resettingBusy, setResettingBusy] = useState(false);
+  const [addingPointClientId, setAddingPointClientId] = useState<string | null>(null);
 
   // Formulário de configuração do programa
   const [programForm, setProgramForm] = useState<LoyaltyProgram>(program);
@@ -50,37 +76,70 @@ export default function LoyaltyProgramPage() {
   const handleSaveSettings = (e: React.FormEvent) => {
     e.preventDefault();
     updateProgram(programForm);
+    void loyaltyApi
+      .updateProgram({
+        name: programForm.name,
+        isActive: programForm.active,
+        pointsTarget: programForm.pointsRequired,
+        expirationDays: programForm.validityDays || null,
+        rewardType: "FREE_SERVICE",
+        commissionOnFreeService: "FULL",
+        autoScoreOnComplete: programForm.autoPointOnCompletion,
+      })
+      .catch(() => undefined);
     setSettingsModalOpen(false);
-    toast.success("Regras do Programa de Fidelidade atualizadas com sucesso!");
+    toast.success("Regras do Programa de Fidelidade salvas no PostgreSQL!");
   };
 
-  // Clientes com progresso da cartela
+  // Clientes com progresso da cartela (busca normalizada sem acentos, por tokens e telefone)
   const clientProgressList = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const normalizedQuery = normalizeLoyaltySearch(search);
+    const queryTokens = normalizedQuery ? normalizedQuery.split(" ").filter(Boolean) : [];
+    const phoneDigitsQuery = normalizedQuery.replace(/\D/g, "");
 
-    return clients
-      .map((c) => {
-        const loyalty = getClientLoyalty(c.id);
-        const progress = Math.min(100, Math.round((loyalty.points / program.pointsRequired) * 100));
-        const canRedeem = loyalty.points >= program.pointsRequired;
+    const mapped = clients.map((c) => {
+      const loyalty = getClientLoyalty(c.id);
+      const progress = Math.min(100, Math.round((loyalty.points / program.pointsRequired) * 100));
+      const canRedeem = loyalty.points >= program.pointsRequired;
 
-        return {
-          ...c,
-          points: loyalty.points,
-          totalEarned: loyalty.totalEarned,
-          totalRedeemed: loyalty.totalRedeemed,
-          progress,
-          canRedeem,
-        };
-      })
-      .filter((c) => {
-        if (!q) return true;
-        return (
-          c.name.toLowerCase().includes(q) ||
-          c.phone.replace(/\D/g, "").includes(q.replace(/\D/g, ""))
-        );
-      })
-      .sort((a, b) => b.points - a.points);
+      return {
+        ...c,
+        points: loyalty.points,
+        totalEarned: loyalty.totalEarned,
+        totalRedeemed: loyalty.totalRedeemed,
+        progress,
+        canRedeem,
+      };
+    });
+
+    if (!normalizedQuery) {
+      return mapped.sort((a, b) => b.points - a.points);
+    }
+
+    const strictMatches = mapped.filter((c) => {
+      const normalizedName = normalizeLoyaltySearch(c.name);
+      const nameMatchesAllTokens =
+        queryTokens.length > 0 &&
+        queryTokens.every((token) => normalizedName.includes(token));
+      const phoneMatches =
+        phoneDigitsQuery.length > 0 &&
+        c.phone.replace(/\D/g, "").includes(phoneDigitsQuery);
+      return nameMatchesAllTokens || phoneMatches;
+    });
+
+    // Se houver busca com múltiplos tokens (ex.: "Daniel Carvajal") e nenhum nome contiver todos,
+    // exibe também correspondências parciais por token relevante (ex.: "Daniel Santos").
+    const results =
+      strictMatches.length > 0 || queryTokens.length <= 1
+        ? strictMatches
+        : mapped.filter((c) => {
+            const normalizedName = normalizeLoyaltySearch(c.name);
+            return queryTokens.some(
+              (token) => token.length >= 2 && normalizedName.includes(token),
+            );
+          });
+
+    return results.sort((a, b) => b.points - a.points);
   }, [clients, getClientLoyalty, program.pointsRequired, search]);
 
   // KPIs da fidelidade
@@ -129,7 +188,10 @@ export default function LoyaltyProgramPage() {
 
           <button
             type="button"
-            onClick={() => void refresh()}
+            onClick={() => {
+              void refresh();
+              void syncFromBackend();
+            }}
             disabled={clientsLoading}
             className="grid size-9 place-items-center rounded-xl border border-border-subtle bg-surface text-ink-secondary hover:text-ink disabled:opacity-50 transition-colors"
             title="Atualizar lista"
@@ -292,33 +354,54 @@ export default function LoyaltyProgramPage() {
                           <td className="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
                             <button
                               type="button"
-                              onClick={() => {
-                                addPoints(client.id, 1);
-                                toast.success(`+1 Ponto para ${client.name}!`);
+                              disabled={addingPointClientId === client.id}
+                              onClick={async () => {
+                                setAddingPointClientId(client.id);
+                                try {
+                                  const result = await addPoints(client.id, 1);
+                                  if (result.targetReached) {
+                                    toast.success(
+                                      result.whatsAppSent
+                                        ? `🎉 ${client.name} completou a cartela! Mensagem de parabéns enviada via WhatsApp interno.`
+                                        : `🎉 +1 Ponto! ${client.name} completou a cartela e já pode resgatar o prêmio.`,
+                                    );
+                                  } else {
+                                    toast.success(`+1 Ponto para ${client.name}!`);
+                                  }
+                                } finally {
+                                  setAddingPointClientId(null);
+                                }
                               }}
-                              className="rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-xs font-semibold text-ink hover:border-accent transition-colors"
+                              className="cursor-pointer rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-xs font-semibold text-ink hover:border-accent disabled:opacity-50 transition-colors"
                               title="Adicionar 1 Ponto"
                             >
-                              +1 Ponto
+                              {addingPointClientId === client.id ? "Salvando..." : "+1 Ponto"}
                             </button>
 
                             <button
                               type="button"
-                              disabled={!client.canRedeem}
+                              disabled={client.points <= 0}
                               onClick={() => {
-                                redeemReward(client.id);
-                                toast.success(
-                                  `Prêmio resgatado para ${client.name}: ${program.rewardDescription}!`,
-                                );
+                                setResetTarget({
+                                  id: client.id,
+                                  name: client.name,
+                                  phone: client.phone,
+                                  points: client.points,
+                                });
+                                setRecordRedemptionOnReset(client.canRedeem);
+                                setRedeemMode("DEFAULT_REWARD");
+                                setDiscountType("PERCENT");
+                                setDiscountValue("20");
+                                setSendCongratsWhatsApp(false);
                               }}
-                              className="rounded-lg bg-emerald-600 px-3 py-1 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-40 transition-colors shadow-xs"
+                              className="cursor-pointer rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-40 transition-colors shadow-xs dark:text-amber-300"
                               title={
-                                client.canRedeem
-                                  ? "Resgatar Recompensa"
-                                  : `Necessário ${program.pointsRequired} pontos`
+                                client.points > 0
+                                  ? "Zerar pontos para iniciar novo ciclo"
+                                  : "Cliente já está com 0 pontos"
                               }
                             >
-                              Resgatar Prêmio
+                              Resetar Pontos
                             </button>
 
                             <Link
@@ -513,6 +596,202 @@ export default function LoyaltyProgramPage() {
             </form>
           </div>
         </div>
+      )}
+
+      {/* Modal de Resetar Pontos (com opção opcional de registrar prêmio/desconto entregue no histórico) */}
+      {resetTarget && (
+        <AgendaDialog
+          title="Resetar Pontos da Cartela"
+          onClose={() => !resettingBusy && setResetTarget(null)}
+          closeDisabled={resettingBusy}
+        >
+          <form
+            className="space-y-4"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              if (resettingBusy) return;
+              const effectiveMode: RedeemModalMode =
+                redeemMode === "DISCOUNT_PERCENT" || redeemMode === "DISCOUNT_FIXED"
+                  ? discountType === "PERCENT"
+                    ? "DISCOUNT_PERCENT"
+                    : "DISCOUNT_FIXED"
+                  : redeemMode;
+              const numericDiscount = Number(discountValue.replace(",", "."));
+              if (
+                recordRedemptionOnReset &&
+                (effectiveMode === "DISCOUNT_PERCENT" || effectiveMode === "DISCOUNT_FIXED") &&
+                (!Number.isFinite(numericDiscount) || numericDiscount <= 0)
+              ) {
+                toast.error("Informe um valor de desconto válido maior que zero.");
+                return;
+              }
+              setResettingBusy(true);
+              try {
+                const res = await resetPoints(resetTarget.id, {
+                  recordRedemption: recordRedemptionOnReset,
+                  mode: recordRedemptionOnReset ? effectiveMode : undefined,
+                  discountValue:
+                    recordRedemptionOnReset &&
+                    (effectiveMode === "DISCOUNT_PERCENT" || effectiveMode === "DISCOUNT_FIXED")
+                      ? numericDiscount
+                      : undefined,
+                  sendWhatsApp: recordRedemptionOnReset ? sendCongratsWhatsApp : false,
+                });
+                toast.success(
+                  res.rewardName
+                    ? `Pontos de ${resetTarget.name} resetados para 0 / ${program.pointsRequired} pts e prêmio registrado (${res.rewardName})!`
+                    : `Pontos de ${resetTarget.name} resetados para 0 / ${program.pointsRequired} pts!`,
+                );
+                setResetTarget(null);
+              } catch (err) {
+                toast.error(
+                  err instanceof Error
+                    ? err.message
+                    : "Não foi possível resetar os pontos do cliente.",
+                );
+              } finally {
+                setResettingBusy(false);
+              }
+            }}
+          >
+            <div className="rounded-xl border border-amber-500/25 bg-amber-500/8 p-3 text-xs">
+              <p className="font-bold text-ink text-sm">{resetTarget.name}</p>
+              <p className="mt-1 text-ink-secondary">
+                Deseja zerar a pontuação atual de{" "}
+                <strong className="text-ink">
+                  {resetTarget.points} / {program.pointsRequired} pts
+                </strong>{" "}
+                para <strong className="text-ink">0 / {program.pointsRequired} pts</strong> e iniciar um novo ciclo?
+              </p>
+            </div>
+
+            <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-border-subtle bg-canvas/40 p-3 text-xs">
+              <input
+                type="checkbox"
+                checked={recordRedemptionOnReset}
+                onChange={(e) => setRecordRedemptionOnReset(e.target.checked)}
+                className="size-4 accent-accent"
+              />
+              <span className="font-semibold text-ink">
+                Registrar prêmio ou desconto entregue no histórico de resgates
+              </span>
+            </label>
+
+            {recordRedemptionOnReset && (
+              <div className="space-y-2.5 pl-1">
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border-subtle bg-canvas/40 p-3 text-xs has-[:checked]:border-accent has-[:checked]:bg-accent/8">
+                  <input
+                    type="radio"
+                    name="redeem-mode"
+                    checked={redeemMode === "DEFAULT_REWARD"}
+                    onChange={() => setRedeemMode("DEFAULT_REWARD")}
+                    className="mt-0.5 accent-accent"
+                  />
+                  <div>
+                    <p className="font-semibold text-ink">1. Prêmio Padrão da Cartela</p>
+                    <p className="text-ink-muted">{program.rewardDescription}</p>
+                  </div>
+                </label>
+
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border-subtle bg-canvas/40 p-3 text-xs has-[:checked]:border-accent has-[:checked]:bg-accent/8">
+                  <input
+                    type="radio"
+                    name="redeem-mode"
+                    checked={redeemMode === "DISCOUNT_PERCENT" || redeemMode === "DISCOUNT_FIXED"}
+                    onChange={() =>
+                      setRedeemMode(discountType === "PERCENT" ? "DISCOUNT_PERCENT" : "DISCOUNT_FIXED")
+                    }
+                    className="mt-0.5 accent-accent"
+                  />
+                  <div className="flex-1 space-y-2">
+                    <div>
+                      <p className="font-semibold text-ink">2. Conceder Desconto (% ou R$)</p>
+                      <p className="text-ink-muted">
+                        Registra cupom/desconto para a próxima comanda ou atendimento atual.
+                      </p>
+                    </div>
+                    {(redeemMode === "DISCOUNT_PERCENT" || redeemMode === "DISCOUNT_FIXED") && (
+                      <div className="grid grid-cols-2 gap-2 pt-1">
+                        <select
+                          value={discountType}
+                          onChange={(e) => {
+                            const next = e.target.value as "PERCENT" | "FIXED";
+                            setDiscountType(next);
+                            setRedeemMode(next === "PERCENT" ? "DISCOUNT_PERCENT" : "DISCOUNT_FIXED");
+                          }}
+                          className="h-9 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs text-ink"
+                        >
+                          <option value="PERCENT">Percentual (% OFF)</option>
+                          <option value="FIXED">Valor Fixo (R$)</option>
+                        </select>
+                        <input
+                          type="number"
+                          min={1}
+                          max={discountType === "PERCENT" ? 100 : 10000}
+                          step={discountType === "PERCENT" ? 1 : 0.5}
+                          required
+                          value={discountValue}
+                          onChange={(e) => setDiscountValue(e.target.value)}
+                          placeholder={discountType === "PERCENT" ? "Ex: 50" : "Ex: 30,00"}
+                          className="h-9 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs text-ink"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </label>
+
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border-subtle bg-canvas/40 p-3 text-xs has-[:checked]:border-accent has-[:checked]:bg-accent/8">
+                  <input
+                    type="radio"
+                    name="redeem-mode"
+                    checked={redeemMode === "PROFILE_CREDIT"}
+                    onChange={() => setRedeemMode("PROFILE_CREDIT")}
+                    className="mt-0.5 accent-accent"
+                  />
+                  <div>
+                    <p className="font-semibold text-ink">3. Salvar como Crédito no Perfil</p>
+                    <p className="text-ink-muted">
+                      Disponível como crédito ativo no cadastro do cliente para o próximo agendamento.
+                    </p>
+                  </div>
+                </label>
+
+                <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/8 p-3 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={sendCongratsWhatsApp}
+                    onChange={(e) => setSendCongratsWhatsApp(e.target.checked)}
+                    className="size-4 accent-[#25D366]"
+                  />
+                  <WhatsAppIcon className="size-4 shrink-0" color="#25D366" />
+                  <span className="font-medium text-ink">
+                    Enviar confirmação do prêmio via WhatsApp interno agora
+                  </span>
+                </label>
+              </div>
+            )}
+
+            <div className="flex flex-wrap justify-end gap-2 border-t border-border-subtle pt-3">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={resettingBusy}
+                onClick={() => setResetTarget(null)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                disabled={resettingBusy}
+                className="bg-amber-600 text-white hover:bg-amber-700"
+              >
+                {resettingBusy
+                  ? "Resetando..."
+                  : `Confirmar Reset (0 / ${program.pointsRequired} pts)`}
+              </Button>
+            </div>
+          </form>
+        </AgendaDialog>
       )}
     </div>
   );

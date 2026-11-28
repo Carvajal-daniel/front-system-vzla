@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { IndividualChurnRadar } from "./_components/individual-churn-radar";
 import { AgendaDialog } from "@/components/ui/agenda-controls";
+import { sendInternalWhatsApp } from "@/lib/internal-whatsapp";
 import { useSession } from "@/components/ui/auth-guard";
 import { SensitiveValue } from "@/components/ui/sensitive-value";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
@@ -154,10 +155,8 @@ function getInitials(name: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-function buildDirectWhatsAppUrl(phone: string): string | null {
-  const digits = phone.replace(/\D/g, "");
-  if (digits.length < 8) return null;
-  return `https://wa.me/${digits}`;
+function hasValidWhatsAppPhone(phone: string): boolean {
+  return phone.replace(/\D/g, "").length >= 8;
 }
 
 export default function RecoveryPage() {
@@ -491,7 +490,7 @@ export default function RecoveryPage() {
           <div className={`${panel} py-16 text-center text-xs text-ink-muted`}>{text.empty}</div>
         ) : (
           clients.map((client) => {
-            const directWaUrl = buildDirectWhatsAppUrl(client.phone);
+            const canSendDirectWa = hasValidWhatsAppPhone(client.phone);
             const analysis = analyses[client.id];
             const analyzeErr = analyzeErrors[client.id];
             const isAnalyzing = analyzingId === client.id;
@@ -606,17 +605,23 @@ export default function RecoveryPage() {
                     </div>
 
                     <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
-                      {/* 1. WhatsApp Direto (#25D366) */}
-                      {directWaUrl ? (
-                        <a
-                          href={directWaUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                      {/* 1. WhatsApp Direto interno via MessagingService */}
+                      {canSendDirectWa ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void sendInternalWhatsApp({
+                              to: client.phone,
+                              content: `Olá ${client.name}! Sentimos sua falta por aqui. Que tal agendarmos seu próximo horário?`,
+                              originModule: "CLIENTS",
+                              contactName: client.name,
+                            })
+                          }
                           className="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#25D366] px-2.5 py-1.5 text-[11px] font-bold text-[#0F172A] hover:brightness-95 transition-all shadow-2xs"
                         >
                           <WhatsAppIcon className="size-3.5 shrink-0" />
                           <span className="truncate">{text.whatsappDirect}</span>
-                        </a>
+                        </button>
                       ) : (
                         <button
                           type="button"

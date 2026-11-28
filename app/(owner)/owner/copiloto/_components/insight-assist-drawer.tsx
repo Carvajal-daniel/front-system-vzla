@@ -25,6 +25,7 @@ import {
   type ProactiveInsightItem,
 } from "@/lib/intelligence-api";
 import { NAV_LABELS } from "@/lib/nav-labels";
+import { marketingAttributionApi } from "@/lib/marketing-attribution-api";
 import {
   whatsappConnectionApi,
   type EvolutionConnectionStatus,
@@ -349,29 +350,40 @@ export function InsightAssistDrawer({
     setExecuteError(null);
 
     const prevText = draft;
-    let streamed = "";
-
-    const prompt =
-      category === "MESSAGE"
-        ? `Você é o ${NAV_LABELS.assistant} da empresa ${companyName}. Reescreva a mensagem de WhatsApp abaixo seguindo exatamente o pedido: "${trimmedInstruction}". Retorne APENAS o texto final da mensagem, sem aspas nem explicações.\n\nContexto do insight: ${insight.title} — ${insight.description}\n\nMensagem atual:\n${draft || "(sem rascunho prévio)"}`
-        : `Você é o ${NAV_LABELS.assistant} da empresa ${companyName}. Com base nesta oportunidade ("${insight.title}": ${insight.description}), responda de forma objetiva e prática ao pedido: ${trimmedInstruction}`;
+    const lower = trimmedInstruction.toLowerCase();
+    const inferredTone = lower.includes("curta")
+      ? "SHORTER"
+      : lower.includes("amig")
+        ? "FRIENDLIER"
+        : lower.includes("agendar") || lower.includes("horário")
+          ? "INVITE_BOOKING"
+          : "CUSTOM";
 
     try {
-      await intelligenceApi.streamCopilot({
-        message: prompt,
-        signal: controller.signal,
-        onChunk: (chunk) => {
-          streamed += chunk;
-          if (category === "MESSAGE") {
-            setDraft(streamed);
-          } else {
-            setAssistantNote(streamed);
-          }
+      // Etapa 7: envia opportunityId, type, metricsPayload e entityContext restringindo a resposta ao card aberto.
+      const res = await marketingAttributionApi.adjustOpportunity({
+        opportunityId: insight.id,
+        type: insight.type,
+        currentDraft: draft || insight.description,
+        tone: inferredTone,
+        instruction: trimmedInstruction,
+        metricsPayload: {
+          module: insight.module,
+          impactLabel: insight.impactLabel,
+        },
+        entityContext: {
+          ...(insight.actionPayload ?? {}),
+          companyName,
+          clientName: recipients[0]?.name ?? "cliente",
+          clientPhone: recipients[0]?.phone.normalized ?? undefined,
         },
       });
-      if (category === "MESSAGE" && streamed.trim()) {
+
+      if (category === "MESSAGE") {
         setPreviousDraft(prevText);
-        setDraft(streamed.trim());
+        setDraft(res.adjustedMessage);
+      } else {
+        setAssistantNote(res.adjustedMessage);
       }
       setAdjustPrompt("");
     } catch {

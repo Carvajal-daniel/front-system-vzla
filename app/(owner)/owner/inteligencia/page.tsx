@@ -30,6 +30,11 @@ import {
   type IntelligenceConversationItem,
   type WhatsAppIntelligenceSummaryResponse,
 } from "@/lib/whatsapp-intelligence";
+import {
+  marketingAttributionApi,
+  type MarketingAttributionResponse,
+} from "@/lib/marketing-attribution-api";
+import { MarketingAttributionPanel } from "./_components/marketing-attribution-panel";
 
 type PeriodDays = 7 | 30 | 90;
 type LeadTemperatureFilter = "ALL" | "HOT" | "WARM";
@@ -48,6 +53,21 @@ interface TimelineEntry {
   result: string;
   href: string;
   linkLabel: string;
+}
+
+function formatBrl(cents: number): string {
+  return new Intl.NumberFormat("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+  }).format(cents / 100);
+}
+
+function formatMinutesSaved(minutes: number): string {
+  if (!Number.isFinite(minutes) || minutes <= 0) return "0 min";
+  const hours = Math.floor(minutes / 60);
+  const mins = minutes % 60;
+  if (hours === 0) return `${mins} min`;
+  return mins > 0 ? `${hours}h ${mins}min` : `${hours}h`;
 }
 
 function getInitials(name: string): string {
@@ -113,6 +133,8 @@ export default function OwnerInteligenciaPage() {
   const [days, setDays] = useState<PeriodDays>(30);
   const [summary, setSummary] =
     useState<WhatsAppIntelligenceSummaryResponse | null>(null);
+  const [marketingData, setMarketingData] =
+    useState<MarketingAttributionResponse | null>(null);
   const [executedInsights, setExecutedInsights] = useState<
     ProactiveInsightItem[]
   >([]);
@@ -127,14 +149,16 @@ export default function OwnerInteligenciaPage() {
       if (!silent) setLoading(true);
       else setRefreshing(true);
       try {
-        const [summaryRes, executedRes] = await Promise.all([
+        const [summaryRes, executedRes, marketingRes] = await Promise.all([
           whatsappIntelligenceApi.getSummary(days).catch(() => null),
           intelligenceApi
             .listInsights({ status: "EXECUTED", limit: 30 })
             .catch(() => ({ insights: [], pendingCount: 0 })),
+          marketingAttributionApi.getAttribution(days).catch(() => null),
         ]);
         setSummary(summaryRes);
         setExecutedInsights(executedRes.insights);
+        setMarketingData(marketingRes);
       } catch (error) {
         toast.error(
           error instanceof ApiError
@@ -376,18 +400,22 @@ export default function OwnerInteligenciaPage() {
         </div>
       </header>
 
-      {/* 4 KPIs neutros */}
+      {/* 4 KPIs principais com dados reais da IA e Portal */}
       <section data-motion="stagger" aria-label="Indicadores de inteligência" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-xl border border-border-subtle bg-surface p-5 shadow-xs">
           <div className="flex items-center justify-between gap-2 text-xs font-medium text-ink-secondary">
             <span>Receita gerada pela IA</span>
-            <DollarSign className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
+            <DollarSign className="size-4 shrink-0 text-emerald-500" aria-hidden="true" />
           </div>
           <p className="mt-2.5 text-2xl font-bold tracking-tight text-ink tabular-nums">
-            Sem dados
+            {loading
+              ? "—"
+              : marketingData
+                ? formatBrl(marketingData.aiRevenueInCents)
+                : "R$ 0,00"}
           </p>
           <p className="mt-1 text-xs text-ink-muted">
-            Disponível quando o backend vincular receita real às conversões
+            Comandas pagas via Recepcionista IA e Portal ({days}d)
           </p>
         </div>
 
@@ -397,44 +425,51 @@ export default function OwnerInteligenciaPage() {
             <CalendarCheck2 className="size-4 shrink-0 text-accent" aria-hidden="true" />
           </div>
           <p className="mt-2.5 text-2xl font-bold tracking-tight text-ink tabular-nums">
-            {loading ? "—" : kpis ? kpis.convertedAppointments : "Sem dados"}
+            {loading
+              ? "—"
+              : Math.max(
+                  kpis?.convertedAppointments ?? 0,
+                  marketingData?.automaticAppointmentsCount ?? 0,
+                )}
           </p>
           <p className="mt-1 text-xs text-ink-muted tabular-nums">
             {kpis
               ? `De ${kpis.totalConversations} conversas nos últimos ${days} dias`
-              : "Sem fonte de resumo disponível"}
+              : `Agendados via IA e Portal nos últimos ${days} dias`}
           </p>
         </div>
 
         <div className="rounded-xl border border-border-subtle bg-surface p-5 shadow-xs">
           <div className="flex items-center justify-between gap-2 text-xs font-medium text-ink-secondary">
             <span>Taxa de conversão</span>
-            <TrendingUp className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
+            <TrendingUp className="size-4 shrink-0 text-accent" aria-hidden="true" />
           </div>
           <p className="mt-2.5 text-2xl font-bold tracking-tight text-ink tabular-nums">
-            {loading ? "—" : kpis ? `${kpis.conversionRate}%` : "Sem dados"}
+            {loading
+              ? "—"
+              : `${Math.max(kpis?.conversionRate ?? 0, marketingData?.conversionRate ?? 0)}%`}
           </p>
           <p className="mt-1 text-xs text-ink-muted tabular-nums">
             {kpis
               ? `${kpis.hotLeadsCount} quentes · ${kpis.warmLeadsCount} mornos`
-              : "Aguardando histórico de conversas"}
+              : "Leads convertidos no período"}
           </p>
         </div>
 
         <div className="rounded-xl border border-border-subtle bg-surface p-5 shadow-xs">
           <div className="flex items-center justify-between gap-2 text-xs font-medium text-ink-secondary">
-            <span>Conversas paradas (&gt;24h)</span>
-            <Clock className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
+            <span>Tempo economizado pela IA</span>
+            <Clock className="size-4 shrink-0 text-accent" aria-hidden="true" />
           </div>
           <p className="mt-2.5 text-2xl font-bold tracking-tight text-ink tabular-nums">
             {loading
               ? "—"
-              : kpis
-                ? kpis.stalledConversationsCount
-                : "Sem dados"}
+              : formatMinutesSaved(marketingData?.estimatedMinutesSavedByAi ?? 0)}
           </p>
-          <p className="mt-1 text-xs text-ink-muted">
-            Prontas para retomada no Inbox
+          <p className="mt-1 text-xs text-ink-muted tabular-nums">
+            {kpis
+              ? `${kpis.stalledConversationsCount} conversa(s) parada(s) >24h no Inbox`
+              : "Estimativa sobre atendimentos automáticos"}
           </p>
         </div>
       </section>
@@ -709,6 +744,9 @@ export default function OwnerInteligenciaPage() {
           )}
         </section>
       </div>
+
+      {/* Etapa 8: Receita Gerada pela IA, Leads Mornos (resumo 1 linha + Abrir no Inbox), Funil de Marketing e UTM Builder */}
+      <MarketingAttributionPanel data={marketingData} />
     </div>
   );
 }

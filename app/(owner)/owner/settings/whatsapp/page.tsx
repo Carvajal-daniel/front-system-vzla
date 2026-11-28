@@ -39,6 +39,10 @@ import {
   whatsappInboxApi,
   type WhatsAppConversationItem,
 } from "@/lib/whatsapp-inbox";
+import {
+  whatsappChannelsApi,
+  type WhatsAppChannelsOverviewResponse,
+} from "@/lib/whatsapp-channels-api";
 import { WhatsAppTabs } from "../../whatsapp/_components/whatsapp-tabs";
 import {
   WhatsAppConnectionWizard,
@@ -52,6 +56,7 @@ import {
   type GuidedReceptionistConfig,
 } from "./_components/guided-prompt-config";
 import { WhatsAppOverviewCards } from "./_components/overview-cards";
+import { WhatsAppChannelsSplitPanel } from "./_components/whatsapp-channels-split-panel";
 
 const fieldClass =
   "h-10 w-full rounded-xl border border-border-subtle bg-canvas/40 px-3 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/25";
@@ -84,6 +89,15 @@ export default function WhatsAppSettingsPage() {
   );
   const [channelsState, setChannelsState] =
     useState<WhatsAppChannelsStatusResponse | null>(null);
+  const [channelsOverview, setChannelsOverview] =
+    useState<WhatsAppChannelsOverviewResponse | null>(null);
+  const [activeSubTab, setActiveSubTab] = useState<
+    "channels" | "receptionist" | "reminders" | "inbox"
+  >("channels");
+  // Etapa 5: Pesquisa de satisfação automática (+10 min) e link Google Meu Negócio
+  const [surveyEnabled, setSurveyEnabled] = useState(true);
+  const [googleReviewUrl, setGoogleReviewUrl] = useState("");
+  const [savingSurveySettings, setSavingSurveySettings] = useState(false);
   const [conversations, setConversations] = useState<WhatsAppConversationItem[]>(
     [],
   );
@@ -203,6 +217,17 @@ export default function WhatsAppSettingsPage() {
 
   useEffect(() => {
     void loadAll(true);
+    void whatsappChannelsApi
+      .getOverview()
+      .then((res) => setChannelsOverview(res))
+      .catch(() => undefined);
+    void whatsappChannelsApi
+      .getSurveySettings()
+      .then((res) => {
+        setSurveyEnabled(res.enablePostVisitSurvey);
+        setGoogleReviewUrl(res.googleReviewUrl ?? "");
+      })
+      .catch(() => undefined);
   }, [loadAll]);
 
   const currentEvolutionStatus =
@@ -538,7 +563,36 @@ export default function WhatsAppSettingsPage() {
           </p>
         </div>
       ) : (
-        <div className="space-y-6 sm:space-y-8">
+        <div className="space-y-6">
+          {/* Sub-abas unificadas na mesma página (Etapa 2) */}
+          <nav
+            aria-label="Seções de WhatsApp"
+            className="flex flex-wrap gap-1.5 rounded-2xl border border-border-subtle bg-surface p-1.5 shadow-xs"
+          >
+            {(
+              [
+                { id: "channels", label: "Conexão & Canais" },
+                { id: "receptionist", label: "Recepcionista IA" },
+                { id: "reminders", label: "Lembretes & Regras" },
+                { id: "inbox", label: "Inbox & Atendimento" },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                aria-pressed={activeSubTab === tab.id}
+                onClick={() => setActiveSubTab(tab.id)}
+                className={`min-h-10 flex-1 rounded-xl px-3.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  activeSubTab === tab.id
+                    ? "bg-accent text-accent-ink shadow-xs"
+                    : "text-ink-secondary hover:bg-subtle hover:text-ink"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </nav>
+
           {/* 1. Cards de Visão Geral no topo */}
           <WhatsAppOverviewCards
             es={es}
@@ -548,272 +602,294 @@ export default function WhatsAppSettingsPage() {
             remindersSent30d={billingUsage?.outboundMessages.used ?? 0}
             humanQueueCount={humanQueueCount}
             disconnecting={disconnecting}
-            onOpenWizard={() => setWizardOpen(true)}
+            onOpenWizard={() => {
+              setActiveSubTab("channels");
+              setWizardOpen(true);
+            }}
             onDisconnect={() => void handleDisconnectEvolution()}
           />
 
-          {/* 2. Wizard de Conexão em 2 etapas (visível quando desconectado ou ao clicar em Configurar) */}
-          {shouldShowWizard && (
-            <WhatsAppConnectionWizard
-              es={es}
-              companyId={companyId}
-              status={currentEvolutionStatus}
-              phoneNumber={evolutionPhoneNumber}
-              aiAutopilotEnabled={aiAutopilotEnabled}
-              connecting={connecting}
-              connectResult={connectResult}
-              mutedContacts={mutedContacts}
-              onSelectServiceMode={handleSelectWizardMode}
-              onGenerateConnection={handleGenerateConnection}
-              onRefreshStatus={() => loadAll(false)}
-              onAddMutedContact={handleAddMutedContact}
-              onRemoveMutedContact={handleRemoveMutedContact}
-              onClose={
-                isEvolutionConnected ? () => setWizardOpen(false) : undefined
-              }
-            />
+          {/* ABA 1: Conexão & Canais (Evolution API vs. API Oficial Datafy / YCloud) */}
+          {activeSubTab === "channels" && (
+            <div className="space-y-6">
+              <WhatsAppChannelsSplitPanel
+                overview={channelsOverview}
+                connectingEvolution={connecting}
+                disconnectingEvolution={disconnecting}
+                onConnectEvolution={() => setWizardOpen(true)}
+                onDisconnectEvolution={() => void handleDisconnectEvolution()}
+                onSavedOfficial={() => {
+                  void loadAll(false);
+                  void whatsappChannelsApi
+                    .getOverview()
+                    .then((res) => setChannelsOverview(res))
+                    .catch(() => undefined);
+                }}
+              />
+
+              {shouldShowWizard && (
+                <WhatsAppConnectionWizard
+                  es={es}
+                  companyId={companyId}
+                  status={currentEvolutionStatus}
+                  phoneNumber={evolutionPhoneNumber}
+                  aiAutopilotEnabled={aiAutopilotEnabled}
+                  connecting={connecting}
+                  connectResult={connectResult}
+                  mutedContacts={mutedContacts}
+                  onSelectServiceMode={handleSelectWizardMode}
+                  onGenerateConnection={handleGenerateConnection}
+                  onRefreshStatus={async () => {
+                    await loadAll(false);
+                    await whatsappChannelsApi
+                      .getOverview()
+                      .then((res) => setChannelsOverview(res))
+                      .catch(() => undefined);
+                  }}
+                  onAddMutedContact={handleAddMutedContact}
+                  onRemoveMutedContact={handleRemoveMutedContact}
+                  onClose={
+                    isEvolutionConnected ? () => setWizardOpen(false) : undefined
+                  }
+                />
+              )}
+            </div>
           )}
 
-          {/* Switch principal da Recepcionista IA + Botão "Testar no Simulador antes de ativar" */}
-          <section className="rounded-2xl border border-border-subtle bg-surface p-5 sm:p-6 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-border-subtle bg-subtle text-ink-secondary">
-                  <Bot size={20} aria-hidden="true" />
-                </span>
-                <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <h2 className="text-sm sm:text-base font-bold text-ink">
-                      {es
-                        ? "Piloto Automático de la Recepcionista IA"
-                        : "Piloto Automático da Recepcionista IA"}
-                    </h2>
-                    {billingUsage && (
-                      <div className="inline-flex items-center gap-2 rounded-full border border-border-subtle bg-subtle px-2.5 py-0.5 text-xs font-semibold text-ink tabular-nums">
-                        <span>
-                          {aiUsed}/{aiLimit} {es ? "sesiones IA" : "sessões IA"}
-                        </span>
-                        <span className="h-1.5 w-12 overflow-hidden rounded-full bg-surface border border-border-subtle">
-                          <span
-                            className={`block h-full rounded-full ${
-                              aiPercent >= 100
-                                ? "bg-[var(--status-danger)]"
-                                : aiPercent >= 80
-                                  ? "bg-[var(--status-warning)]"
-                                  : "bg-accent"
-                            }`}
-                            style={{ width: `${Math.min(100, aiPercent)}%` }}
-                          />
-                        </span>
+          {/* ABA 2: Recepcionista IA (com toggle simples "Apenas Lembretes (Pausar IA)") */}
+          {activeSubTab === "receptionist" && (
+            <div className="space-y-6">
+              <section className="rounded-2xl border border-border-subtle bg-surface p-5 sm:p-6 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-start gap-3">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-border-subtle bg-subtle text-ink-secondary">
+                      <Bot size={20} aria-hidden="true" />
+                    </span>
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <h2 className="text-sm sm:text-base font-bold text-ink">
+                          Recepcionista IA (Piloto Automático)
+                        </h2>
+                        {billingUsage && (
+                          <div className="inline-flex items-center gap-2 rounded-full border border-border-subtle bg-subtle px-2.5 py-0.5 text-xs font-semibold text-ink tabular-nums">
+                            <span>
+                              {aiUsed}/{aiLimit} {es ? "sesiones IA" : "sessões IA"}
+                            </span>
+                            <span className="h-1.5 w-12 overflow-hidden rounded-full bg-surface border border-border-subtle">
+                              <span
+                                className={`block h-full rounded-full ${
+                                  aiPercent >= 100
+                                    ? "bg-[var(--status-danger)]"
+                                    : aiPercent >= 80
+                                      ? "bg-[var(--status-warning)]"
+                                      : "bg-accent"
+                                }`}
+                                style={{ width: `${Math.min(100, aiPercent)}%` }}
+                              />
+                            </span>
+                          </div>
+                        )}
                       </div>
-                    )}
+                      <p className="text-xs text-ink-muted">
+                        Atendimento natural 24/7 sem menus numéricos. Ative &ldquo;Apenas Lembretes (Pausar IA)&rdquo; caso queira manter somente lembretes transacionais.
+                      </p>
+                    </div>
                   </div>
-                  <p className="text-xs text-ink-muted">
-                    {es
-                      ? "Activa las respuestas automáticas 24/7 en WhatsApp o prueba primero tus ajustes en el simulador."
-                      : "Ative o atendimento automático 24/7 no WhatsApp ou teste suas configurações primeiro no simulador."}
-                  </p>
-                </div>
-              </div>
 
-              <div className="flex flex-wrap items-center gap-3">
-                <Link
-                  href="/owner/whatsapp"
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 text-xs font-semibold text-ink hover:border-border-strong hover:bg-subtle transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-9"
-                >
-                  <FlaskConical size={14} aria-hidden="true" />
-                  {es
-                    ? "Probar en el Simulador antes de activar"
-                    : "Testar no Simulador antes de ativar"}
-                </Link>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Link
+                      href="/owner/whatsapp"
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 text-xs font-semibold text-ink hover:border-border-strong hover:bg-subtle transition-colors cursor-pointer sm:min-h-9"
+                    >
+                      <FlaskConical size={14} aria-hidden="true" />
+                      Testar no Simulador
+                    </Link>
 
-                <label className="inline-flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border border-border-subtle bg-subtle/50 px-3 sm:min-h-9">
-                  <span className="text-xs font-semibold text-ink">
-                    {aiAutopilotEnabled
-                      ? es
-                        ? "Activo"
-                        : "Ativo"
-                      : es
-                        ? "Desactivado"
-                        : "Desligado"}
-                  </span>
-                  <span className="relative inline-flex items-center shrink-0">
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      aria-checked={aiAutopilotEnabled}
-                      className="peer sr-only"
-                      disabled={savingSettings}
-                      checked={aiAutopilotEnabled}
-                      onChange={(event) =>
-                        void handleToggleAutopilot(event.target.checked)
-                      }
-                    />
-                    <span className="h-6 w-11 rounded-full bg-border-strong transition-colors peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-surface after:transition-transform peer-checked:after:translate-x-5" />
-                  </span>
-                </label>
-              </div>
-            </div>
-          </section>
-
-          {/* 3. Configurador Guiado da Recepcionista IA (6 tópicos) */}
-          <GuidedAiConfigurator
-            es={es}
-            companyName={companyName}
-            config={guidedConfig}
-            saving={savingSettings}
-            onSaveConfig={handleSaveGuidedTopic}
-          />
-
-          {/* Seção secundária colapsável: API Oficial Datafy (Campanhas em Massa) */}
-          <section className="overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs">
-            <button
-              type="button"
-              onClick={() => setShowDatafy((prev) => !prev)}
-              aria-expanded={showDatafy}
-              className="flex min-h-16 w-full items-center justify-between gap-4 p-5 text-left hover:bg-subtle/40 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
-            >
-              <div className="flex items-center gap-3">
-                <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-border-subtle bg-subtle text-ink-secondary">
-                  <Megaphone size={18} aria-hidden="true" />
-                </span>
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-sm font-bold text-ink">
-                      {es
-                        ? "Campañas y Envíos Masivos (API Oficial Datafy)"
-                        : "Campanhas & Disparos em Massa (API Oficial Datafy)"}
-                    </h2>
-                    <span className="inline-flex items-center gap-1 rounded-full border border-border-subtle bg-subtle px-2.5 py-0.5 text-xs font-semibold text-ink-secondary">
-                      <Crown size={12} aria-hidden="true" />
-                      Pro / Enterprise
-                    </span>
-                  </div>
-                  <p className="text-xs text-ink-muted">
-                    {es
-                      ? "Canal dedicado para campañas de reactivación protegiendo tu número principal."
-                      : "Canal dedicado para campanhas de reativação com segurança para seu número principal."}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2.5 shrink-0">
-                <StatusBadge
-                  tone={isDatafyConnected ? "success" : "neutral"}
-                  label={isDatafyConnected ? "Conectado" : "Desconectado"}
-                />
-                {showDatafy ? (
-                  <ChevronUp size={16} className="text-ink-muted" aria-hidden="true" />
-                ) : (
-                  <ChevronDown size={16} className="text-ink-muted" aria-hidden="true" />
-                )}
-              </div>
-            </button>
-
-            {showDatafy && (
-              <div className="space-y-4 border-t border-border-subtle p-5">
-                {currentPlan === "TRIAL" && (
-                  <div className="rounded-xl border border-border-subtle bg-subtle/60 p-3.5 text-xs text-ink">
-                    <p className="font-semibold">
-                      {es
-                        ? "Recurso recomendado para planes superiores"
-                        : "Recurso para planos superiores"}
-                    </p>
-                    <p className="mt-0.5 text-ink-secondary">
-                      {es
-                        ? "Puedes preconfigurar tus credenciales de la API Oficial Datafy ahora."
-                        : "Você já pode configurar suas credenciais da API Oficial Datafy abaixo."}
-                    </p>
-                  </div>
-                )}
-
-                <form
-                  onSubmit={handleSaveDatafy}
-                  data-motion="stagger"
-                  className="grid grid-cols-1 gap-4 md:grid-cols-2"
-                >
-                  <label className="block space-y-1.5">
-                    <span className="text-xs font-semibold text-ink-secondary">
-                      Datafy Instance ID
-                    </span>
-                    <input
-                      type="text"
-                      required
-                      maxLength={160}
-                      value={datafyInstanceId}
-                      onChange={(event) =>
-                        setDatafyInstanceId(event.target.value)
-                      }
-                      placeholder="ex.: dfy_inst_9a8b7c6d"
-                      className={fieldClass}
-                    />
-                  </label>
-
-                  <label className="block space-y-1.5">
-                    <span className="flex items-center justify-between gap-2 text-xs font-semibold text-ink-secondary">
-                      <span>Datafy API Token</span>
-                      {connection?.datafy.hasApiToken && (
-                        <StatusDot
-                          tone="success"
-                          label={
-                            es
-                              ? "Token guardado (cifrado)"
-                              : "Token salvo (criptografado)"
+                    <label className="inline-flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border border-border-subtle bg-subtle/50 px-3 sm:min-h-9">
+                      <span className="text-xs font-semibold text-ink">
+                        Apenas Lembretes (Pausar IA)
+                      </span>
+                      <span className="relative inline-flex items-center shrink-0">
+                        <input
+                          type="checkbox"
+                          role="switch"
+                          aria-checked={!aiAutopilotEnabled}
+                          className="peer sr-only"
+                          disabled={savingSettings}
+                          checked={!aiAutopilotEnabled}
+                          onChange={(event) =>
+                            void handleToggleAutopilot(!event.target.checked)
                           }
                         />
-                      )}
+                        <span className="h-6 w-11 rounded-full bg-border-strong transition-colors peer-checked:bg-amber-500 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-surface after:transition-transform peer-checked:after:translate-x-5" />
+                      </span>
+                    </label>
+                  </div>
+                </div>
+              </section>
+
+              <GuidedAiConfigurator
+                es={es}
+                companyName={companyName}
+                config={guidedConfig}
+                saving={savingSettings}
+                onSaveConfig={handleSaveGuidedTopic}
+              />
+            </div>
+          )}
+
+          {/* ABA 3: Lembretes & Regras (inclui Etapa 5: Pesquisa Pós-Atendimento +10 min & Google Meu Negócio) */}
+          {activeSubTab === "reminders" && (
+            <div className="space-y-4">
+              <section className="space-y-4 rounded-2xl border border-border-subtle bg-surface p-5 sm:p-6 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-base font-bold text-ink">
+                      Pesquisa de Experiência Pós-Atendimento (+10 min)
+                    </h2>
+                    <p className="mt-0.5 text-xs text-ink-muted">
+                      Enviada automaticamente 10 minutos após concluir o atendimento (janela comercial 08h30–21h00, máx. 1 pesquisa a cada 15 dias por cliente).
+                    </p>
+                  </div>
+                  <label className="inline-flex min-h-10 cursor-pointer items-center gap-2.5 rounded-xl border border-border-subtle bg-subtle/50 px-3">
+                    <span className="text-xs font-semibold text-ink">
+                      Pesquisa de satisfação automática (10 min após concluir)
                     </span>
+                    <span className="relative inline-flex items-center shrink-0">
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        aria-checked={surveyEnabled}
+                        className="peer sr-only"
+                        disabled={savingSurveySettings}
+                        checked={surveyEnabled}
+                        onChange={(e) => setSurveyEnabled(e.target.checked)}
+                      />
+                      <span className="h-6 w-11 rounded-full bg-border-strong transition-colors peer-checked:bg-accent after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-surface after:transition-transform peer-checked:after:translate-x-5" />
+                    </span>
+                  </label>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="google-review-url-input"
+                    className="text-xs font-semibold text-ink"
+                  >
+                    Link de avaliação do Google Meu Negócio (enviado quando o cliente der nota 4 ou 5)
+                  </label>
+                  <div className="flex flex-col gap-2 sm:flex-row">
                     <input
-                      type="password"
-                      required={!connection?.datafy.hasApiToken}
-                      maxLength={512}
-                      value={datafyApiToken}
-                      onChange={(event) =>
-                        setDatafyApiToken(event.target.value)
-                      }
-                      placeholder={
-                        connection?.datafy.hasApiToken
-                          ? es
-                            ? "Dejar vacío para mantener el token actual"
-                            : "Deixe em branco para manter o token atual"
-                          : es
-                            ? "Ingresa tu API Token de Datafy"
-                            : "Informe o API Token da Datafy"
-                      }
+                      id="google-review-url-input"
+                      type="url"
+                      value={googleReviewUrl}
+                      onChange={(e) => setGoogleReviewUrl(e.target.value)}
+                      placeholder="https://g.page/r/seu-estabelecimento/review"
                       className={fieldClass}
                     />
-                  </label>
-
-                  <div className="flex flex-wrap items-center justify-end gap-2 md:col-span-2">
-                    {datafyEnabled && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => void handleDisableDatafy()}
-                        disabled={savingDatafy}
-                        className="min-h-11 rounded-xl border-border-subtle text-xs font-semibold cursor-pointer sm:min-h-9"
-                      >
-                        {es ? "Desactivar canal" : "Desativar canal"}
-                      </Button>
-                    )}
-
                     <Button
-                      type="submit"
-                      disabled={savingDatafy}
-                      className="min-h-11 rounded-xl bg-accent text-xs font-semibold text-accent-ink hover:bg-accent-hover cursor-pointer sm:min-h-9"
+                      type="button"
+                      disabled={savingSurveySettings}
+                      onClick={async () => {
+                        setSavingSurveySettings(true);
+                        try {
+                          const saved = await whatsappChannelsApi.updateSurveySettings({
+                            enablePostVisitSurvey: surveyEnabled,
+                            googleReviewUrl: googleReviewUrl.trim() || null,
+                          });
+                          setSurveyEnabled(saved.enablePostVisitSurvey);
+                          setGoogleReviewUrl(saved.googleReviewUrl ?? "");
+                          toast.success("Configurações da pesquisa pós-atendimento salvas!");
+                        } catch (err) {
+                          toast.error(
+                            err instanceof ApiError
+                              ? err.message
+                              : "Não foi possível salvar as configurações da pesquisa.",
+                          );
+                        } finally {
+                          setSavingSurveySettings(false);
+                        }
+                      }}
+                      className="min-h-10 shrink-0 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-ink hover:bg-accent-hover cursor-pointer"
                     >
-                      {savingDatafy ? (
-                        <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                      ) : (
-                        <ShieldCheck size={14} aria-hidden="true" />
-                      )}
-                      {es ? "Validar y guardar Datafy" : "Validar e salvar Datafy"}
+                      {savingSurveySettings && <Loader2 className="size-3.5 animate-spin" />}
+                      Salvar Regras da Pesquisa
                     </Button>
                   </div>
-                </form>
+                </div>
+              </section>
+
+              <section className="space-y-4 rounded-2xl border border-border-subtle bg-surface p-5 sm:p-6 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-base font-bold text-ink">
+                      Lembretes Automáticos & Regras de Disparo
+                    </h2>
+                    <p className="mt-0.5 text-xs text-ink-muted">
+                      Lembretes transacionais (24h e 2h antes do atendimento) continuam ativos mesmo quando a Recepcionista IA estiver pausada e não consomem cota de Sessões de IA.
+                    </p>
+                  </div>
+                  <StatusBadge
+                    tone={companySettings.reminders?.enabled ? "success" : "neutral"}
+                    label={
+                      companySettings.reminders?.enabled
+                        ? "Lembretes Ativos"
+                        : "Desativados"
+                    }
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-xs">
+                  <div className="rounded-xl border border-border-subtle bg-canvas/40 p-3.5">
+                    <p className="font-semibold text-ink">Lembrete 24h & 2h</p>
+                    <p className="mt-1 text-ink-secondary">
+                      Enviado automaticamente pelo canal conectado e registrado no Inbox interno.
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-border-subtle bg-canvas/40 p-3.5">
+                    <p className="font-semibold text-ink">Notas 1 a 3 (Resgate)</p>
+                    <p className="mt-1 text-ink-secondary">
+                      Pausa a IA por 2h, notifica o dono e cria card de resgate no Assistente.
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-border-subtle bg-canvas/40 p-3.5">
+                    <p className="font-semibold text-ink">Proteção Anti-Ban (Evolution)</p>
+                    <p className="mt-1 text-ink-secondary">
+                      Máx. 20 envios/hora e 80/dia com intervalo aleatório de 15–45s.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="pt-1">
+                  <Link
+                    href="/owner/settings"
+                    className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-border-subtle bg-surface px-4 text-xs font-semibold text-ink hover:bg-subtle transition-colors"
+                  >
+                    Personalizar templates de lembrete em Configurações Gerais
+                  </Link>
+                </div>
+              </section>
+            </div>
+          )}
+
+          {/* ABA 4: Inbox & Atendimento */}
+          {activeSubTab === "inbox" && (
+            <section className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-border-subtle bg-surface p-6 shadow-xs sm:flex-row sm:items-center">
+              <div className="space-y-1">
+                <h2 className="text-base font-bold text-ink">
+                  Inbox & Atendimento em Tempo Real
+                </h2>
+                <p className="text-xs text-ink-muted">
+                  Acompanhe todas as mensagens enviadas pela IA, lembretes, agenda e clientes no histórico interno unificado — sem links externos.
+                </p>
               </div>
-            )}
-          </section>
+              <Link
+                href="/owner/whatsapp"
+                className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-ink hover:bg-accent-hover transition-colors"
+              >
+                Abrir Inbox Completo
+              </Link>
+            </section>
+          )}
         </div>
       )}
     </div>

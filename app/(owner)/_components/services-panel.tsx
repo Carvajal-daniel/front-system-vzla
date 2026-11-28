@@ -9,7 +9,9 @@ import {
   Percent,
   Plus,
   Power,
+  Scissors,
   Search,
+  Sparkles,
   Trash2,
   Wrench,
 } from "lucide-react";
@@ -91,6 +93,7 @@ export function ServicesPanel() {
   const [svcImageUrl, setSvcImageUrl] = useState<string | null>(null);
   const [svcError, setSvcError] = useState<string | null>(null);
   const [svcSaving, setSvcSaving] = useState(false);
+  const [generatingDesc, setGeneratingDesc] = useState(false);
 
   // Drawer de Comissões por serviço
   const [commService, setCommService] = useState<Service | null>(null);
@@ -230,6 +233,46 @@ export function ServicesPanel() {
     setSvcImageUrl(service.imageUrl ?? null);
     setSvcError(null);
     setServiceDrawerOpen(true);
+  };
+
+  const handleGenerateAiDescription = async () => {
+    const title = svcName.trim();
+    if (title.length < 3 || generatingDesc) return;
+    setGeneratingDesc(true);
+    setSvcError(null);
+    try {
+      const parsedPrice = Number(svcPriceReais.replace(",", "."));
+      const parsedDuration = Number(svcDuration);
+      const res = await apiRequest<{ description: string }>("/v1/services/ai-description", {
+        method: "POST",
+        auth: true,
+        body: {
+          title,
+          ...(Number.isFinite(parsedDuration) && parsedDuration >= 5
+            ? { durationMinutes: Math.round(parsedDuration) }
+            : {}),
+          ...(Number.isFinite(parsedPrice) && parsedPrice >= 0 ? { price: parsedPrice } : {}),
+        },
+      });
+      if (res?.description) {
+        setSvcDesc(res.description);
+        toast.success(
+          locale === "es"
+            ? "¡Descripción generada con IA!"
+            : "Descrição gerada com IA!",
+        );
+      }
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : locale === "es"
+            ? "No se pudo generar la descripción con IA."
+            : "Não foi possível gerar a descrição com IA.",
+      );
+    } finally {
+      setGeneratingDesc(false);
+    }
   };
 
   const handleSaveService = async (event: React.FormEvent) => {
@@ -640,13 +683,13 @@ export function ServicesPanel() {
           }
         />
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
           {filteredServices.map((service) => (
             <article
               key={service.id}
-              className="card-interactive flex flex-col justify-between gap-4 rounded-2xl border border-border-subtle bg-surface p-5"
+              className="card-interactive flex flex-col justify-between gap-3.5 overflow-hidden rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs"
             >
-              <div className="space-y-2 min-w-0">
+              <div className="space-y-3 min-w-0">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     {service.imageUrl ? (
@@ -654,23 +697,26 @@ export function ServicesPanel() {
                       <img
                         src={service.imageUrl}
                         alt={service.name}
-                        className="h-12 w-12 shrink-0 rounded-xl object-cover border border-border-subtle shadow-xs"
+                        className="h-14 w-14 shrink-0 rounded-xl object-cover border border-border-subtle shadow-xs"
                       />
                     ) : (
-                      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-subtle text-ink-secondary">
-                        <Wrench className="h-5 w-5" aria-hidden="true" />
+                      <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-subtle/80 text-accent">
+                        <Scissors className="h-5 w-5" aria-hidden="true" />
                       </span>
                     )}
-                    <div className="min-w-0">
-                      <h3 className="text-base font-bold text-ink truncate">
+                    <div className="min-w-0 space-y-1">
+                      <h3 className="text-sm font-bold text-ink truncate" title={service.name}>
                         {service.name}
                       </h3>
-                      <p className="font-mono text-sm font-bold text-accent tabular-nums">
-                        {formatPriceFromCents(service.priceInCents, locale, session.company.currency)}{" "}
-                        <span className="font-sans text-xs font-normal text-ink-muted">
-                          · {formatDuration(service.durationMinutes, locale)}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center rounded-lg bg-accent/12 px-2 py-0.5 font-mono text-xs font-bold text-accent tabular-nums">
+                          {formatPriceFromCents(service.priceInCents, locale, session.company.currency)}
                         </span>
-                      </p>
+                        <span className="inline-flex items-center gap-1 rounded-lg border border-border-subtle bg-subtle/70 px-2 py-0.5 text-[11px] font-medium text-ink-secondary tabular-nums">
+                          <Clock className="h-3 w-3" aria-hidden="true" />
+                          {formatDuration(service.durationMinutes, locale)}
+                        </span>
+                      </div>
                     </div>
                   </div>
                   <StatusBadge
@@ -678,19 +724,24 @@ export function ServicesPanel() {
                     label={service.active ? t.common.active : t.common.inactive}
                   />
                 </div>
-                {service.description && (
-                  <p className="text-xs text-ink-secondary line-clamp-2">
+                {service.description ? (
+                  <p className="text-xs leading-relaxed text-ink-secondary line-clamp-2">
                     {service.description}
+                  </p>
+                ) : (
+                  <p className="text-xs italic text-ink-muted line-clamp-2">
+                    {locale === "es" ? "Sin descripción registrada." : "Sem descrição cadastrada."}
                   </p>
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5 border-t border-border-subtle pt-3">
                 <Button
                   type="button"
                   variant="outline"
+                  size="sm"
                   onClick={() => openEditService(service)}
-                  className="min-h-11 flex-1 rounded-xl text-xs cursor-pointer"
+                  className="h-9 flex-1 rounded-xl text-xs cursor-pointer"
                 >
                   <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                   {t.common.edit}
@@ -698,8 +749,9 @@ export function ServicesPanel() {
                 <Button
                   type="button"
                   variant="outline"
+                  size="sm"
                   onClick={() => void openCommissionsDrawer(service)}
-                  className="min-h-11 flex-1 rounded-xl text-xs cursor-pointer"
+                  className="h-9 flex-1 rounded-xl text-xs cursor-pointer"
                 >
                   <Percent className="h-3.5 w-3.5" aria-hidden="true" />
                   {t.owner.commissions}
@@ -707,33 +759,37 @@ export function ServicesPanel() {
                 <Button
                   type="button"
                   variant="outline"
+                  size="sm"
                   disabled={togglingId === service.id}
                   onClick={() => void handleToggleService(service)}
                   aria-label={
                     service.active ? t.common.inactive : t.common.active
                   }
-                  className="min-h-11 rounded-xl px-3 cursor-pointer"
+                  title={service.active ? t.common.inactive : t.common.active}
+                  className="h-9 w-9 shrink-0 rounded-xl p-0 cursor-pointer"
                 >
                   {togglingId === service.id ? (
                     <Loader2
-                      className="h-4 w-4 animate-spin"
+                      className="h-3.5 w-3.5 animate-spin"
                       aria-hidden="true"
                     />
                   ) : (
-                    <Power className="h-4 w-4" aria-hidden="true" />
+                    <Power className="h-3.5 w-3.5" aria-hidden="true" />
                   )}
                 </Button>
                 <Button
                   type="button"
                   variant="outline"
+                  size="sm"
                   aria-label={t.common.delete}
+                  title={t.common.delete}
                   onClick={() => {
                     setDeleteError(null);
                     setDeleteTarget(service);
                   }}
-                  className="min-h-11 rounded-xl border-[var(--status-danger-border)] px-3 text-[var(--status-danger-ink)] hover:bg-[var(--status-danger-bg)] cursor-pointer"
+                  className="h-9 w-9 shrink-0 rounded-xl border-[var(--status-danger-border)] p-0 text-[var(--status-danger-ink)] hover:bg-[var(--status-danger-bg)] cursor-pointer"
                 >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
               </div>
             </article>
@@ -751,6 +807,8 @@ export function ServicesPanel() {
         <form onSubmit={handleSaveService} className="space-y-4">
           <AvatarPicker
             id="service-image"
+            label={locale === "es" ? "Imagen del servicio" : "Imagem do serviço"}
+            shape="rounded"
             value={svcImageUrl}
             onChange={(next) => setSvcImageUrl(next)}
           />
@@ -767,12 +825,42 @@ export function ServicesPanel() {
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="svc-desc">{t.common.descriptionOptional}</Label>
-            <Input
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="svc-desc">{t.common.descriptionOptional}</Label>
+              <button
+                type="button"
+                disabled={svcName.trim().length < 3 || generatingDesc}
+                onClick={() => void handleGenerateAiDescription()}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-accent/40 bg-accent/10 px-2.5 py-1 text-[11px] font-semibold text-accent transition-colors hover:bg-accent/20 disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                {generatingDesc ? (
+                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Sparkles className="h-3 w-3" aria-hidden="true" />
+                )}
+                <span>
+                  {generatingDesc
+                    ? locale === "es"
+                      ? "Generando..."
+                      : "Gerando..."
+                    : locale === "es"
+                      ? "✨ Generar con IA"
+                      : "✨ Gerar com IA"}
+                </span>
+              </button>
+            </div>
+            <textarea
               id="svc-desc"
+              rows={3}
+              maxLength={500}
               value={svcDesc}
               onChange={(e) => setSvcDesc(e.target.value)}
-              className="min-h-11 rounded-xl border-border-strong bg-surface px-3.5"
+              placeholder={
+                locale === "es"
+                  ? "Describe los beneficios y detalles de la experiencia..."
+                  : "Descreva os benefícios e detalhes da experiência..."
+              }
+              className="w-full resize-none rounded-xl border border-border-strong bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:outline-none focus:border-accent"
             />
           </div>
 
