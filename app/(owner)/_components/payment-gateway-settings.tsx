@@ -343,6 +343,7 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
                     Recebimentos Online Ativos
                   </h3>
                   <StatusBadge tone="success" label={providerLabels[status.provider]} />
+                  <StatusDot tone={status.provider === "SANDBOX" ? "accent" : "success"} label={status.provider === "SANDBOX" ? "Modo de testes (sandbox)" : "Ao vivo"} />
                 </div>
                 <p className="mt-0.5 text-xs text-ink-secondary">
                   {status.accountLabel
@@ -369,7 +370,7 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
                 <h3 id="payment-hub-heading" className="text-sm font-bold text-ink">
                   Recebimentos Online Pendentes de Conexão
                 </h3>
-                <StatusBadge tone="warning" label="Pendente" />
+                <StatusDot tone="neutral" label="Aguardando configuração da plataforma" />
               </div>
               <p className="mt-0.5 text-xs text-ink-secondary">
                 Conecte sua conta do Mercado Pago em 1 clique ou ative uma conta Asaas automática para começar a cobrar sinais e assinaturas sem copiar chaves manualmente.
@@ -446,7 +447,8 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
                 type="button"
                 disabled={connectingMp || !mpOAuthAvailable}
                 onClick={() => void handleConnectMercadoPago()}
-                className="w-full cursor-pointer bg-sky-600 text-white hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-55 sm:w-auto"
+                variant="outline"
+                className="w-full cursor-pointer disabled:cursor-not-allowed disabled:opacity-55 sm:w-auto"
               >
                 {connectingMp ? (
                   <Loader2 className="size-4 animate-spin" aria-hidden />
@@ -455,9 +457,6 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
                 )}
                 {connectingMp ? "Redirecionando…" : "Conectar com Mercado Pago"}
               </Button>
-            )}
-            {!isMpConnected && status && !mpOAuthAvailable && (
-              <StatusBadge tone="neutral" label="Aguardando configuração da plataforma" />
             )}
           </div>
         </div>
@@ -504,14 +503,12 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
                 type="button"
                 disabled={!asaasExpressAvailable}
                 onClick={openAsaasModal}
-                className="w-full cursor-pointer bg-accent text-accent-ink hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-55 sm:w-auto"
+                variant="outline"
+                className="w-full cursor-pointer disabled:cursor-not-allowed disabled:opacity-55 sm:w-auto"
               >
                 <Sparkles className="size-4" aria-hidden />
                 {isAsaasConnected ? "Recriar / Atualizar Conta Asaas" : "Ativar Conta Asaas Automática"}
               </Button>
-              {status && !asaasExpressAvailable && !isAsaasConnected && (
-                <StatusBadge tone="neutral" label="Aguardando configuração da plataforma" />
-              )}
             </div>
 
             {/* Conexão direta de conta Asaas existente via API Key (sem exigir webhook token) */}
@@ -580,7 +577,8 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
                   <Button
                     type="submit"
                     disabled={savingManual}
-                    className="cursor-pointer bg-accent text-accent-ink hover:bg-accent-hover"
+                    variant="outline"
+                    className="cursor-pointer"
                   >
                     {savingManual ? "Validando e conectando…" : "Conectar conta Asaas"}
                   </Button>
@@ -622,7 +620,7 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
             checked={isSandboxActive}
             disabled={togglingSandbox || loading}
             onChange={() => void handleToggleSandbox()}
-            className="size-5 cursor-pointer rounded-md accent-accent disabled:cursor-not-allowed"
+            className="settings-switch disabled:cursor-not-allowed"
           />
           <StatusDot
             tone={isSandboxActive ? "accent" : "neutral"}

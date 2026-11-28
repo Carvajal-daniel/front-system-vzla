@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -8,7 +8,6 @@ import {
   ExternalLink,
   Globe2,
   QrCode,
-  Save,
   Shield,
   Zap,
 } from "lucide-react";
@@ -22,7 +21,9 @@ import { PaymentGatewaySettings } from "./payment-gateway-settings";
 
 const STORAGE_PREFIX = "salao_online_payment_config_";
 
-export function OnlinePaymentSettingsPanel() {
+export function OnlinePaymentSettingsPanel({ registerSave }: {
+  registerSave?: (form: HTMLFormElement, entry: { dirty: boolean; saving: boolean; submit: () => void } | null) => void;
+} = {}) {
   const { session } = useSession();
   const companyId = session.company.id;
   const { settings } = useCompanySettings(companyId, undefined, true, true);
@@ -35,6 +36,7 @@ export function OnlinePaymentSettingsPanel() {
   });
   const [draft, setDraft] = useState<Partial<OnlinePaymentSettings>>({});
   const [saving, setSaving] = useState(false);
+  const paymentForm = useRef<HTMLFormElement>(null);
   const [connectionStatus, setConnectionStatus] = useState<PaymentConnectionStatus | null>(null);
   const current = {
     enabled: false, depositPercentage: 30, pixKeyType: "CNPJ", pixKey: "", autoRefundHours: 24,
@@ -44,6 +46,13 @@ export function OnlinePaymentSettingsPanel() {
   const { enabled, depositPercentage, pixKeyType, pixKey, autoRefundHours, noShowPolicy } = current;
   const update = (patch: Partial<OnlinePaymentSettings>) => setDraft((previous) => ({ ...previous, ...patch }));
   const publicPortalPath = settings.slug ? `/${encodeURIComponent(settings.slug)}` : null;
+
+  useEffect(() => {
+    const form = paymentForm.current;
+    if (!form || !registerSave) return;
+    registerSave(form, { dirty: Object.keys(draft).length > 0, saving, submit: () => form.requestSubmit() });
+    return () => registerSave(form, null);
+  }, [draft, registerSave, saving]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,7 +86,7 @@ export function OnlinePaymentSettingsPanel() {
 
       <PaymentGatewaySettings onStatusChange={setConnectionStatus} />
 
-      <form onSubmit={handleSave} className="space-y-6">
+      <form ref={paymentForm} onSubmit={handleSave} className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-ink">Regras do sinal anti-no-show</h3>
@@ -85,11 +94,6 @@ export function OnlinePaymentSettingsPanel() {
               Defina o percentual de adiantamento e o prazo de reembolso aplicados no Portal Público.
             </p>
           </div>
-          <button type="submit" disabled={saving}
-            className="flex cursor-pointer items-center gap-2 rounded-xl bg-accent px-4 py-2 text-xs font-bold text-accent-ink transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60">
-            <Save size={14} aria-hidden />
-            {saving ? "Salvando…" : "Salvar regras do sinal"}
-          </button>
         </div>
 
         {connectionStatus?.connected && enabled && (
@@ -134,18 +138,20 @@ export function OnlinePaymentSettingsPanel() {
             </div>
           </div>
 
-          <label className="flex min-h-11 items-center gap-2 cursor-pointer self-start sm:min-h-0 sm:self-auto">
+          <div className="flex min-h-11 items-center gap-2 self-start sm:min-h-0 sm:self-auto">
             <input
               type="checkbox"
               checked={enabled}
               onChange={(e) => update({ enabled: e.target.checked })}
-              className="size-5 rounded-md accent-accent cursor-pointer"
+              className="settings-switch"
+              role="switch"
+              aria-label="Exigir pagamento online no agendamento público"
             />
             <StatusDot
               tone={enabled ? "success" : "neutral"}
               label={enabled ? "Ativado" : "Desativado"}
             />
-          </label>
+          </div>
         </div>
 
         {/* Grade de Configurações */}

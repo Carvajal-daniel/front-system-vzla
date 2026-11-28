@@ -333,6 +333,42 @@ body.owner-font-scope [data-base-ui-portal] * {
   font-family: inherit;
 }
 
+.settings-switch {
+  appearance: none;
+  position: relative;
+  display: inline-grid;
+  width: 44px;
+  height: 24px;
+  flex: none;
+  cursor: pointer;
+  align-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 9999px;
+  background: var(--surface-subtle);
+  background-image: radial-gradient(circle, var(--surface-elevated) 0 9px, transparent 9.5px);
+  background-repeat: no-repeat;
+  background-size: 18px 18px;
+  background-position: 2px center;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast);
+}
+
+.settings-switch:checked {
+  border-color: var(--accent-primary);
+  background: var(--accent-primary);
+  background-image: radial-gradient(circle, var(--accent-ink) 0 9px, transparent 9.5px);
+  background-position: right 2px center;
+}
+
+.settings-switch:focus-visible {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: 2px;
+}
+
+.settings-switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 @theme inline {
   --color-canvas: var(--surface-canvas);
   --color-surface: var(--surface-elevated);
