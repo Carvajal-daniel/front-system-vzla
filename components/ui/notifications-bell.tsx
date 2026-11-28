@@ -18,8 +18,6 @@ import {
   CheckCheck,
   Clock3,
   Sparkles,
-  Volume2,
-  VolumeX,
   Wallet,
   X,
 } from "lucide-react";
@@ -42,6 +40,7 @@ import type { Appointment } from "@/lib/types/appointment";
 import type { AgendaPayment } from "@/components/ui/agenda-card";
 import { useSession } from "@/components/ui/auth-guard";
 import { StatusBadge, StatusDot, type StatusTone } from "@/components/ui/status-badge";
+import { installNotificationAudioUnlock, NOTIFICATION_SOUND_CHANGE_EVENT, playNotificationSound, readNotificationSoundEnabled, readNotificationSoundVolume } from "@/lib/notification-sound";
 
 const OWNER_ALERT_META: Record<
   OwnerAlertType,
@@ -54,25 +53,13 @@ const OWNER_ALERT_META: Record<
 };
 
 const POLL_INTERVAL_MS = 30_000;
-const SOUND_STORAGE_KEY = "atelier_agenda_notification_sound";
-const SOUND_CHANGE_EVENT = "atelier:notification-sound-change";
-
-function readSoundPreference() {
-  if (typeof window === "undefined") return true;
-  try {
-    return window.localStorage.getItem(SOUND_STORAGE_KEY) !== "false";
-  } catch {
-    return true;
-  }
-}
-
 function subscribeSoundPreference(callback: () => void) {
   if (typeof window === "undefined") return () => undefined;
   window.addEventListener("storage", callback);
-  window.addEventListener(SOUND_CHANGE_EVENT, callback);
+  window.addEventListener(NOTIFICATION_SOUND_CHANGE_EVENT, callback);
   return () => {
     window.removeEventListener("storage", callback);
-    window.removeEventListener(SOUND_CHANGE_EVENT, callback);
+    window.removeEventListener(NOTIFICATION_SOUND_CHANGE_EVENT, callback);
   };
 }
 
@@ -120,53 +107,39 @@ export function NotificationsBell() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const soundEnabled = useSyncExternalStore(
     subscribeSoundPreference,
-    readSoundPreference,
+    readNotificationSoundEnabled,
     () => true,
   );
 
   const containerRef = useRef<HTMLDivElement>(null);
   const initializedRef = useRef(false);
   const knownIdsRef = useRef<Set<string>>(new Set());
-
-  const playAlert = useCallback(
-    (force = false) => {
-      if ((!soundEnabled && !force) || typeof window === "undefined") return;
-      try {
-        const AudioContextConstructor = window.AudioContext;
-        if (!AudioContextConstructor) return;
-        const context = new AudioContextConstructor();
-        const oscillator = context.createOscillator();
-        const gain = context.createGain();
-        oscillator.type = "sine";
-        oscillator.frequency.setValueAtTime(880, context.currentTime);
-        gain.gain.setValueAtTime(0.0001, context.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.12, context.currentTime + 0.015);
-        gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.22);
-        oscillator.connect(gain);
-        gain.connect(context.destination);
-        oscillator.start();
-        oscillator.stop(context.currentTime + 0.23);
-        oscillator.onended = () => {
-          void context.close();
-        };
-      } catch {
-        // Áudio opcional
-      }
-    },
-    [soundEnabled],
-  );
+  const knownAlertIdsRef = useRef<Set<string>>(new Set());
+  const knownInsightIdsRef = useRef<Set<string>>(new Set());
+  const backgroundSoundPlayedRef = useRef(false);
+  const playNewNotification = useCallback((kind: "new" | "alert") => {
+    if (!soundEnabled || typeof document === "undefined") return;
+    if (document.visibilityState === "hidden" && backgroundSoundPlayedRef.current) return;
+    const played = playNotificationSound(kind, readNotificationSoundVolume());
+    if (played && document.visibilityState === "hidden") backgroundSoundPlayedRef.current = true;
+  }, [soundEnabled]);
 
   const pollOwnerAlerts = useCallback(async () => {
     if (!isOwner) return;
     try {
       const data = await operationsApi.listOwnerAlerts({ limit: 20 });
       if (Array.isArray(data.alerts)) {
+        const fresh = knownAlertIdsRef.current.size === 0
+          ? []
+          : data.alerts.filter((alert) => !knownAlertIdsRef.current.has(alert.id) && !alert.isRead);
+        knownAlertIdsRef.current = new Set(data.alerts.map((alert) => alert.id));
         setOwnerAlerts(data.alerts);
+        if (fresh.length > 0) playNewNotification(fresh.some((alert) => alert.type === "AI_HANDOFF") ? "new" : "alert");
       }
     } catch {
       // Falha silenciosa no polling
     }
-  }, [isOwner]);
+  }, [isOwner, playNewNotification]);
 
   const pollAiInsights = useCallback(async () => {
     if (!isOwner) return;
@@ -175,12 +148,17 @@ export function NotificationsBell() {
         status: "PENDING",
         limit: 5,
       });
+      const fresh = knownInsightIdsRef.current.size === 0
+        ? []
+        : data.insights.filter((insight) => !knownInsightIdsRef.current.has(insight.id));
+      knownInsightIdsRef.current = new Set(data.insights.map((insight) => insight.id));
       setAiInsights(data.insights);
       setAiPendingCount(data.pendingCount);
+      if (fresh.length > 0) playNewNotification("alert");
     } catch {
       // Falha silenciosa no polling
     }
-  }, [isOwner]);
+  }, [isOwner, playNewNotification]);
 
   const pollAppointments = useCallback(async () => {
     try {
@@ -249,7 +227,7 @@ export function NotificationsBell() {
           setToastMessage(
             `${t.notifications.newBookingToast} ${newlyArrived[0].clientName}`,
           );
-          playAlert();
+          if (newlyArrived.some((item) => !seen.has(item.id))) playNewNotification("new");
           window.setTimeout(() => setToastMessage(null), 5000);
         }
       }
@@ -264,20 +242,14 @@ export function NotificationsBell() {
     } catch {
       // Falha silenciosa no polling
     }
-  }, [endpoint, playAlert, storageKey, t.notifications.newBookingToast]);
-
-  const toggleSound = () => {
-    const next = !soundEnabled;
-    try {
-      window.localStorage.setItem(SOUND_STORAGE_KEY, String(next));
-    } catch {
-      // Storage indisponível
-    }
-    window.dispatchEvent(new CustomEvent(SOUND_CHANGE_EVENT));
-    if (next) playAlert(true);
-  };
+  }, [endpoint, playNewNotification, storageKey, t.notifications.newBookingToast]);
 
   useEffect(() => {
+    installNotificationAudioUnlock();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") backgroundSoundPlayedRef.current = false;
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
     let active = true;
     const run = () => {
       if (!active) return;
@@ -297,6 +269,7 @@ export function NotificationsBell() {
     window.addEventListener(OWNER_ALERTS_UPDATED_EVENT, onOwnerAlertsUpdated);
     return () => {
       active = false;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       window.clearTimeout(initialTimer);
       window.clearInterval(interval);
       window.removeEventListener(INSIGHTS_UPDATED_EVENT, onInsightsUpdated);
@@ -406,19 +379,7 @@ export function NotificationsBell() {
       <div className="flex items-center justify-between gap-2 border-b border-border-subtle px-3.5 py-2.5">
         <p className="text-sm font-semibold text-ink">{t.notifications.title}</p>
         <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={toggleSound}
-            aria-label={soundEnabled ? t.product.soundOn : t.product.soundOff}
-            title={soundEnabled ? t.product.soundOn : t.product.soundOff}
-            className="grid min-h-11 min-w-11 place-items-center rounded-lg text-ink-muted transition-colors hover:bg-subtle hover:text-ink cursor-pointer sm:min-h-8 sm:min-w-8"
-          >
-            {soundEnabled ? (
-              <Volume2 className="size-4" aria-hidden="true" />
-            ) : (
-              <VolumeX className="size-4" aria-hidden="true" />
-            )}
-          </button>
+          {isOwner && <Link href="/owner/settings?tab=appearance" onClick={() => setOpen(false)} className="inline-flex min-h-11 cursor-pointer items-center rounded-lg px-2 text-xs font-medium text-ink-secondary hover:bg-subtle hover:text-ink sm:min-h-8">Aparência</Link>}
           {unreadIds.size > 0 && (
             <button
               type="button"

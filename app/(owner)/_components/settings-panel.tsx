@@ -25,6 +25,7 @@ import { PhoneInput } from "@/components/ui/phone-input";
 import { PasswordRecovery, validNewPassword } from "@/components/ui/password-recovery";
 import { CompanyRating } from "@/components/ui/company-rating";
 import { StatusDot } from "@/components/ui/status-badge";
+import { initializeNotificationAudio, NOTIFICATION_SOUND_CHANGE_EVENT, readNotificationSoundEnabled, readNotificationSoundVolume, setNotificationSoundPreferences, testNotificationSound } from "@/lib/notification-sound";
 import { OnlinePaymentSettingsPanel } from "./online-payment-settings";
 import { SatisfactionSettings } from "./satisfaction-settings";
 
@@ -1216,6 +1217,7 @@ function AppearancePanel() {
       <Options label={t.common.languageLabel} values={["pt-BR", "es"] as const} value={locale} onChange={(locale) => update({ locale })}
         render={(value) => value === "pt-BR" ? "Português (PT-BR)" : "Español (ES)"} />
       <PaletteSelector mode={mode} palette={palette} onChange={(palette) => update({ palette })} label={t.theme.paletteLabel} es={es} />
+      <NotificationSoundSettings es={es} />
       <div aria-live="polite" className="text-sm text-ink-secondary">
         {status === "saving" && t.common.saving}
         {status === "saved" && (es ? "Cambios guardados." : "Alterações salvas.")}
@@ -1226,6 +1228,38 @@ function AppearancePanel() {
       </div>
     </div>
   </Card>;
+}
+
+function NotificationSoundSettings({ es }: { es: boolean }) {
+  const subscribe = useCallback((callback: () => void) => {
+    window.addEventListener("storage", callback);
+    window.addEventListener(NOTIFICATION_SOUND_CHANGE_EVENT, callback);
+    return () => {
+      window.removeEventListener("storage", callback);
+      window.removeEventListener(NOTIFICATION_SOUND_CHANGE_EVENT, callback);
+    };
+  }, []);
+  const enabled = useSyncExternalStore(subscribe, readNotificationSoundEnabled, () => true);
+  const volume = useSyncExternalStore(subscribe, readNotificationSoundVolume, () => 60);
+  const update = (nextEnabled: boolean, nextVolume: number) => setNotificationSoundPreferences(nextEnabled, nextVolume);
+
+  return <section className="space-y-3 border-t border-border-subtle pt-4">
+    <h3 className="text-base font-semibold text-ink">{es ? "Notificaciones" : "Notificações"}</h3>
+    <label className="flex min-h-12 cursor-pointer items-center justify-between gap-4">
+      <span className="text-sm font-medium text-ink">{es ? "Sonido de notificaciones" : "Som de notificações"}</span>
+      <span className="flex items-center gap-2 text-xs text-ink-secondary">
+        <span>{enabled ? (es ? "Activado" : "Ativado") : (es ? "Desactivado" : "Desligado")}</span>
+        <input type="checkbox" role="switch" checked={enabled} onChange={(event) => update(event.target.checked, volume)} className="settings-switch" />
+      </span>
+    </label>
+    <label className="flex flex-wrap items-center gap-3 text-sm text-ink">
+      <span className="min-w-24">{es ? "Volumen" : "Volume"}</span>
+      <input aria-label={es ? "Volumen del sonido" : "Volume do som"} type="range" min={0} max={100} value={volume} onChange={(event) => update(enabled, Number(event.target.value))} className="min-w-32 flex-1 accent-accent" />
+      <output className="w-10 text-right text-sm tabular-nums text-ink-secondary">{volume}%</output>
+    </label>
+    <button type="button" onClick={() => { initializeNotificationAudio(); testNotificationSound(volume); }} className="min-h-11 cursor-pointer rounded-xl border border-border-subtle px-4 text-sm font-medium text-ink hover:bg-subtle focus-visible:outline-2 focus-visible:outline-accent">{es ? "Probar sonido" : "Testar som"}</button>
+    <p className="text-xs text-ink-muted">{es ? "El sonido solo se reproduce después de interactuar con la página (regla del navegador)." : "O som só toca depois que você interage com a página (regra do navegador)."}</p>
+  </section>;
 }
 
 const paletteLabels: Record<ThemePalette, { pt: string; es: string }> = {
