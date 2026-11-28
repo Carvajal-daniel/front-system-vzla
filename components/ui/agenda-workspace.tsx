@@ -1381,18 +1381,16 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
 
     {(actionError && !canceling && !opened || catalog.error || mini.error || schedule.error || global.appointmentsError) && <p role="alert" className="rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] p-3 text-sm text-[var(--status-danger-ink)]">{actionError || t.errors.networkDescription}</p>}
 
-    <div className={`grid min-w-0 gap-3 ${isOwner
-      ? sidebarCollapsed
-        ? "min-h-0 flex-1 grid-rows-[minmax(0,1fr)] grid-cols-1"
-        : "min-h-0 flex-1 grid-rows-[minmax(0,1fr)] lg:grid-cols-[17.5rem_minmax(0,1fr)] xl:grid-cols-[18.5rem_minmax(0,1fr)]"
-      : "items-start lg:grid-cols-[17.5rem_minmax(0,1fr)] xl:grid-cols-[18.5rem_minmax(0,1fr)]"}`}>
-      {/* Painel lateral único neutro com divisores (recolhível em >=lg) */}
+    <div className={`flex min-w-0 flex-col gap-3 lg:flex-row ${isOwner
+      ? "min-h-0 flex-1"
+      : "items-start"}`}>
+      {/* Painel lateral único neutro com divisores (largura fixa ~288px, recolhível em >=lg) */}
       {(!isOwner || !sidebarCollapsed) && (
         <aside
-          className={`min-w-0 self-start rounded-2xl border border-border-subtle bg-surface p-3.5 ${
+          className={`min-w-0 self-start rounded-2xl border border-border-subtle bg-surface p-3.5 lg:w-72 lg:flex-none ${
             isOwner
               ? "hidden max-h-full overflow-y-auto overscroll-contain [scrollbar-width:thin] lg:block"
-              : "block"
+              : "w-full block"
           }`}
           aria-label={copy.calendar}
         >
@@ -1400,7 +1398,7 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
         </aside>
       )}
 
-      <section className={`min-w-0 ${isOwner ? "flex min-h-0 flex-col gap-3" : "space-y-3"}`} aria-label={copy.appointments} aria-busy={main.loading || (status === "unpaidCompleted" && paymentLoading)}>
+      <section className={`min-w-0 flex-1 ${isOwner ? "flex min-h-0 flex-col gap-3" : "w-full space-y-3"}`} aria-label={copy.appointments} aria-busy={main.loading || (status === "unpaidCompleted" && paymentLoading)}>
         {/* Barra única compacta no topo */}
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-border-subtle bg-surface px-3 py-2.5">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -1482,7 +1480,7 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
               <h4 className="text-sm font-semibold text-ink first-letter:uppercase">{formatAgendaDay(day, locale, { weekday: "long", day: "numeric", month: "long" })}</h4>
               <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">{rows.map((row) => <AgendaCard key={row.id} {...itemProps(row)} onDetails={() => openAppointmentDetails(row)} />)}</div>
             </section>)}
-          </div> : view === "month" ? <div className="min-h-0 overflow-auto overscroll-contain"><AgendaMonthGrid company={company} month={focus} selected={focus} today={today} counts={monthCounts}
+          </div> : view === "month" ? <div className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-x-contain"><AgendaMonthGrid company={company} month={focus} selected={focus} today={today} counts={monthCounts}
             onSelect={(date) => { navigate(date); setView("day"); }} renderDay={(date) => {
               const rows = rowsByDay.get(date) ?? [];
               return <div className="mt-1 space-y-0.5">

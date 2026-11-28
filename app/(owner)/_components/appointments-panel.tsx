@@ -10,7 +10,7 @@ export function AppointmentsPanel() {
   const { session } = useSession();
   const initialDate = parseAgendaDate(useSearchParams().get("date"));
   return (
-    <div className="h-full min-h-0">
+    <div className="h-full min-h-0 min-w-0">
       <AgendaWorkspace
         key={initialDate}
         session={session}

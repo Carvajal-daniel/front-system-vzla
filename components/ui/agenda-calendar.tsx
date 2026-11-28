@@ -65,7 +65,7 @@ export function AgendaMonthGrid({ month, selected, today, company, counts, avail
     ? "Anillo de acento: hoy · Sólido: seleccionado · Punto neutro: con citas · Tachado: cerrado"
     : "Anel no acento: hoje · Sólido: selecionado · Ponto neutro: com agendamentos · Tachado: empresa fechada";
 
-  return <section aria-label={`${copy.calendar} · ${monthLabel}`} className={spacious ? "overflow-hidden rounded-2xl border border-border-subtle bg-surface" : "min-w-0"}>
+  return <section aria-label={`${copy.calendar} · ${monthLabel}`} className={spacious ? "min-w-0 overflow-hidden rounded-2xl border border-border-subtle bg-surface" : "min-w-0"}>
     {onMonth && <div className="mb-2 flex items-center justify-between gap-1">
       <div className="flex min-w-0 items-center gap-1">
         <h3 className="min-w-0 truncate text-sm font-semibold text-ink first-letter:uppercase">{monthLabel}</h3>
@@ -289,22 +289,47 @@ export function AgendaTimeGrid({
   } | null>(null);
   const [selection, setSelection] = useState<{ column: string; start: number; end: number } | null>(null);
 
+  // Ao trocar de visão: Dia inicia sempre em scrollLeft 0; Semana rola apenas o contêiner para manter hoje/selecionado visível sem ficar atrás da coluna de horas.
   useEffect(() => {
     const viewport = viewportRef.current;
-    if (!viewport || days.length < 2) return;
-    function revealDay() {
-      const button = viewport?.querySelector(`button[data-agenda-date="${selected}"]`);
-      if (!viewport || !button) return;
-      const view = viewport.getBoundingClientRect();
-      const day = button.getBoundingClientRect();
-      const gutter = viewport.firstElementChild?.querySelector("[data-agenda-gutter]")?.getBoundingClientRect().width ?? 0;
-      if (day.left < view.left + gutter || day.right > view.right) viewport.scrollLeft += day.left - view.left - gutter;
+    if (!viewport) return;
+
+    if (days.length < 2) {
+      viewport.scrollTo({ left: 0, behavior: "auto" });
+      return;
     }
-    revealDay();
-    const observer = new ResizeObserver(revealDay);
+
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const targetDate = days.includes(selected)
+      ? selected
+      : days.includes(today)
+        ? today
+        : days[0];
+
+    function revealDay(behavior: ScrollBehavior) {
+      if (!viewport || !targetDate) return;
+      const button = viewport.querySelector<HTMLElement>(
+        `button[data-agenda-date="${targetDate}"]`,
+      );
+      if (!button) return;
+      const gutter =
+        viewport.querySelector<HTMLElement>("[data-agenda-gutter]")?.offsetWidth ?? 0;
+      const desiredLeft = Math.max(0, button.offsetLeft - gutter);
+      const visibleLeft = viewport.scrollLeft;
+      const visibleRight = visibleLeft + viewport.clientWidth;
+      const buttonRight = button.offsetLeft + button.offsetWidth;
+      if (desiredLeft < visibleLeft || buttonRight > visibleRight) {
+        viewport.scrollTo({ left: desiredLeft, behavior });
+      }
+    }
+
+    revealDay(prefersReducedMotion ? "auto" : "smooth");
+    const observer = new ResizeObserver(() => revealDay("auto"));
     observer.observe(viewport);
     return () => observer.disconnect();
-  }, [days, selected]);
+  }, [days, selected, today]);
 
   const columnSpecs = dayPeople
     ? dayPeople.map((person) => ({ key: person.id, day: selected, person }))
@@ -353,7 +378,7 @@ export function AgendaTimeGrid({
     current && days.includes(current.date) && current.minute >= starts && current.minute < ends,
   );
   const columnWidth = dayPeople ? "12.5rem" : "12.5rem";
-  const gridStyle = { gridTemplateColumns: `3.5rem repeat(${columns.length}, minmax(${columnWidth}, 1fr))` };
+  const gridStyle = { gridTemplateColumns: `var(--agenda-hours-w) repeat(${columns.length}, minmax(${columnWidth}, 1fr))` };
 
   function dayRanges(day: string) {
     const { closed, shifts } = companyDay(company, day);
@@ -527,8 +552,8 @@ export function AgendaTimeGrid({
   }
 
   return <div ref={viewportRef} onScroll={() => { if (hoveredEvent) setHoveredEvent(null); }} onPointerLeave={() => { if (hoveredEvent) setHoveredEvent(null); }}
-    className={`relative min-h-0 min-w-0 snap-x snap-proximity overflow-x-auto overflow-y-auto overscroll-contain scroll-smooth rounded-2xl border border-border-subtle bg-surface ${isOwner ? "flex-1" : "max-h-[72dvh]"}`} tabIndex={0} aria-label={copy.calendar}>
-    <div style={{ minWidth: `calc(3.5rem + ${columns.length} * ${columnWidth})` }}>
+    className={`relative min-h-0 min-w-0 [--agenda-hours-w:44px] sm:[--agenda-hours-w:56px] scroll-pl-[var(--agenda-hours-w)] snap-x snap-proximity overflow-x-auto overflow-y-auto overscroll-x-contain overscroll-y-contain rounded-2xl border border-border-subtle bg-surface ${isOwner ? "flex-1" : "max-h-[72dvh]"}`} tabIndex={0} aria-label={copy.calendar}>
+    <div style={{ minWidth: `calc(var(--agenda-hours-w) + ${columns.length} * ${columnWidth})` }}>
       <div className="sticky top-0 z-20 grid border-b border-border-subtle bg-surface" style={gridStyle}>
         <div data-agenda-gutter aria-hidden="true" className="sticky left-0 z-30 border-r border-border-subtle bg-surface" />
         {columns.map(({ key, day, closed, person }) => person ? (

@@ -1358,7 +1358,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
           ].join(" ")}
         >
           <main
-            className={`w-full flex-1 px-3.5 sm:px-5 lg:px-6 ${
+            className={`w-full min-w-0 flex-1 overflow-x-clip px-3.5 sm:px-5 lg:px-6 ${
               isAgendaPage
                 ? "min-h-0 overflow-hidden pt-3 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-4"
                 : "py-5 pb-[calc(7.5rem+env(safe-area-inset-bottom))] lg:py-6 lg:pb-24"

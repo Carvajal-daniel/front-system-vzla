@@ -6,8 +6,8 @@ export const instant = false;
 
 export default function OwnerAppointmentsPage() {
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3">
-      <div className="min-h-0 flex-1">
+    <div className="flex h-full min-h-0 min-w-0 flex-col gap-3">
+      <div className="min-h-0 min-w-0 flex-1">
         <Suspense fallback={<CardListSkeleton count={4} />}>
           <AppointmentsPanel />
         </Suspense>
