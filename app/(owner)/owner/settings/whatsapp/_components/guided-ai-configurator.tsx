@@ -624,6 +624,10 @@ export function GuidedAiConfigurator({
                     className={textareaClass}
                   />
                 </label>
+                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border-subtle bg-canvas/40 p-3 text-xs">
+                  <input type="checkbox" checked={draft.offerPlansToNewClients} onChange={(event) => setDraft((prev) => ({ ...prev, offerPlansToNewClients: event.target.checked }))} className="mt-0.5 size-4 cursor-pointer accent-emerald-500" />
+                  <span><span className="block font-semibold text-ink">{es ? "Ofrecer el Club a clientes nuevos" : "Oferecer o Clube a clientes novos"}</span><span className="mt-0.5 block text-ink-muted">{es ? "Presentar los planes en el primer contacto sin inventar precios ni beneficios." : "Apresentar os planos no primeiro contato sem inventar preços ou benefícios."}</span></span>
+                </label>
               </div>
             )}
 
@@ -677,7 +681,22 @@ export function GuidedAiConfigurator({
             )}
 
             {activeTopic === "extra" && (
-              <label className="block space-y-1.5">
+              <div className="space-y-4">
+                <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border-subtle bg-canvas/40 p-3 text-xs">
+                  <input type="checkbox" checked={draft.pauseAfterConfirmedBooking} onChange={(event) => setDraft((prev) => ({ ...prev, pauseAfterConfirmedBooking: event.target.checked }))} className="mt-0.5 size-4 cursor-pointer accent-emerald-500" />
+                  <span><span className="block font-semibold text-ink">{es ? "Pausar IA después de confirmar una cita" : "Pausar IA automaticamente após agendamento confirmado"}</span><span className="mt-0.5 block text-ink-muted">{es ? "Pasar a atención humana y avisar al dueño si el cliente vuelve a escribir." : "Passar para atendimento humano e avisar o dono se o cliente mandar novas mensagens."}</span></span>
+                </label>
+                {([
+                  ["storeParking", es ? "Estacionamiento" : "Estacionamento", es ? "Indica si hay estacionamiento y cómo llegar." : "Informe se há estacionamento e como acessar."],
+                  ["storePaymentMethods", es ? "Formas de pago en el local" : "Formas de pagamento no balcão", es ? "Ej.: efectivo, tarjeta y Pix." : "Ex.: dinheiro, cartão e Pix."],
+                  ["storeLandmark", es ? "Punto de referencia" : "Ponto de referência", es ? "Una referencia cercana para encontrar la tienda." : "Uma referência próxima para localizar a loja."],
+                ] as const).map(([key, label, placeholder]) => (
+                  <label key={key} className="block space-y-1.5">
+                    <span className="text-xs font-semibold text-ink-secondary">{label}</span>
+                    <input type="text" maxLength={220} value={draft[key]} onChange={(event) => setDraft((prev) => ({ ...prev, [key]: event.target.value }))} placeholder={placeholder} className={inputClass} />
+                  </label>
+                ))}
+                <label className="block space-y-1.5">
                 <span className="text-xs font-semibold text-ink-secondary">
                   {es
                     ? "Instrucciones adicionales libres"
@@ -696,7 +715,8 @@ export function GuidedAiConfigurator({
                   placeholder="Ex.: Temos estacionamento gratuito nos fundos e café expresso cortesia na recepção."
                   className={textareaClass}
                 />
-              </label>
+                </label>
+              </div>
             )}
 
             <div className="flex items-center justify-end gap-2 border-t border-border-subtle pt-3">

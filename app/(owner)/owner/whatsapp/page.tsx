@@ -285,10 +285,11 @@ export default function WhatsAppInboxPage() {
     try {
       const res = await whatsappInboxApi.sendOwnerMessage(selectedId, draft.trim());
       setDraft("");
-      setActiveConversation(res.conversation);
+      const humanConversation = { ...res.conversation, assignedMode: "HUMAN" as const, aiPausedUntil: null };
+      setActiveConversation(humanConversation);
       setMessages((prev) => [...prev, res.message]);
       setConversations((prev) =>
-        prev.map((c) => (c.id === res.conversation.id ? res.conversation : c)),
+        prev.map((c) => (c.id === res.conversation.id ? humanConversation : c)),
       );
       // Dispara refetch imediato de mensagens e conversas sem aguardar o próximo ciclo de polling (4s).
       await Promise.all([
@@ -309,6 +310,7 @@ export default function WhatsAppInboxPage() {
   }
 
   function isConversationAiPaused(conv: WhatsAppConversationItem): boolean {
+    if (conv.status === "CONVERTED") return true;
     if (conv.assignedMode !== "AI_AUTOPILOT") return true;
     if (conv.aiPausedUntil) {
       const until = Date.parse(conv.aiPausedUntil);
@@ -726,6 +728,18 @@ export default function WhatsAppInboxPage() {
                 </div>
               </div>
 
+              {isConversationAiPaused(activeConversation) && (
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-500/20 bg-amber-500/10 px-4 py-3">
+                  <p className="text-xs font-semibold text-amber-800 dark:text-amber-200">
+                    {es ? "IA pausada — Atención humana activa" : "IA pausada — Atendimento humano ativo"}
+                  </p>
+                  <Button type="button" variant="outline" disabled={togglingMode} onClick={() => void handleToggleMode()} className="cursor-pointer rounded-lg border-amber-500/30 text-xs font-semibold">
+                    {togglingMode ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+                    {es ? "Reactivar IA" : "Reativar IA"}
+                  </Button>
+                </div>
+              )}
+
               {/* Lista de Mensagens */}
               <div className="flex-1 space-y-3 overflow-y-auto p-4 max-h-[54vh]">
                 {loadingMessages ? (
@@ -759,7 +773,7 @@ export default function WhatsAppInboxPage() {
                                 : "rounded-tr-sm bg-accent text-accent-ink"
                           }`}
                         >
-                          <div className="mb-1 flex items-center gap-1.5 text-[10px] font-bold opacity-80">
+                          <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[10px] font-bold opacity-80">
                             {isInbound ? (
                               <span>
                                 {activeConversation.contactName ||
@@ -780,6 +794,11 @@ export default function WhatsAppInboxPage() {
                                 <UserRound size={11} />
                                 <span>{es ? "Tú (Manual)" : "Você (Manual)"}</span>
                               </>
+                            )}
+                            {isInbound && msg.metadata?.inputKind === "AUDIO" && (
+                              <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[9px] font-semibold text-sky-700 dark:text-sky-300">
+                                {es ? "Audio transcrito" : "Áudio transcrito"}
+                              </span>
                             )}
                           </div>
 

@@ -23,12 +23,17 @@ export interface GuidedReceptionistConfig {
   cancellationPolicy: string;
   // 4. Divulgação de planos de assinatura
   promotePlans: boolean | null;
+  offerPlansToNewClients: boolean;
   plansPitch: string;
   // 5. Quando transferir para atendimento humano
   handoffTriggers: string[];
   customHandoffTrigger: string;
   // 6. Instruções extras livres
   extraInstructions: string;
+  pauseAfterConfirmedBooking: boolean;
+  storeParking: string;
+  storePaymentMethods: string;
+  storeLandmark: string;
 }
 
 export const DEFAULT_GUIDED_CONFIG: GuidedReceptionistConfig = {
@@ -41,10 +46,15 @@ export const DEFAULT_GUIDED_CONFIG: GuidedReceptionistConfig = {
   delayTolerance: "",
   cancellationPolicy: "",
   promotePlans: null,
+  offerPlansToNewClients: false,
   plansPitch: "",
   handoffTriggers: [],
   customHandoffTrigger: "",
   extraInstructions: "",
+  pauseAfterConfirmedBooking: false,
+  storeParking: "",
+  storePaymentMethods: "",
+  storeLandmark: "",
 };
 
 export const HANDOFF_TRIGGER_OPTIONS = [
@@ -102,14 +112,14 @@ export function isTopicConfigured(
           config.cancellationPolicy.trim(),
       );
     case "plans":
-      return config.promotePlans !== null || Boolean(config.plansPitch.trim());
+      return config.promotePlans !== null || config.offerPlansToNewClients || Boolean(config.plansPitch.trim());
     case "handoff":
       return (
         config.handoffTriggers.length > 0 ||
         Boolean(config.customHandoffTrigger.trim())
       );
     case "extra":
-      return Boolean(config.extraInstructions.trim());
+      return Boolean(config.extraInstructions.trim() || config.pauseAfterConfirmedBooking || config.storeParking.trim() || config.storePaymentMethods.trim() || config.storeLandmark.trim());
   }
 }
 
@@ -187,6 +197,7 @@ export function compileGuidedConfigToPrompt(
     if (config.plansPitch.trim()) {
       lines.push(`Destaque dos planos: ${config.plansPitch.trim()}`);
     }
+    lines.push(`Oferecer planos no primeiro contato com clientes novos: ${config.offerPlansToNewClients ? "Sim" : "Não"}.`);
     blocks.push(lines.join("\n"));
   }
 
@@ -206,9 +217,14 @@ export function compileGuidedConfigToPrompt(
   }
 
   if (isTopicConfigured(config, "extra")) {
-    blocks.push(
-      `${SECTION_LABELS.extra}\n${config.extraInstructions.trim()}`,
-    );
+    const lines: string[] = [SECTION_LABELS.extra];
+    lines.push("Para dúvidas sobre a loja, use somente as informações preenchidas abaixo; se não houver resposta cadastrada, diga que vai confirmar com a equipe e não invente.");
+    lines.push(`Após agendamento confirmado, pausar a IA e direcionar a conversa ao atendimento humano; avisar o dono se o cliente voltar a escrever: ${config.pauseAfterConfirmedBooking ? "Sim" : "Não"}.`);
+    if (config.storeParking.trim()) lines.push(`Estacionamento: ${config.storeParking.trim()}`);
+    if (config.storePaymentMethods.trim()) lines.push(`Pagamento no balcão: ${config.storePaymentMethods.trim()}`);
+    if (config.storeLandmark.trim()) lines.push(`Ponto de referência: ${config.storeLandmark.trim()}`);
+    if (config.extraInstructions.trim()) lines.push(config.extraInstructions.trim());
+    blocks.push(lines.join("\n"));
   }
 
   if (blocks.length === 0) return null;
@@ -283,6 +299,7 @@ export function parsePromptToGuidedConfig(
       result.promotePlans = !body.toLowerCase().includes("não oferecer");
       const pitchMatch = /^Destaque dos planos:\s*(.+)$/m.exec(body);
       if (pitchMatch?.[1]) result.plansPitch = pitchMatch[1].trim();
+      result.offerPlansToNewClients = /Oferecer planos no primeiro contato com clientes novos:\s*Sim/i.test(body);
     } else if (header === SECTION_LABELS.handoff) {
       const triggersMatch = /^Transferir automaticamente quando:\s*(.+)$/m.exec(
         body,
@@ -302,7 +319,20 @@ export function parsePromptToGuidedConfig(
         result.customHandoffTrigger = customMatch[1].trim();
       }
     } else if (header === SECTION_LABELS.extra) {
-      result.extraInstructions = body;
+      result.pauseAfterConfirmedBooking = /Após agendamento confirmado, pausar a IA.*?:\s*Sim\./i.test(body);
+      const parkingMatch = /^Estacionamento:\s*(.+)$/m.exec(body);
+      if (parkingMatch?.[1]) result.storeParking = parkingMatch[1].trim();
+      const paymentMatch = /^Pagamento no balcão:\s*(.+)$/m.exec(body);
+      if (paymentMatch?.[1]) result.storePaymentMethods = paymentMatch[1].trim();
+      const landmarkMatch = /^Ponto de referência:\s*(.+)$/m.exec(body);
+      if (landmarkMatch?.[1]) result.storeLandmark = landmarkMatch[1].trim();
+      result.extraInstructions = body
+        .replace(/^Para dúvidas sobre a loja, use somente as informações preenchidas abaixo; se não houver resposta cadastrada, diga que vai confirmar com a equipe e não invente\.$/m, "")
+        .replace(/^Após agendamento confirmado, pausar a IA.*$/m, "")
+        .replace(/^Estacionamento:.*$/m, "")
+        .replace(/^Pagamento no balcão:.*$/m, "")
+        .replace(/^Ponto de referência:.*$/m, "")
+        .trim();
     }
   }
 
