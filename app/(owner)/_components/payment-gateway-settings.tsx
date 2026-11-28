@@ -19,6 +19,7 @@ import {
 import { toast } from "sonner";
 import { useSession } from "@/components/ui/auth-guard";
 import { Button } from "@/components/ui/button";
+import { StatusBadge, StatusDot } from "@/components/ui/status-badge";
 import { ApiError, apiRequest, getApiBaseUrl } from "@/lib/api-client";
 import { useCompanySettings } from "@/lib/use-company-settings";
 import {
@@ -288,17 +289,17 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
       {oauthBanner && (
         <div
           role={oauthBanner.type === "error" ? "alert" : "status"}
-          className={`flex items-start justify-between gap-3 rounded-2xl border p-4 text-sm ${
+          className={`flex items-start justify-between gap-3 rounded-2xl border border-border-subtle border-l-[3px] bg-surface p-4 text-sm text-ink ${
             oauthBanner.type === "success"
-              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-              : "border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-ink)]"
+              ? "border-l-[var(--status-success)]"
+              : "border-l-[var(--status-danger)]"
           }`}
         >
           <div className="flex items-start gap-2.5">
             {oauthBanner.type === "success" ? (
-              <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[var(--status-success)]" aria-hidden />
             ) : (
-              <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <AlertCircle className="mt-0.5 size-4 shrink-0 text-[var(--status-danger)]" aria-hidden />
             )}
             <span>{oauthBanner.message}</span>
           </div>
@@ -306,7 +307,7 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
             type="button"
             onClick={() => setOauthBanner(null)}
             aria-label="Fechar aviso"
-            className="cursor-pointer rounded-lg p-1 opacity-75 hover:opacity-100"
+            className="grid min-h-11 min-w-11 cursor-pointer place-items-center rounded-lg p-1 text-ink-secondary hover:bg-subtle hover:text-ink sm:min-h-8 sm:min-w-8"
           >
             <X className="size-4" />
           </button>
@@ -315,10 +316,10 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
 
       {/* Banner de Status Atual no Topo */}
       <div
-        className={`rounded-2xl border p-5 shadow-xs transition-colors ${
+        className={`rounded-2xl border border-border-subtle border-l-[3px] bg-surface p-5 shadow-xs transition-colors ${
           status?.connected
-            ? "border-emerald-500/30 bg-emerald-500/10"
-            : "border-amber-500/30 bg-amber-500/10"
+            ? "border-l-[var(--status-success)]"
+            : "border-l-[var(--status-warning)]"
         }`}
       >
         {loading ? (
@@ -343,7 +344,7 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
         ) : status?.connected ? (
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-3">
-              <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-emerald-500/20 text-emerald-700 dark:text-emerald-300">
+              <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-subtle text-[var(--status-success)]">
                 <CheckCircle2 className="size-5" aria-hidden />
               </div>
               <div>
@@ -351,9 +352,7 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
                   <h3 id="payment-hub-heading" className="text-sm font-bold text-ink">
                     Recebimentos Online Ativos
                   </h3>
-                  <span className="rounded-full bg-emerald-600/15 px-2.5 py-0.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                    {providerLabels[status.provider]}
-                  </span>
+                  <StatusBadge tone="success" label={providerLabels[status.provider]} />
                 </div>
                 <p className="mt-0.5 text-xs text-ink-secondary">
                   {status.accountLabel
@@ -365,14 +364,14 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
               </div>
             </div>
             {(status.mpUserId || status.walletId) && (
-              <span className="self-start rounded-lg bg-surface/80 px-2.5 py-1 font-mono text-[11px] text-ink-muted sm:self-center">
+              <span className="self-start rounded-lg bg-subtle px-2.5 py-1 font-mono text-xs text-ink-secondary sm:self-center">
                 {status.mpUserId ? `ID MP: ${status.mpUserId}` : `Carteira: ${status.walletId}`}
               </span>
             )}
           </div>
         ) : (
           <div className="flex items-start gap-3">
-            <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-500/20 text-amber-700 dark:text-amber-300">
+            <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-subtle text-[var(--status-warning)]">
               <AlertCircle className="size-5" aria-hidden />
             </div>
             <div>
@@ -380,9 +379,7 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
                 <h3 id="payment-hub-heading" className="text-sm font-bold text-ink">
                   Recebimentos Online Pendentes de Conexão
                 </h3>
-                <span className="rounded-full bg-amber-600/15 px-2.5 py-0.5 text-xs font-bold text-amber-700 dark:text-amber-300">
-                  Pendente
-                </span>
+                <StatusBadge tone="warning" label="Pendente" />
               </div>
               <p className="mt-0.5 text-xs text-ink-secondary">
                 Conecte sua conta do Mercado Pago em 1 clique ou ative uma conta Asaas automática para começar a cobrar sinais e assinaturas sem copiar chaves manualmente.
@@ -400,7 +397,7 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h4 className="flex items-center gap-2 text-base font-bold text-ink">
-                  <ShieldCheck className="size-5 text-sky-500" aria-hidden />
+                  <ShieldCheck className="size-5 text-accent" aria-hidden />
                   Mercado Pago
                 </h4>
                 <p className="mt-1 text-xs text-ink-muted">
@@ -408,26 +405,24 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
                 </p>
               </div>
               {isMpConnected && (
-                <span className="shrink-0 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
-                  Conta Mercado Pago conectada
-                </span>
+                <StatusBadge tone="success" label="Conta Mercado Pago conectada" className="shrink-0" />
               )}
             </div>
 
             {isMpConnected ? (
-              <div className="space-y-1.5 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs">
+              <div className="space-y-1.5 rounded-xl border border-border-subtle border-l-[3px] border-l-[var(--status-success)] bg-subtle/50 p-3 text-xs">
                 <p className="font-semibold text-ink">
                   {status?.accountLabel || "Conta vinculada via OAuth"}
                 </p>
                 {status?.mpUserId && (
-                  <p className="font-mono text-[11px] text-ink-muted">
+                  <p className="font-mono text-xs text-ink-muted">
                     ID da conta: {status.mpUserId}
                   </p>
                 )}
                 {gatewayConfig?.webhookPath && (
                   <div className="pt-1">
-                    <p className="text-[11px] text-ink-muted">URL do webhook:</p>
-                    <code className="mt-0.5 block break-all rounded-lg bg-surface px-2 py-1 text-[11px] text-ink-secondary">
+                    <p className="text-xs text-ink-muted">URL do webhook:</p>
+                    <code className="mt-0.5 block break-all rounded-lg bg-surface px-2 py-1 text-xs text-ink-secondary">
                       {getApiBaseUrl() + gatewayConfig.webhookPath}
                     </code>
                   </div>
@@ -472,9 +467,7 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
               </Button>
             )}
             {!isMpConnected && status && !mpOAuthAvailable && (
-              <span className="inline-flex items-center rounded-full border border-border-subtle bg-canvas px-2.5 py-1 text-[11px] font-medium text-ink-muted">
-                Aguardando configuração da plataforma
-              </span>
+              <StatusBadge tone="neutral" label="Aguardando configuração da plataforma" />
             )}
           </div>
         </div>
@@ -493,19 +486,17 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
                 </p>
               </div>
               {isAsaasConnected && (
-                <span className="shrink-0 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
-                  Conta Asaas conectada
-                </span>
+                <StatusBadge tone="success" label="Conta Asaas conectada" className="shrink-0" />
               )}
             </div>
 
             {isAsaasConnected ? (
-              <div className="space-y-1 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs">
+              <div className="space-y-1 rounded-xl border border-border-subtle border-l-[3px] border-l-[var(--status-success)] bg-subtle/50 p-3 text-xs">
                 <p className="font-semibold text-ink">
                   {status?.accountLabel || "Conta Asaas ativa"}
                 </p>
                 {status?.walletId && (
-                  <p className="font-mono text-[11px] text-ink-muted">
+                  <p className="font-mono text-xs text-ink-muted">
                     Wallet ID: {status.walletId}
                   </p>
                 )}
@@ -529,9 +520,7 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
                 {isAsaasConnected ? "Recriar / Atualizar Conta Asaas" : "Ativar Conta Asaas Automática"}
               </Button>
               {status && !asaasExpressAvailable && !isAsaasConnected && (
-                <span className="inline-flex items-center rounded-full border border-border-subtle bg-canvas px-2.5 py-1 text-[11px] font-medium text-ink-muted">
-                  Aguardando configuração da plataforma
-                </span>
+                <StatusBadge tone="neutral" label="Aguardando configuração da plataforma" />
               )}
             </div>
 
@@ -578,7 +567,7 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
                       }
                       className={paymentFieldClass}
                     />
-                    <span className="block text-[11px] font-normal text-ink-muted">
+                    <span className="block text-xs font-normal text-ink-muted">
                       Encontre no painel do Asaas em <strong>Integrações → Chaves de API</strong>. O webhook é configurado automaticamente.
                     </span>
                   </label>
@@ -614,18 +603,16 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
 
       {/* Card Modo Sandbox (Testes) */}
       <div
-        className={`flex flex-col gap-3 rounded-2xl border p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between ${
+        className={`flex flex-col gap-3 rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between ${
           highlightFallbackOptions && !isSandboxActive
-            ? "border-violet-500/40 bg-violet-500/5"
-            : "border-border-subtle bg-surface"
+            ? "border-l-[3px] border-l-accent"
+            : ""
         }`}
       >
         <div className="flex items-start gap-3">
           <div
-            className={`grid size-10 shrink-0 place-items-center rounded-xl ${
-              isSandboxActive
-                ? "bg-violet-500/15 text-violet-600 dark:text-violet-400"
-                : "bg-canvas text-ink-muted"
+            className={`grid size-10 shrink-0 place-items-center rounded-xl bg-subtle ${
+              isSandboxActive ? "text-accent" : "text-ink-muted"
             }`}
           >
             <FlaskConical className="size-5" aria-hidden />
@@ -638,7 +625,7 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
           </div>
         </div>
 
-        <label className="flex cursor-pointer items-center gap-2.5 self-start sm:self-center">
+        <label className="flex min-h-11 cursor-pointer items-center gap-2.5 self-start sm:min-h-0 sm:self-center">
           <input
             type="checkbox"
             role="switch"
@@ -647,13 +634,10 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
             onChange={() => void handleToggleSandbox()}
             className="size-5 cursor-pointer rounded-md accent-accent disabled:cursor-not-allowed"
           />
-          <span
-            className={`text-xs font-bold ${
-              isSandboxActive ? "text-violet-600 dark:text-violet-400" : "text-ink-muted"
-            }`}
-          >
-            {togglingSandbox ? "Atualizando…" : isSandboxActive ? "Sandbox ativo" : "Ativar Sandbox"}
-          </span>
+          <StatusDot
+            tone={isSandboxActive ? "accent" : "neutral"}
+            label={togglingSandbox ? "Atualizando…" : isSandboxActive ? "Sandbox ativo" : "Ativar Sandbox"}
+          />
         </label>
       </div>
 

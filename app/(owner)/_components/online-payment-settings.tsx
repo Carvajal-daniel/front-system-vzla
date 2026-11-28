@@ -17,6 +17,7 @@ import type { PaymentConnectionStatus } from "@/lib/online-payments";
 import { toast } from "sonner";
 import { saveCompanySettings, useCompanySettings } from "@/lib/use-company-settings";
 import { useSession } from "@/components/ui/auth-guard";
+import { StatusDot } from "@/components/ui/status-badge";
 import { PaymentGatewaySettings } from "./payment-gateway-settings";
 
 const STORAGE_PREFIX = "salao_online_payment_config_";
@@ -92,9 +93,9 @@ export function OnlinePaymentSettingsPanel() {
         </div>
 
         {connectionStatus?.connected && enabled && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-700 dark:text-emerald-300">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-subtle border-l-[3px] border-l-[var(--status-success)] bg-surface px-4 py-3 text-xs text-ink">
             <div className="flex items-center gap-2 font-medium">
-              <CheckCircle2 size={16} className="shrink-0" aria-hidden />
+              <CheckCircle2 size={16} className="shrink-0 text-[var(--status-success)]" aria-hidden />
               <span>
                 Tudo pronto! O sinal de {depositPercentage}% já está ativo para reservas no seu Portal Público
                 {publicPortalPath ? ` (${publicPortalPath})` : ""}.
@@ -105,7 +106,7 @@ export function OnlinePaymentSettingsPanel() {
                 href={publicPortalPath}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex cursor-pointer items-center gap-1 font-bold underline"
+                className="inline-flex cursor-pointer items-center gap-1 font-bold text-accent underline"
               >
                 Abrir portal público
                 <ExternalLink size={13} aria-hidden />
@@ -117,8 +118,8 @@ export function OnlinePaymentSettingsPanel() {
         <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
             <div
-              className={`grid size-10 place-items-center rounded-xl shrink-0 ${
-                enabled ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" : "bg-canvas text-ink-muted"
+              className={`grid size-10 place-items-center rounded-xl shrink-0 bg-subtle ${
+                enabled ? "text-[var(--status-success)]" : "text-ink-muted"
               }`}
             >
               <Zap size={20} />
@@ -133,20 +134,17 @@ export function OnlinePaymentSettingsPanel() {
             </div>
           </div>
 
-          <label className="flex items-center gap-2 cursor-pointer self-start sm:self-auto">
+          <label className="flex min-h-11 items-center gap-2 cursor-pointer self-start sm:min-h-0 sm:self-auto">
             <input
               type="checkbox"
               checked={enabled}
               onChange={(e) => update({ enabled: e.target.checked })}
               className="size-5 rounded-md accent-accent cursor-pointer"
             />
-            <span
-              className={`text-xs font-bold ${
-                enabled ? "text-emerald-600 dark:text-emerald-400" : "text-ink-muted"
-              }`}
-            >
-              {enabled ? "Ativado" : "Desativado"}
-            </span>
+            <StatusDot
+              tone={enabled ? "success" : "neutral"}
+              label={enabled ? "Ativado" : "Desativado"}
+            />
           </label>
         </div>
 
@@ -168,10 +166,11 @@ export function OnlinePaymentSettingsPanel() {
                   <button
                     key={pct}
                     type="button"
+                    aria-pressed={depositPercentage === pct}
                     onClick={() => update({ depositPercentage: pct })}
-                    className={`cursor-pointer rounded-xl border py-2.5 text-xs font-bold transition-all ${
+                    className={`min-h-11 cursor-pointer rounded-xl border py-2.5 text-xs font-bold transition-colors sm:min-h-10 ${
                       depositPercentage === pct
-                        ? "border-accent bg-accent/15 text-accent shadow-xs"
+                        ? "border-accent bg-accent-soft text-ink shadow-xs"
                         : "border-border-subtle bg-canvas/40 text-ink-secondary hover:text-ink"
                     }`}
                   >
@@ -179,7 +178,7 @@ export function OnlinePaymentSettingsPanel() {
                   </button>
                 ))}
               </div>
-              <p className="text-[11px] text-ink-muted mt-1.5">
+              <p className="text-xs text-ink-muted mt-1.5">
                 Exemplo: Para um serviço de R$ 100, o cliente pagará R$ {depositPercentage},00 para confirmar o horário.
               </p>
             </div>
@@ -194,8 +193,9 @@ export function OnlinePaymentSettingsPanel() {
                   <button
                     key={type}
                     type="button"
+                    aria-pressed={pixKeyType === type}
                     onClick={() => update({ pixKeyType: type })}
-                    className={`cursor-pointer rounded-lg border py-1.5 text-[11px] font-semibold transition-colors ${
+                    className={`min-h-11 cursor-pointer rounded-lg border py-1.5 text-xs font-semibold transition-colors sm:min-h-9 ${
                       pixKeyType === type
                         ? "border-accent bg-accent text-accent-ink"
                         : "border-border-subtle bg-canvas/40 text-ink-secondary hover:text-ink"
@@ -251,8 +251,8 @@ export function OnlinePaymentSettingsPanel() {
               />
             </div>
 
-            <div className="rounded-xl border border-border-subtle bg-canvas/30 p-3 text-[11px] text-ink-muted flex items-start gap-2">
-              <AlertCircle size={15} className="shrink-0 text-amber-500 mt-0.5" />
+            <div className="rounded-xl border border-border-subtle border-l-[3px] border-l-[var(--status-warning)] bg-canvas/30 p-3 text-xs text-ink-secondary flex items-start gap-2">
+              <AlertCircle size={15} className="shrink-0 text-[var(--status-warning)] mt-0.5" />
               <span>
                 Este aviso será exibido com destaque antes do cliente concluir a reserva no link público do seu salão.
               </span>

@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Bot,
-  CalendarCheck2,
   CheckCircle2,
   FlaskConical,
   Loader2,
@@ -20,6 +19,7 @@ import { toast } from "sonner";
 import { AgendaDialog } from "@/components/ui/agenda-controls";
 import { useSession } from "@/components/ui/auth-guard";
 import { Button } from "@/components/ui/button";
+import { StatusBadge, StatusDot } from "@/components/ui/status-badge";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 import { agendaClock, parseAgendaDate } from "@/lib/agenda";
 import { ApiError } from "@/lib/api-client";
@@ -521,7 +521,7 @@ export default function WhatsAppInboxPage() {
               />
             </div>
 
-            <div className="grid grid-cols-3 gap-1 rounded-xl bg-canvas/60 p-1 text-[11px] font-semibold">
+            <div className="grid grid-cols-3 gap-1 rounded-xl bg-canvas/60 p-1 text-xs font-semibold">
               {(
                 [
                   { id: "ALL", label: es ? "Todas" : "Todas" },
@@ -532,8 +532,9 @@ export default function WhatsAppInboxPage() {
                 <button
                   key={tab.id}
                   type="button"
+                  aria-pressed={modeFilter === tab.id}
                   onClick={() => setModeFilter(tab.id)}
-                  className={`rounded-lg py-1.5 transition-colors cursor-pointer ${
+                  className={`min-h-11 rounded-lg py-1.5 transition-colors cursor-pointer sm:min-h-8 ${
                     modeFilter === tab.id
                       ? "bg-surface text-ink shadow-xs"
                       : "text-ink-muted hover:text-ink"
@@ -557,7 +558,7 @@ export default function WhatsAppInboxPage() {
                 <p className="text-xs font-semibold text-ink">
                   {es ? "Sin conversaciones todavía" : "Nenhuma conversa ainda"}
                 </p>
-                <p className="mt-1 text-[11px] text-ink-muted">
+                <p className="mt-1 text-xs text-ink-muted">
                   {es
                     ? "Usa 'Simular Cliente' arriba para probar el agente de agendamiento ahora mismo."
                     : "Use 'Simular Cliente' acima para testar o agente de agendamento agora mesmo."}
@@ -586,35 +587,23 @@ export default function WhatsAppInboxPage() {
                         <p className="truncate text-xs font-bold text-ink">
                           {conv.contactName || conv.phone}
                         </p>
-                        <span className="shrink-0 text-[10px] text-ink-muted">
+                        <span className="shrink-0 text-xs text-ink-muted tabular-nums">
                           {formatConversationTime(conv.lastMessageAt, locale)}
                         </span>
                       </div>
 
-                      <p className="truncate text-[11px] text-ink-muted">
+                      <p className="truncate text-xs text-ink-muted">
                         {conv.lastMessagePreview || conv.phone}
                       </p>
 
                       <div className="flex items-center justify-between gap-2 pt-0.5">
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
-                            isAi
-                              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                              : "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
-                          }`}
-                        >
-                          {isAi ? <Bot size={10} /> : <UserRound size={10} />}
-                          {isAi
-                            ? es
-                              ? "IA Activa"
-                              : "IA Ativa"
-                            : es
-                              ? "Manual"
-                              : "Manual"}
-                        </span>
+                        <StatusBadge
+                          tone={isAi ? "success" : "warning"}
+                          label={isAi ? (es ? "IA Activa" : "IA Ativa") : "Manual"}
+                        />
 
                         {conv.unreadCount > 0 && (
-                          <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-[#25D366] px-1.5 py-0.5 text-[10px] font-bold text-[#0F172A]">
+                          <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-accent px-1.5 py-0.5 text-xs font-bold text-accent-ink tabular-nums">
                             {conv.unreadCount}
                           </span>
                         )}
@@ -670,38 +659,29 @@ export default function WhatsAppInboxPage() {
                         {activeConversation.contactName || activeConversation.phone}
                       </p>
                       {activeConversation.status === "CONVERTED" && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                          <CalendarCheck2 size={10} />
-                          {es ? "Agendado" : "Agendado"}
-                        </span>
+                        <StatusBadge
+                          tone="success"
+                          label={es ? "Agendado" : "Agendado"}
+                        />
                       )}
                     </div>
-                    <p className="truncate font-mono text-[11px] text-ink-muted">
+                    <p className="truncate font-mono text-xs text-ink-muted">
                       {activeConversation.phone}
                     </p>
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${
+                  <StatusBadge
+                    tone={!isConversationAiPaused(activeConversation) ? "success" : "warning"}
+                    label={
                       !isConversationAiPaused(activeConversation)
-                        ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                        : "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
-                    }`}
-                  >
-                    {!isConversationAiPaused(activeConversation) ? (
-                      <>
-                        <Bot size={13} />
-                        {es ? "IA Activa" : "IA Ativa"}
-                      </>
-                    ) : (
-                      <>
-                        <UserRound size={13} />
-                        {es ? "IA Pausada" : "IA Pausada"}
-                      </>
-                    )}
-                  </span>
+                        ? es
+                          ? "IA Activa"
+                          : "IA Ativa"
+                        : "IA Pausada"
+                    }
+                  />
 
                   <Button
                     type="button"
@@ -729,11 +709,13 @@ export default function WhatsAppInboxPage() {
               </div>
 
               {isConversationAiPaused(activeConversation) && (
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-500/20 bg-amber-500/10 px-4 py-3">
-                  <p className="text-xs font-semibold text-amber-800 dark:text-amber-200">
-                    {es ? "IA pausada — Atención humana activa" : "IA pausada — Atendimento humano ativo"}
-                  </p>
-                  <Button type="button" variant="outline" disabled={togglingMode} onClick={() => void handleToggleMode()} className="cursor-pointer rounded-lg border-amber-500/30 text-xs font-semibold">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle border-l-[3px] border-l-[var(--status-warning)] bg-surface px-4 py-3">
+                  <StatusDot
+                    tone="warning"
+                    label={es ? "IA pausada — Atención humana activa" : "IA pausada — Atendimento humano ativo"}
+                    className="font-semibold"
+                  />
+                  <Button type="button" variant="outline" disabled={togglingMode} onClick={() => void handleToggleMode()} className="cursor-pointer rounded-lg border-border-subtle text-xs font-semibold">
                     {togglingMode ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
                     {es ? "Reactivar IA" : "Reativar IA"}
                   </Button>
@@ -769,11 +751,11 @@ export default function WhatsAppInboxPage() {
                             isInbound
                               ? "rounded-tl-sm border border-border-subtle bg-surface text-ink"
                               : isAi
-                                ? "rounded-tr-sm border border-emerald-500/25 bg-emerald-500/12 text-ink"
+                                ? "rounded-tr-sm border border-border-subtle border-l-[3px] border-l-accent bg-surface text-ink"
                                 : "rounded-tr-sm bg-accent text-accent-ink"
                           }`}
                         >
-                          <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[10px] font-bold opacity-80">
+                          <div className="mb-1 flex flex-wrap items-center gap-1.5 text-xs font-semibold opacity-85">
                             {isInbound ? (
                               <span>
                                 {activeConversation.contactName ||
@@ -781,7 +763,7 @@ export default function WhatsAppInboxPage() {
                               </span>
                             ) : isAi ? (
                               <>
-                                <Bot size={11} />
+                                <Bot size={12} aria-hidden="true" />
                                 <span>
                                   {es ? "Agente IA" : "Agente IA"}
                                   {msg.metadata?.aiProvider
@@ -791,14 +773,15 @@ export default function WhatsAppInboxPage() {
                               </>
                             ) : (
                               <>
-                                <UserRound size={11} />
+                                <UserRound size={12} aria-hidden="true" />
                                 <span>{es ? "Tú (Manual)" : "Você (Manual)"}</span>
                               </>
                             )}
                             {isInbound && msg.metadata?.inputKind === "AUDIO" && (
-                              <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[9px] font-semibold text-sky-700 dark:text-sky-300">
-                                {es ? "Audio transcrito" : "Áudio transcrito"}
-                              </span>
+                              <StatusBadge
+                                tone="neutral"
+                                label={es ? "Audio transcrito" : "Áudio transcrito"}
+                              />
                             )}
                           </div>
 
@@ -812,15 +795,16 @@ export default function WhatsAppInboxPage() {
                                 return (
                                   <div
                                     key={`${msg.id}-act-${idx}`}
-                                    className="flex items-center justify-between gap-2 rounded-lg bg-canvas/70 px-2 py-1 text-[10px] text-ink"
+                                    className="flex items-center justify-between gap-2 rounded-lg bg-subtle/70 px-2 py-1 text-xs text-ink"
                                   >
-                                    <span className="inline-flex items-center gap-1 font-semibold">
+                                    <span className="inline-flex items-center gap-1.5 font-semibold">
                                       <CheckCircle2
-                                        size={11}
+                                        size={12}
+                                        aria-hidden="true"
                                         className={
                                           action.ok
-                                            ? "text-emerald-500"
-                                            : "text-rose-500"
+                                            ? "text-[var(--status-success)]"
+                                            : "text-[var(--status-danger)]"
                                         }
                                       />
                                       {label}
@@ -840,7 +824,7 @@ export default function WhatsAppInboxPage() {
                             </div>
                           )}
 
-                          <p className="mt-1 text-right text-[10px] opacity-65">
+                          <p className="mt-1 text-right text-xs opacity-70 tabular-nums">
                             {formatMessageTime(msg.sentAt, locale)}
                           </p>
                         </div>
@@ -960,7 +944,7 @@ export default function WhatsAppInboxPage() {
                     key={prompt}
                     type="button"
                     onClick={() => setSimContent(prompt)}
-                    className="rounded-lg border border-border-subtle bg-subtle/70 px-2 py-1 text-[11px] font-medium text-ink-secondary hover:border-accent hover:text-ink transition-colors cursor-pointer"
+                    className="min-h-11 rounded-lg border border-border-subtle bg-subtle/70 px-2.5 py-1.5 text-xs font-medium text-ink-secondary hover:border-accent hover:text-ink transition-colors cursor-pointer sm:min-h-8"
                   >
                     {prompt}
                   </button>

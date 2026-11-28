@@ -3,9 +3,7 @@
 import { useState } from "react";
 import {
   CheckCheck,
-  CheckCircle2,
   ChevronRight,
-  CircleDashed,
   CreditCard,
   Crown,
   Loader2,
@@ -13,11 +11,11 @@ import {
   Repeat,
   Save,
   Sparkles,
-  UserCheck,
   UserRoundCog,
 } from "lucide-react";
 import { AgendaDialog } from "@/components/ui/agenda-controls";
 import { Button } from "@/components/ui/button";
+import { StatusBadge, StatusDot } from "@/components/ui/status-badge";
 import {
   countConfiguredTopics,
   HANDOFF_TRIGGER_OPTIONS,
@@ -27,10 +25,10 @@ import {
 } from "./guided-prompt-config";
 
 const inputClass =
-  "h-10 w-full rounded-xl border border-border-subtle bg-canvas/50 px-3 text-sm text-ink placeholder:text-ink-muted focus:border-emerald-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/25";
+  "h-10 w-full rounded-xl border border-border-subtle bg-canvas/50 px-3 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/25";
 
 const textareaClass =
-  "w-full rounded-xl border border-border-subtle bg-canvas/50 p-3 text-sm text-ink placeholder:text-ink-muted focus:border-emerald-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/25";
+  "w-full rounded-xl border border-border-subtle bg-canvas/50 p-3 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/25";
 
 export interface GuidedAiConfiguratorProps {
   es: boolean;
@@ -240,21 +238,21 @@ export function GuidedAiConfigurator({
                 : "Personalize cada tópico sem precisar escrever prompts do zero. Ao salvar, compilamos automaticamente para o seu agente."}
             </p>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-bold text-emerald-500">
-            <UserCheck size={13} />
-            {configuredCount} {es ? "de 6 temas configurados" : "de 6 tópicos configurados"}
-          </span>
+          <StatusBadge
+            tone={configuredCount === 6 ? "success" : "neutral"}
+            label={`${configuredCount} ${es ? "de 6 temas configurados" : "de 6 tópicos configurados"}`}
+          />
         </div>
 
         <div className="h-2 w-full overflow-hidden rounded-full bg-subtle">
           <div
-            className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+            className="h-full rounded-full bg-accent transition-[width] duration-300"
             style={{ width: `${progressPercent}%` }}
           />
         </div>
       </div>
 
-      {/* Lista clicável dos 6 tópicos */}
+      {/* Lista clicável dos 6 tópicos (superfície neutra + borda lateral 3px quando configurado) */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {topics.map((topic) => {
           const Icon = topic.icon;
@@ -264,21 +262,17 @@ export function GuidedAiConfigurator({
               key={topic.id}
               type="button"
               onClick={() => openTopic(topic.id)}
-              className={`group flex items-center justify-between gap-3 rounded-2xl border p-4 text-left transition-all cursor-pointer ${
-                done
-                  ? "border-emerald-500/30 bg-emerald-500/5 hover:border-emerald-500/60"
-                  : "border-border-subtle bg-canvas/40 hover:border-border-strong"
+              className={`group flex min-h-16 items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-surface p-4 text-left transition-colors hover:border-border-strong cursor-pointer ${
+                done ? "border-l-[3px] border-l-[var(--status-success)]" : ""
               }`}
             >
               <div className="flex min-w-0 items-start gap-3">
                 <span
-                  className={`grid size-9 shrink-0 place-items-center rounded-xl ${
-                    done
-                      ? "bg-emerald-500/20 text-emerald-500"
-                      : "bg-subtle text-ink-secondary"
+                  className={`grid size-9 shrink-0 place-items-center rounded-xl bg-subtle ${
+                    done ? "text-[var(--status-success)]" : "text-ink-secondary"
                   }`}
                 >
-                  <Icon size={17} />
+                  <Icon size={17} aria-hidden="true" />
                 </span>
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-ink">
@@ -290,14 +284,14 @@ export function GuidedAiConfigurator({
                 </div>
               </div>
 
-              <div className="flex shrink-0 items-center gap-1.5">
-                {done ? (
-                  <CheckCircle2 size={16} className="text-emerald-500" />
-                ) : (
-                  <CircleDashed size={16} className="text-ink-muted" />
-                )}
+              <div className="flex shrink-0 items-center gap-2">
+                <StatusDot
+                  tone={done ? "success" : "neutral"}
+                  label={done ? (es ? "Listo" : "Configurado") : (es ? "Pendiente" : "Pendente")}
+                />
                 <ChevronRight
                   size={16}
+                  aria-hidden="true"
                   className="text-ink-muted transition-transform group-hover:translate-x-0.5"
                 />
               </div>
@@ -370,9 +364,9 @@ export function GuidedAiConfigurator({
                             attendantTone: option.id,
                           }))
                         }
-                        className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                        className={`min-h-11 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer sm:min-h-9 ${
                           draft.attendantTone === option.id
-                            ? "border-emerald-500 bg-emerald-500/15 text-emerald-500"
+                            ? "border-accent bg-accent-soft text-ink"
                             : "border-border-subtle bg-canvas/40 text-ink-secondary hover:text-ink"
                         }`}
                       >
@@ -409,15 +403,15 @@ export function GuidedAiConfigurator({
 
                 {/* Preview ao vivo de balão de WhatsApp */}
                 <div className="space-y-1.5">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
                     {es
                       ? "Vista previa en vivo (WhatsApp)"
                       : "Preview ao vivo (WhatsApp)"}
                   </span>
-                  <div className="rounded-2xl border border-emerald-500/20 bg-[#0b141a] p-4">
+                  <div className="rounded-2xl border border-border-subtle bg-[#0b141a] p-4">
                     <div className="ml-auto max-w-[92%] rounded-2xl rounded-tr-sm bg-[#005c4b] px-3.5 py-2.5 text-xs leading-relaxed text-[#e9edef] shadow-sm whitespace-pre-line">
                       {previewGreeting}
-                      <div className="mt-1 flex items-center justify-end gap-1 text-[10px] text-[#aebac1]">
+                      <div className="mt-1 flex items-center justify-end gap-1 text-xs text-[#aebac1]">
                         <span>14:32</span>
                         <CheckCheck size={13} className="text-[#53bdeb]" />
                       </div>
@@ -440,7 +434,7 @@ export function GuidedAiConfigurator({
                     }
                     className={`rounded-xl border p-3.5 text-left transition-colors cursor-pointer ${
                       draft.recurringBehavior === "suggest_usual"
-                        ? "border-emerald-500 bg-emerald-500/15"
+                        ? "border-accent bg-accent-soft"
                         : "border-border-subtle bg-canvas/40 hover:border-border-strong"
                     }`}
                   >
@@ -466,7 +460,7 @@ export function GuidedAiConfigurator({
                     }
                     className={`rounded-xl border p-3.5 text-left transition-colors cursor-pointer ${
                       draft.recurringBehavior === "ask_every_time"
-                        ? "border-emerald-500 bg-emerald-500/15"
+                        ? "border-accent bg-accent-soft"
                         : "border-border-subtle bg-canvas/40 hover:border-border-strong"
                     }`}
                   >
@@ -577,9 +571,9 @@ export function GuidedAiConfigurator({
                     onClick={() =>
                       setDraft((prev) => ({ ...prev, promotePlans: true }))
                     }
-                    className={`rounded-xl border p-3 text-left text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`min-h-11 rounded-xl border p-3 text-left text-xs font-semibold transition-colors cursor-pointer ${
                       draft.promotePlans === true
-                        ? "border-emerald-500 bg-emerald-500/15 text-emerald-500"
+                        ? "border-accent bg-accent-soft text-ink"
                         : "border-border-subtle bg-canvas/40 text-ink-secondary"
                     }`}
                   >
@@ -592,9 +586,9 @@ export function GuidedAiConfigurator({
                     onClick={() =>
                       setDraft((prev) => ({ ...prev, promotePlans: false }))
                     }
-                    className={`rounded-xl border p-3 text-left text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`min-h-11 rounded-xl border p-3 text-left text-xs font-semibold transition-colors cursor-pointer ${
                       draft.promotePlans === false
-                        ? "border-emerald-500 bg-emerald-500/15 text-emerald-500"
+                        ? "border-accent bg-accent-soft text-ink"
                         : "border-border-subtle bg-canvas/40 text-ink-secondary"
                     }`}
                   >
@@ -639,9 +633,9 @@ export function GuidedAiConfigurator({
                     return (
                       <label
                         key={opt.id}
-                        className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-xs font-medium cursor-pointer transition-colors ${
+                        className={`flex min-h-11 items-center gap-2.5 rounded-xl border px-3 py-2.5 text-xs font-medium cursor-pointer transition-colors sm:min-h-10 ${
                           checked
-                            ? "border-emerald-500/50 bg-emerald-500/10 text-ink"
+                            ? "border-accent bg-accent-soft text-ink"
                             : "border-border-subtle bg-canvas/40 text-ink-secondary"
                         }`}
                       >
@@ -649,7 +643,7 @@ export function GuidedAiConfigurator({
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleHandoffTrigger(opt.id)}
-                          className="size-4 accent-emerald-500 cursor-pointer"
+                          className="size-4 accent-accent cursor-pointer"
                         />
                         <span>{es ? opt.labelEs : opt.labelPt}</span>
                       </label>

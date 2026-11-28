@@ -604,7 +604,7 @@ export function WhatsAppConnectionWizard({
               ) : pairMethod === "QR" ? (
                 <>
                   {connectResult.qrCodeBase64 ? (
-                    <div className="rounded-2xl border border-border-subtle bg-white p-3 shadow-sm">
+                    <div className="rounded-2xl border border-border-subtle bg-[var(--qr-surface)] p-3 shadow-sm">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={connectResult.qrCodeBase64}

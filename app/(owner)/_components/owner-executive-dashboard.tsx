@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined, RefreshCw, Star, Users } from "lucide-react";
+import { ArrowRight, CalendarDays, ChartNoAxesCombined, RefreshCw, Star, Users } from "lucide-react";
 import Link from "next/link";
 import { apiRequest } from "@/lib/api-client";
 import { useSession } from "@/components/ui/auth-guard";
@@ -9,6 +9,7 @@ import { useLocale } from "@/lib/i18n/locale-context";
 import { getTodayIsoDateInTimezone } from "@/lib/format";
 import { usePrivacy } from "@/lib/privacy-context";
 import { maskCurrency } from "@/components/ui/sensitive-value";
+import { StatusBadge } from "@/components/ui/status-badge";
 
 type PeriodDays = 7 | 30 | 90;
 type ExecutiveSummary = {
@@ -138,7 +139,14 @@ export default function OwnerExecutiveDashboard() {
     {
       label: "Reservas pela IA",
       value: fmtNumber(data.ai.whatsappBookings),
-      detail: <>Economia L0 {number.format(data.ai.l0SavingsPercent)}%</>,
+      detail: (
+        <span
+          title="Percentual de atendimentos resolvidos por respostas automáticas (Camada L0) sem consumo de tokens de IA (L0 ÷ total de interações)."
+          className="cursor-help underline decoration-dotted underline-offset-2"
+        >
+          Respostas automáticas sem custo de IA: {number.format(data.ai.l0SavingsPercent)}%
+        </span>
+      ),
     },
   ];
 
@@ -146,14 +154,13 @@ export default function OwnerExecutiveDashboard() {
     <div className={`space-y-6 transition-opacity duration-200 ${loading ? "opacity-70" : "opacity-100"}`} aria-busy={loading}>
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-medium uppercase tracking-[0.14em] text-ink-muted">Visão geral</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink">Dashboard executivo</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">Dashboard Executivo</h1>
           <p className="mt-1 text-sm text-ink-secondary">{dateLabel(from)} a {dateLabel(today)}</p>
         </div>
         <div className="inline-flex w-fit rounded-lg bg-subtle/80 p-1" role="group" aria-label="Período do dashboard">
           {periods.map((period) => (
             <button key={period.days} type="button" aria-pressed={days === period.days} onClick={() => setDays(period.days)}
-              className={`cursor-pointer rounded-md px-3 py-1.5 text-sm font-medium transition-colors duration-150 ${days === period.days ? "bg-surface text-ink shadow-xs" : "text-ink-secondary hover:text-ink"}`}>
+              className={`min-h-11 cursor-pointer rounded-md px-3 py-1.5 text-sm font-medium transition-colors duration-150 sm:min-h-9 ${days === period.days ? "bg-surface text-ink shadow-xs" : "text-ink-secondary hover:text-ink"}`}>
               {period.label}
             </button>
           ))}
@@ -166,11 +173,14 @@ export default function OwnerExecutiveDashboard() {
             <h2 className="truncate text-xs font-medium text-ink-muted">{item.label}</h2>
             <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
               <p className="text-lg font-semibold tracking-tight text-ink tabular-nums sm:text-xl">{item.value}</p>
-              {typeof item.trend === "number" && <span className={`inline-flex items-center text-xs font-medium tabular-nums ${item.trend >= 0 ? "text-emerald-700 dark:text-emerald-400" : "text-rose-700 dark:text-rose-400"}`}>
-                {item.trend >= 0 ? <ArrowUpRight className="size-3.5" /> : <ArrowDownRight className="size-3.5" />}{number.format(Math.abs(item.trend))}%
-              </span>}
+              {typeof item.trend === "number" && (
+                <StatusBadge
+                  tone={item.trend >= 0 ? "success" : "danger"}
+                  label={`${item.trend >= 0 ? "+" : "-"}${number.format(Math.abs(item.trend))}%`}
+                />
+              )}
             </div>
-            <p className="mt-1 text-[11px] leading-4 text-ink-secondary">{item.detail}</p>
+            <p className="mt-1 text-xs leading-4 text-ink-secondary">{item.detail}</p>
           </article>
         ))}
       </section>
@@ -213,7 +223,7 @@ export default function OwnerExecutiveDashboard() {
                   );
                 })}
               </div>
-              <div className="mt-2 flex justify-between text-[11px] text-ink-muted">
+              <div className="mt-2 flex justify-between text-xs text-ink-muted">
                 <span>{shortDate(daily[0].date, locale)}</span>
                 <span>{shortDate(daily[Math.floor(daily.length / 2)].date, locale)}</span>
                 <span>{shortDate(daily[daily.length - 1].date, locale)}</span>
@@ -238,7 +248,7 @@ export default function OwnerExecutiveDashboard() {
           ) : (
             <div className="mt-5 overflow-x-auto">
               <table className="w-full min-w-[390px] text-left text-xs">
-                <thead className="text-[11px] text-ink-muted"><tr>
+                <thead className="text-xs text-ink-muted"><tr>
                   <th className="pb-2 font-medium">Profissional</th><th className="pb-2 text-right font-medium">Faturamento</th>
                   <th className="pb-2 text-right font-medium">Atend.</th><th className="pb-2 text-right font-medium">Comissão</th>
                 </tr></thead>
@@ -256,7 +266,7 @@ export default function OwnerExecutiveDashboard() {
           <div className="mt-4 grid grid-cols-2 divide-x divide-border-subtle border-t border-border-subtle pt-4">
             <div className="pr-3">
               <p className="flex items-center gap-1.5 text-xs text-ink-muted"><Star className="size-3.5" strokeWidth={1.75} />Satisfação média</p>
-              <p className="mt-1 text-lg font-semibold text-ink tabular-nums">{data.retention.averageRating == null ? "—" : `${number.format(data.retention.averageRating)} / 5`}</p>
+              <p className="mt-1 text-lg font-semibold text-ink tabular-nums">{data.retention.averageRating == null ? <span className="text-sm font-medium text-ink-muted">Sem avaliações</span> : `${number.format(data.retention.averageRating)} / 5`}</p>
             </div>
             <div className="pl-3">
               <p className="text-xs text-ink-muted">Reativações</p>

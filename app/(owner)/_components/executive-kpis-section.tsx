@@ -107,28 +107,28 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
 
           <div className="h-2 w-full overflow-hidden rounded-full bg-subtle flex">
             <div
-              className="h-full bg-amber-500 transition-all"
+              className="h-full bg-[var(--status-warning)] transition-[width] duration-200"
               style={{ width: `${clubPct}%` }}
               title={`MRR Clube VIP: ${clubPct}%`}
             />
             <div
-              className="h-full bg-accent transition-all"
+              className="h-full bg-accent transition-[width] duration-200"
               style={{ width: `${avulsaPct}%` }}
               title={`Receita Avulsa: ${avulsaPct}%`}
             />
           </div>
 
           <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded-xl bg-amber-500/10 px-2.5 py-2">
-              <p className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+            <div className="rounded-xl border border-border-subtle border-l-[3px] border-l-[var(--status-warning)] bg-subtle/50 px-2.5 py-2">
+              <p className="text-xs font-medium text-ink-secondary">
                 MRR Clube ({revenueSplit.activeSubscribersCount} ativos)
               </p>
               <p className="mt-0.5 font-bold tabular-nums text-ink">
                 {fmt(revenueSplit.clubMrrInCents)}
               </p>
             </div>
-            <div className="rounded-xl bg-subtle/70 px-2.5 py-2">
-              <p className="text-[11px] font-medium text-ink-secondary">Serviços Avulsos</p>
+            <div className="rounded-xl border border-border-subtle bg-subtle/50 px-2.5 py-2">
+              <p className="text-xs font-medium text-ink-secondary">Serviços Avulsos</p>
               <p className="mt-0.5 font-bold tabular-nums text-ink">
                 {fmt(revenueSplit.avulsaRevenueInCents)}
               </p>
@@ -145,7 +145,7 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
                 {depositConversion.conversionRatePercent.toFixed(1).replace(".", ",")}%
               </p>
             </div>
-            <span className="grid size-9 place-items-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+            <span className="grid size-9 place-items-center rounded-xl bg-subtle text-[var(--status-success)]">
               <ShieldCheck className="size-4" aria-hidden="true" />
             </span>
           </div>
@@ -155,9 +155,9 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
             <strong className="text-ink">{depositConversion.totalCharges}</strong> cobranças de sinal confirmadas no período.
           </p>
 
-          <div className="flex items-center justify-between rounded-xl border border-border-subtle bg-canvas/40 px-3 py-2 text-xs">
+          <div className="flex items-center justify-between rounded-xl border border-border-subtle border-l-[3px] border-l-[var(--status-success)] bg-canvas/40 px-3 py-2 text-xs">
             <span className="text-ink-secondary">Total recebido em sinais</span>
-            <span className="font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+            <span className="font-bold tabular-nums text-ink">
               {fmt(depositConversion.totalDepositedInCents)}
             </span>
           </div>
@@ -170,33 +170,33 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
               <p className="text-xs font-semibold text-ink-secondary">Taxa de Comparecimento</p>
               <p className="mt-1 text-xs text-ink-muted">Assinantes VIP vs. Clientes Avulsos</p>
             </div>
-            <span className="grid size-9 place-items-center rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400">
+            <span className="grid size-9 place-items-center rounded-xl bg-subtle text-accent">
               <CheckCircle2 className="size-4" aria-hidden="true" />
             </span>
           </div>
 
           <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-2.5">
-              <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+            <div className="rounded-xl border border-border-subtle border-l-[3px] border-l-[var(--status-success)] bg-subtle/50 p-2.5">
+              <p className="text-xs font-semibold text-ink">
                 Clube VIP
               </p>
               <p className="mt-1 text-lg font-bold tabular-nums text-ink">
                 {attendanceComparison.subscribers.ratePercent !== null
                   ? `${attendanceComparison.subscribers.ratePercent.toFixed(1).replace(".", ",")}%`
-                  : "—"}
+                  : <span className="text-xs font-medium text-ink-muted">Sem dados</span>}
               </p>
-              <p className="text-[10px] text-ink-muted">
+              <p className="text-xs text-ink-muted">
                 {attendanceComparison.subscribers.completed} concl. · {attendanceComparison.subscribers.noShow} faltas
               </p>
             </div>
-            <div className="rounded-xl border border-border-subtle bg-subtle/60 p-2.5">
-              <p className="text-[11px] font-semibold text-ink-secondary">Avulsos</p>
+            <div className="rounded-xl border border-border-subtle bg-subtle/50 p-2.5">
+              <p className="text-xs font-semibold text-ink-secondary">Avulsos</p>
               <p className="mt-1 text-lg font-bold tabular-nums text-ink">
                 {attendanceComparison.avulsos.ratePercent !== null
                   ? `${attendanceComparison.avulsos.ratePercent.toFixed(1).replace(".", ",")}%`
-                  : "—"}
+                  : <span className="text-xs font-medium text-ink-muted">Sem dados</span>}
               </p>
-              <p className="text-[10px] text-ink-muted">
+              <p className="text-xs text-ink-muted">
                 {attendanceComparison.avulsos.completed} concl. · {attendanceComparison.avulsos.noShow} faltas
               </p>
             </div>
@@ -244,7 +244,7 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
                   >
                     <div className="min-w-0">
                       <p className="truncate font-semibold text-ink">{item.clientName}</p>
-                      <p className="truncate text-[11px] text-ink-muted">
+                      <p className="truncate text-xs text-ink-muted">
                         {item.planName} ·{" "}
                         {item.daysRemaining <= 0
                           ? "Em período de tolerância"
@@ -272,11 +272,12 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
               )}
               Ranking do Período
             </h3>
-            <div className="flex rounded-lg border border-border-subtle bg-canvas/50 p-0.5 text-xs">
+            <div className="flex rounded-lg border border-border-subtle bg-canvas/50 p-0.5 text-xs" role="group" aria-label="Tipo de ranking">
               <button
                 type="button"
+                aria-pressed={rankingTab === "services"}
                 onClick={() => setRankingTab("services")}
-                className={`cursor-pointer rounded-md px-2.5 py-1 font-semibold transition-colors ${
+                className={`min-h-11 cursor-pointer rounded-md px-2.5 py-1 font-semibold transition-colors sm:min-h-8 ${
                   rankingTab === "services"
                     ? "bg-accent text-accent-ink"
                     : "text-ink-secondary hover:text-ink"
@@ -286,8 +287,9 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
               </button>
               <button
                 type="button"
+                aria-pressed={rankingTab === "professionals"}
                 onClick={() => setRankingTab("professionals")}
-                className={`cursor-pointer rounded-md px-2.5 py-1 font-semibold transition-colors ${
+                className={`min-h-11 cursor-pointer rounded-md px-2.5 py-1 font-semibold transition-colors sm:min-h-8 ${
                   rankingTab === "professionals"
                     ? "bg-accent text-accent-ink"
                     : "text-ink-secondary hover:text-ink"
@@ -311,12 +313,12 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
                     className="flex items-center justify-between gap-2 rounded-xl border border-border-subtle bg-canvas/40 px-3 py-2 text-xs"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-accent/15 text-[11px] font-bold text-accent">
+                      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-accent/15 text-xs font-bold text-accent">
                         {idx + 1}
                       </span>
                       <div className="min-w-0">
                         <p className="truncate font-semibold text-ink">{svc.serviceName}</p>
-                        <p className="text-[11px] text-ink-muted">
+                        <p className="text-xs text-ink-muted">
                           {svc.completedCount} concluído(s) · {svc.totalCount} total
                         </p>
                       </div>
@@ -340,12 +342,12 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
                   className="flex items-center justify-between gap-2 rounded-xl border border-border-subtle bg-canvas/40 px-3 py-2 text-xs"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-accent/15 text-[11px] font-bold text-accent">
+                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-accent/15 text-xs font-bold text-accent">
                       {idx + 1}
                     </span>
                     <div className="min-w-0">
                       <p className="truncate font-semibold text-ink">{pro.name}</p>
-                      <p className="text-[11px] text-ink-muted">
+                      <p className="text-xs text-ink-muted">
                         {pro.completedCount} atendimento(s) concluído(s)
                       </p>
                     </div>

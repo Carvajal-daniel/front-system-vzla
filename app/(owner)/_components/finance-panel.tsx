@@ -31,6 +31,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { ApiError, apiRequest } from "@/lib/api-client";
 import { formatDateTimeInTimezone, formatPriceFromCents, formatTimeInTimezone } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
@@ -433,7 +434,7 @@ export function FinancePanel() {
             type="button"
             onClick={() => void loadData()}
             disabled={loading}
-            className="grid size-10 place-items-center rounded-xl border border-border-subtle bg-surface text-ink-secondary hover:text-ink disabled:opacity-50 transition-colors cursor-pointer"
+            className="grid size-11 place-items-center rounded-xl border border-border-subtle bg-surface text-ink-secondary hover:text-ink disabled:opacity-50 transition-colors cursor-pointer sm:size-10"
             title={es ? "Actualizar datos" : "Atualizar dados"}
             aria-label={es ? "Actualizar datos" : "Atualizar dados"}
           >
@@ -445,7 +446,7 @@ export function FinancePanel() {
       {/* Grid de 3 Cards: Caixa (com Nova Venda), Gráfico Diário e Donut de Pagamentos */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         {/* Card 1: Caixa com Ação Rápida de Nova Venda */}
-        <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-[0_1px_3px_0_rgb(15_23_42/0.06),0_1px_2px_-1px_rgb(15_23_42/0.04)] flex flex-col justify-between">
+        <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-ink-muted uppercase tracking-wide flex items-center gap-1.5">
@@ -455,7 +456,7 @@ export function FinancePanel() {
               <button
                 type="button"
                 onClick={() => setNewSaleChoiceOpen(true)}
-                className="inline-flex items-center gap-1 rounded-lg bg-accent/15 px-2.5 py-1 text-xs font-bold text-accent hover:bg-accent/25 transition-colors cursor-pointer"
+                className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-accent-soft px-2.5 py-1 text-xs font-bold text-accent hover:bg-accent/20 transition-colors cursor-pointer sm:min-h-8"
               >
                 <Plus size={12} aria-hidden="true" />
                 {es ? "Nueva venta" : "Nova venda"}
@@ -463,7 +464,7 @@ export function FinancePanel() {
             </div>
 
             <div className="mt-3 flex items-baseline gap-2">
-              <span className="font-mono text-2xl sm:text-3xl font-bold text-ink tabular-nums">
+              <span className="text-2xl sm:text-3xl font-bold text-ink tabular-nums">
                 <SensitiveValue>
                   {formatPriceFromCents(comandasTotals.totalCents, locale, currency)}
                 </SensitiveValue>
@@ -471,28 +472,28 @@ export function FinancePanel() {
             </div>
             <p className="mt-1 text-xs text-ink-muted tabular-nums">
               {es
-                ? `${comandas.length} comanda(s) en el período seleccionado`
-                : `${comandas.length} comanda(s) no período selecionado`}
+                ? `${comandas.length} comanda(s) filtrada(s) en el período`
+                : `${comandas.length} comanda(s) filtrada(s) no período`}
             </p>
           </div>
 
           <div className="mt-4 grid grid-cols-2 gap-2 border-t border-border-subtle/60 pt-3">
-            <div className="rounded-xl border border-[var(--status-success-border)] bg-[var(--status-success-bg)] p-2.5">
-              <span className="text-xs font-semibold text-[var(--status-success-ink)] block">
-                {es ? "Total Cobrado" : "Total Recebido"}
+            <div className="rounded-xl border border-border-subtle border-l-[3px] border-l-[var(--status-success)] bg-subtle/50 p-2.5">
+              <span className="text-xs font-semibold text-ink-secondary block">
+                {es ? "Cobrado (comandas filtradas)" : "Recebido (comandas filtradas)"}
               </span>
-              <span className="font-mono text-sm font-bold text-[var(--status-success-ink)] tabular-nums">
+              <span className="text-sm font-bold text-ink tabular-nums">
                 <SensitiveValue>
                   {formatPriceFromCents(comandasTotals.paidCents, locale, currency)}
                 </SensitiveValue>
               </span>
             </div>
 
-            <div className="rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] p-2.5">
-              <span className="text-xs font-semibold text-[var(--status-danger-ink)] block">
+            <div className="rounded-xl border border-border-subtle border-l-[3px] border-l-[var(--status-danger)] bg-subtle/50 p-2.5">
+              <span className="text-xs font-semibold text-ink-secondary block">
                 {es ? "Saldo Pendiente" : "Saldo Devedor (Fiado)"}
               </span>
-              <span className="font-mono text-sm font-bold text-[var(--status-danger-ink)] tabular-nums">
+              <span className="text-sm font-bold text-ink tabular-nums">
                 <SensitiveValue>
                   {formatPriceFromCents(comandasTotals.debtCents, locale, currency)}
                 </SensitiveValue>
@@ -502,7 +503,7 @@ export function FinancePanel() {
         </div>
 
         {/* Card 2: Mini-Gráfico Diário de Receitas x Despesas */}
-        <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-[0_1px_3px_0_rgb(15_23_42/0.06),0_1px_2px_-1px_rgb(15_23_42/0.04)] flex flex-col justify-between">
+        <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-ink-muted uppercase tracking-wide">
@@ -528,15 +529,15 @@ export function FinancePanel() {
                         <div
                           style={{ height: `${revenueHeight}%` }}
                           title={`Receita em ${d.date}: ${formatPriceFromCents(d.realizedInCents, locale, currency)}`}
-                          className="w-2.5 rounded-t-sm bg-emerald-500 transition-all hover:opacity-80"
+                          className="w-2.5 rounded-t-sm bg-[var(--status-success)] transition-opacity hover:opacity-80"
                         />
                         <div
                           style={{ height: `${expenseHeight}%` }}
                           title={`Despesas em ${d.date}: ${formatPriceFromCents(d.commissionsInCents, locale, currency)}`}
-                          className="w-2.5 rounded-t-sm bg-rose-500/80 transition-all hover:opacity-80"
+                          className="w-2.5 rounded-t-sm bg-[var(--status-danger)]/85 transition-opacity hover:opacity-80"
                         />
                       </div>
-                      <span className="text-[9px] font-mono text-ink-muted">
+                      <span className="text-xs tabular-nums text-ink-muted">
                         {d.date.slice(8, 10)}
                       </span>
                     </div>
@@ -550,12 +551,12 @@ export function FinancePanel() {
             </div>
           </div>
 
-          <div className="flex items-center justify-between border-t border-border-subtle/60 pt-2 text-[10px] text-ink-secondary">
+          <div className="flex items-center justify-between border-t border-border-subtle/60 pt-2 text-xs text-ink-secondary">
             <span className="flex items-center gap-1.5">
-              <span className="size-2 rounded-full bg-emerald-500" /> Receitas
+              <span className="size-2 rounded-full bg-[var(--status-success)]" /> Receitas
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="size-2 rounded-full bg-rose-500" /> Despesas / Comissões
+              <span className="size-2 rounded-full bg-[var(--status-danger)]" /> Despesas / Comissões
             </span>
           </div>
         </div>
@@ -569,14 +570,14 @@ export function FinancePanel() {
               </span>
               <Link
                 href="/owner/finance/payment-methods"
-                className="text-[11px] font-semibold text-accent hover:underline inline-flex items-center gap-1"
+                className="text-xs font-semibold text-accent hover:underline inline-flex items-center gap-1"
               >
                 Taxas
-                <ExternalLink size={10} />
+                <ExternalLink size={12} />
               </Link>
             </div>
-            <p className="mt-0.5 text-[11px] text-ink-muted">
-              Valores já liquidados e consolidados
+            <p className="mt-0.5 text-xs text-ink-muted">
+              Caixa consolidado no período (serviços + produtos)
             </p>
           </div>
 
@@ -604,12 +605,12 @@ export function FinancePanel() {
                     strokeWidth="12"
                     strokeDasharray={seg.strokeDasharray}
                     strokeDashoffset={seg.strokeDashoffset}
-                    className="transition-all duration-500"
+                    className="transition-[stroke-dasharray,stroke-dashoffset] duration-300"
                   />
                 ))}
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
-                <span className="text-[10px] font-bold text-ink">
+                <span className="text-xs font-bold text-ink tabular-nums">
                   {donutData.segments.length > 0 ? "100%" : "0%"}
                 </span>
               </div>
@@ -619,18 +620,18 @@ export function FinancePanel() {
             <div className="flex-1 space-y-1 overflow-y-auto max-h-24 pr-1 text-xs">
               {donutData.segments.length > 0 ? (
                 donutData.segments.map((seg) => (
-                  <div key={seg.method} className="flex items-center justify-between text-[11px]">
+                  <div key={seg.method} className="flex items-center justify-between text-xs">
                     <span className="flex items-center gap-1.5 truncate text-ink-secondary">
                       <span className="size-2 rounded-full shrink-0" style={{ backgroundColor: seg.color }} />
                       <span className="truncate">{paymentMethodLabels[seg.method] ?? seg.method}</span>
                     </span>
-                    <span className="font-semibold text-ink shrink-0 ml-1">
+                    <span className="font-semibold text-ink shrink-0 ml-1 tabular-nums">
                       {seg.percent}%
                     </span>
                   </div>
                 ))
               ) : (
-                <p className="text-center text-[11px] text-ink-muted py-2">
+                <p className="text-center text-xs text-ink-muted py-2">
                   Sem recebimentos no período.
                 </p>
               )}
@@ -638,8 +639,8 @@ export function FinancePanel() {
           </div>
 
           <div className="border-t border-border-subtle/60 pt-2 flex items-center justify-between text-xs">
-            <span className="text-ink-muted">{es ? "Total por Método:" : "Total no Meio:"}</span>
-            <span className="font-mono font-bold text-ink tabular-nums">
+            <span className="text-ink-muted">{es ? "Liquidado en el período:" : "Liquidado no período (por meio):"}</span>
+            <span className="font-bold text-ink tabular-nums">
               <SensitiveValue>
                 {formatPriceFromCents(donutData.total, locale, currency)}
               </SensitiveValue>
@@ -807,7 +808,7 @@ export function FinancePanel() {
                     >
                       <td className="py-3 px-4 font-mono font-medium text-ink whitespace-nowrap">
                         <span className="block font-semibold">{cmd.codeLabel}</span>
-                        <span className="text-[11px] text-ink-muted">{dateStr}</span>
+                        <span className="text-xs text-ink-muted">{dateStr}</span>
                       </td>
 
                       <td className="py-3 px-4 min-w-[130px]">
@@ -823,7 +824,7 @@ export function FinancePanel() {
                         ) : (
                           <p className="font-semibold text-ink">{cmd.clientName}</p>
                         )}
-                        <p className="text-[11px] text-ink-muted font-mono">{cmd.clientPhone}</p>
+                        <p className="text-xs text-ink-muted font-mono">{cmd.clientPhone}</p>
                       </td>
 
                       <td className="py-3 px-4 whitespace-nowrap text-ink-secondary">
@@ -834,27 +835,27 @@ export function FinancePanel() {
                         {cmd.serviceNameSnapshot}
                       </td>
 
-                      <td className="py-3 px-4 whitespace-nowrap font-medium text-ink">
+                      <td className="py-3 px-4 whitespace-nowrap font-medium text-ink tabular-nums">
                         <SensitiveValue>
                           {formatPriceFromCents(cmd.totalInCents, locale, currency)}
                         </SensitiveValue>
                       </td>
 
-                      <td className="py-3 px-4 whitespace-nowrap text-emerald-600 dark:text-emerald-400 font-medium">
+                      <td className="py-3 px-4 whitespace-nowrap text-ink font-medium tabular-nums">
                         <SensitiveValue>
                           {formatPriceFromCents(cmd.paidInCents, locale, currency)}
                         </SensitiveValue>
                       </td>
 
-                      <td className="py-3 px-4 whitespace-nowrap font-bold">
+                      <td className="py-3 px-4 whitespace-nowrap font-bold tabular-nums">
                         {cmd.hasDebt ? (
-                          <span className="text-rose-500">
+                          <span className="text-[var(--status-danger-ink)]">
                             <SensitiveValue>
                               {formatPriceFromCents(cmd.openDebtInCents, locale, currency)}
                             </SensitiveValue>
                           </span>
                         ) : (
-                          <span className="text-ink-muted text-[11px]">
+                          <span className="text-ink-muted text-xs">
                             {formatPriceFromCents(0, locale, currency)}
                           </span>
                         )}
@@ -862,13 +863,9 @@ export function FinancePanel() {
 
                       <td className="py-3 px-4 whitespace-nowrap">
                         {cmd.hasDebt ? (
-                          <span className="inline-flex rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 text-[10px] font-semibold text-rose-500">
-                            Em aberto (Fiado)
-                          </span>
+                          <StatusBadge tone="danger" label="Em aberto (Fiado)" />
                         ) : (
-                          <span className="inline-flex rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                            Fechada / Paga
-                          </span>
+                          <StatusBadge tone="success" label="Fechada / Paga" />
                         )}
                       </td>
 
@@ -926,7 +923,7 @@ export function FinancePanel() {
                                       ? "Reabrir / Editar con PIN del Dueño"
                                       : "Reabrir / Editar com PIN do Dono"
                                   }
-                                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-border-subtle bg-canvas/50 px-2 py-1 text-[11px] font-medium text-ink-secondary hover:border-amber-500/50 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-border-subtle bg-canvas/50 px-2 py-1 text-xs font-medium text-ink-secondary hover:border-[var(--status-warning)] hover:text-ink transition-colors"
                                 >
                                   <Lock size={11} aria-hidden="true" />
                                   <span>{locale === "es" ? "Reabrir (PIN)" : "Reabrir (PIN)"}</span>

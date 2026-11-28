@@ -201,16 +201,17 @@
   --sidebar-border: var(--border-subtle);
 }
 
-/* Dashboard surfaces retain a white canvas with cool-gray cards in light mode. */
+/* Dashboard surfaces: paleta neutra via tokens sem afetar Landing/Super-Admin. */
 .dashboard-shell {
-  --surface-canvas: #f3f4f6;
-  --surface-elevated: #fafafa;
-  --surface-subtle: #f4f4f5;
-  --border-subtle: rgb(0 0 0 / 0.06);
-  --border-strong: rgb(0 0 0 / 0.12);
-  --ink-primary: #18181b;
-  --ink-secondary: #52525b;
-  --ink-muted: #71717a;
+  --surface-canvas: #eaecef;
+  --surface-elevated: #f6f7f9;
+  --surface-subtle: #e2e5ea;
+  --qr-surface: #f6f7f9;
+  --border-subtle: rgba(15, 23, 42, 0.08);
+  --border-strong: rgba(15, 23, 42, 0.16);
+  --ink-primary: #111827;
+  --ink-secondary: #4b5563;
+  --ink-muted: #525c6b;
   --background: var(--surface-canvas);
   --foreground: var(--ink-primary);
   --card: var(--surface-elevated);
@@ -232,13 +233,14 @@
 .dashboard-shell[data-theme="dark"] {
   color-scheme: dark;
   --surface-canvas: #09090b;
-  --surface-elevated: #111215;
-  --surface-subtle: #18191c;
-  --border-subtle: rgb(255 255 255 / 0.07);
-  --border-strong: rgb(255 255 255 / 0.12);
-  --ink-primary: #fafafa;
+  --surface-elevated: #121317;
+  --surface-subtle: #1b1d23;
+  --qr-surface: #f6f7f9;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --ink-primary: #f3f4f6;
   --ink-secondary: #a1a1aa;
-  --ink-muted: #71717a;
+  --ink-muted: #949ba6;
   --background: var(--surface-canvas);
   --foreground: var(--ink-primary);
   --card: var(--surface-elevated);
@@ -614,13 +616,20 @@ body {
 }
 
 .dashboard-shell :focus-visible {
-  outline: none !important;
-  border-color: transparent !important;
-  box-shadow: 0 0 0 1px rgb(16 185 129 / 0.5) !important;
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
 }
 
-.dashboard-shell :is(a, button, select, summary, [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="switch"]) {
+.dashboard-shell :is(a, button, select, summary, input[type="checkbox"], input[type="radio"], [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="switch"]) {
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* user-select: none apenas em controles de UI — nunca em texto, células, telefones, valores ou IDs */
+.dashboard-shell :is(button, [role="button"], [role="tab"], [role="switch"]) {
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 

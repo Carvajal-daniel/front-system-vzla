@@ -131,7 +131,7 @@ export function PixChargeDialog({ request, onClose, onConfirmed }: {
           {status === "CONFIRMED" && <p role="status" className="flex items-center gap-2 rounded-xl bg-[var(--status-success-bg)] p-3 font-semibold text-[var(--status-success-ink)]"><CheckCircle2 className="size-5" aria-hidden />{es ? "¡Pago confirmado!" : "Pagamento Confirmado!"}</p>}
           {status !== "CONFIRMED" && !canPay && <p role="status" className="rounded-xl bg-[var(--status-warning-bg)] p-3 text-[var(--status-warning-ink)]">{status === "CANCELED" ? (es ? "Cobranza cancelada." : "Cobrança cancelada.") : (es ? "El código Pix venció." : "O código Pix expirou.")}</p>}
           {canPay && <>
-            {qrSource && <div className="mx-auto w-fit rounded-xl border border-border-subtle bg-white p-2">
+            {qrSource && <div className="mx-auto w-fit rounded-xl border border-border-subtle bg-[var(--qr-surface)] p-2">
               {/* eslint-disable-next-line @next/next/no-img-element -- QR image returned inline by the gateway */}
               <img src={qrSource} alt={es ? "Código QR de pago Pix" : "QR Code do pagamento Pix"} width={192} height={192} />
             </div>}

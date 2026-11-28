@@ -615,7 +615,7 @@ export default function WhatsAppSettingsPage() {
                       void handleToggleAutopilot(event.target.checked)
                     }
                   />
-                  <span className="h-6 w-11 rounded-full bg-border-subtle transition-colors peer-checked:bg-emerald-500 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-5" />
+                  <span className="h-6 w-11 rounded-full bg-border-strong transition-colors peer-checked:bg-accent after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-surface after:transition-transform peer-checked:after:translate-x-5" />
                 </label>
               </div>
             </div>
