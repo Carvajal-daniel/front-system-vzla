@@ -16,7 +16,7 @@
 
 ## 3. Tailwind CSS v4 (`@theme inline`) e Direção de Arte
 
-- **Decision:** Configurar todos os tokens visuais (*Warm Luxury + Modern Editorial*: fundo `#FAF8F5`, superfície `#FFFFFF`, borda `#E7E2D8`, texto `#171614`, acento cobre `#9A3412` / `#B45309`, semânticas AA) diretamente em `app/globals.css` usando `@theme inline` e variáveis CSS, carregando fontes com `next/font/google` (`Fraunces` para títulos editoriais, `Plus_Jakarta_Sans` para UI e `Geist_Mono` para códigos/horários se necessário) em `app/layout.tsx`.
+- **Decision:** Configurar todos os tokens visuais (*Warm Luxury + Modern Editorial*: fundo `#FAF8F5`, superfície `#FFFFFF`, borda `#E7E2D8`, texto `#171614`, acento cobre `#9A3412` / `#B45309`, semânticas AA) diretamente em `app/globals.css` usando `@theme inline` e variáveis CSS, carregando fontes locais com `next/font/local` (`Fraunces` para títulos editoriais, `Plus_Jakarta_Sans` para UI e `Geist_Mono` para códigos/horários se necessário) em `app/layout.tsx`.
 - **Rationale:** O projeto utiliza `tailwindcss@4.3.3` com `@tailwindcss/turbopack@4.3.3`, onde `@theme` substitui `tailwind.config.*`. O contraste de `#9A3412` sobre `#FFFFFF` e `#FAF8F5` supera `7:1` (acima de WCAG 2.2 AA `4.5:1`).
 - **Alternatives considered:** Manter o tema padrão cinza/branco do `create-next-app` (rejeitado pelo teste anti-template do `SITE.md`) ou usar tema escuro padrão em dashboards (rejeitado por pior legibilidade em ambientes iluminados de barbearias/salões).
 

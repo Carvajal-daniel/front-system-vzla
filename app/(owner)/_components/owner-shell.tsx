@@ -184,7 +184,7 @@ function getInitials(name: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-export function OwnerShell({ children }: { children: ReactNode }) {
+export function OwnerShell({ children, fontClassName }: { children: ReactNode; fontClassName: string }) {
   const pathname = usePathname();
   const shellRef = useRef<HTMLDivElement | null>(null);
   const reducedMotion = useReducedMotion();
@@ -236,6 +236,11 @@ export function OwnerShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     applyDashboardTheme(mode, palette);
   }, [mode, palette]);
+
+  useEffect(() => {
+    document.body.classList.add("owner-font-scope", fontClassName);
+    return () => document.body.classList.remove("owner-font-scope", fontClassName);
+  }, []);
 
   useEffect(
     () => () => {
@@ -622,7 +627,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
       data-theme={mode}
       className={[
         mode === "dark" ? "dark" : "",
-        "dashboard-shell min-h-dvh flex flex-col overflow-x-clip bg-canvas text-ink transition-colors duration-200",
+        `dashboard-shell owner-font-scope ${fontClassName} min-h-dvh flex flex-col overflow-x-clip bg-canvas text-ink transition-colors duration-200`,
         isAgendaPage ? "h-dvh overflow-hidden" : "",
       ]
         .filter(Boolean)

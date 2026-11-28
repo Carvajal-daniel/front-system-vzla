@@ -15,7 +15,7 @@ Botão flutuante do Assistente: crie uma constante com as rotas onde ele fica oc
 ## ETAPA F1: fonte e paletas
 
 1) Fonte (só o painel do dono)
-- Troque o Poppins pelo Inter via next/font/google (variável CSS --font-ui, subsets latin, display swap). Mantenha a escolha em UMA constante, para trocar depois.
+- Troque o Poppins pelo Inter via next/font/local (variável CSS --font-ui, subset Latin local, display swap). Mantenha a escolha em UMA constante, para trocar depois.
 - Aplique no layout de (owner), não no root layout. Confirme que a Landing continua com a fonte atual.
 - Portais (popover, menu, dialog, drawer, tooltip) são montados fora do shell: garanta que herdem a fonte nova. Explique como resolveu e confirme pelo estilo computado de um dialog.
 - Números: tabular-nums em todos os valores (R$, contagens, horas, datas), via classe utilitária. Sem font-mono em dados.

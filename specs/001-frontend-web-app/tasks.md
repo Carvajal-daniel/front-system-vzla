@@ -25,7 +25,7 @@ description: "Actionable, dependency-ordered task list for Etapa 4 — Frontend 
 
 - [X] T001 Install `lucide-react` dependency in `package.json` and verify `NEXT_PUBLIC_API_URL` configuration in `.env.local` (and document `.env.example` at repository root)
 - [X] T002 Configure Tailwind CSS v4 `@theme inline` tokens (Warm Luxury + Editorial palette, WCAG 2.2 AA contrast colors, fluid `clamp()` typography tokens, `prefers-reduced-motion` rules) in `app/globals.css`
-- [X] T003 Configure `next/font/google` (`Fraunces`, `Plus_Jakarta_Sans`, `Geist_Mono`), base `Metadata`, and `LocaleProvider` wrapper in `app/layout.tsx`
+- [X] T003 Configure local fonts with `next/font/local` (`Fraunces`, `Plus_Jakarta_Sans`, `Geist_Mono`), base `Metadata`, and `LocaleProvider` wrapper in `app/layout.tsx`
 - [X] T004 [P] Create root error boundary (`"use client"`) with recovery action in `app/error.tsx`
 - [X] T005 [P] Create global branded 404 page (Server Component) in `app/not-found.tsx`
 

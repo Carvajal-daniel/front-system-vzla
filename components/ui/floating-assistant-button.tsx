@@ -5,6 +5,13 @@ import { usePathname } from "next/navigation";
 import { Sparkles } from "lucide-react";
 import { NAV_LABELS } from "@/lib/nav-labels";
 
+const HIDDEN_ASSISTANT_ROUTES = [
+  "/owner/settings",
+  "/owner/finance/orders",
+  "/owner/booking-link",
+  "/owner/copiloto",
+] as const;
+
 /**
  * Atalho flutuante leve para o Assistente (/owner/copiloto).
  * Posição fixa responsiva sem persistência em armazenamento do navegador:
@@ -14,7 +21,7 @@ import { NAV_LABELS } from "@/lib/nav-labels";
 export function FloatingAssistantButton() {
   const pathname = usePathname();
 
-  if (pathname === "/owner/copiloto" || pathname.startsWith("/owner/copiloto/")) {
+  if (HIDDEN_ASSISTANT_ROUTES.some((route) => pathname === route || pathname.startsWith(`${route}/`))) {
     return null;
   }
 

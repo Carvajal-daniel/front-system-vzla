@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent, ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Building2, CalendarClock, Users, Star, Globe2, KeyRound, Palette, Copy, QrCode, Bell, CreditCard, Package, Link2 } from "lucide-react";
+import { Building2, CalendarClock, Users, Star, Globe2, KeyRound, Palette, Copy, QrCode, Bell, CreditCard, Package, Link2, Check } from "lucide-react";
 import { ApiError, apiRequest } from "@/lib/api-client";
 import { companyWeekday } from "@/lib/agenda";
 import { clientFieldOptions, countryDefaults, selectedClientFields, addressFields, agendaIntervals, bookingIntervals, formatCompanyAddress, leadTimes, type BrazilianAddress, type VenezuelanAddress, type CompanyAddress, type CompanyCountry, type CompanyDocuments, type CompanySettings, type OwnerAppearance, type ReminderSettings } from "@/lib/company-settings";
@@ -12,6 +12,7 @@ import { DEFAULT_CUSTOM_REMINDER_MESSAGES, REMINDER_VARIABLES, renderReminderMes
 import { formatPhoneToE164, isValidInternationalPhone, stripNonDigits } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { applyDashboardTheme, THEME_PALETTES, useTheme } from "@/lib/theme-context";
+import type { ThemePalette } from "@/lib/theme-context";
 import { IANA_TIMEZONES } from "@/lib/timezones";
 import { saveCompanySettings, useCompanySettings } from "@/lib/use-company-settings";
 import type { PhoneCountryCode } from "@/lib/types/public-booking";
@@ -1085,11 +1086,7 @@ function AppearancePanel() {
         render={(value) => value === "light" ? "Claro" : es ? "Oscuro" : "Escuro"} />
       <Options label={t.common.languageLabel} values={["pt-BR", "es"] as const} value={locale} onChange={(locale) => update({ locale })}
         render={(value) => value === "pt-BR" ? "Português (PT-BR)" : "Español (ES)"} />
-      <Options label={t.theme.paletteLabel} values={THEME_PALETTES.map((item) => item.id)} value={palette} onChange={(palette) => update({ palette })}
-        render={(value) => {
-          const option = THEME_PALETTES.find((item) => item.id === value);
-          return <><span aria-hidden="true" className="size-4 shrink-0 rounded-full border border-border-strong" style={{ backgroundColor: mode === "dark" ? option?.swatchDark : option?.swatchLight }} />{t.theme.palettes[value]}</>;
-        }} />
+      <PaletteSelector mode={mode} palette={palette} onChange={(palette) => update({ palette })} label={t.theme.paletteLabel} es={es} />
       <div aria-live="polite" className="text-sm text-ink-secondary">
         {status === "saving" && t.common.saving}
         {status === "saved" && (es ? "Cambios guardados." : "Alterações salvas.")}
@@ -1100,4 +1097,57 @@ function AppearancePanel() {
       </div>
     </div>
   </Card>;
+}
+
+const paletteLabels: Record<ThemePalette, { pt: string; es: string }> = {
+  indigo: { pt: "Índigo", es: "Índigo" },
+  royal: { pt: "Azul Royal", es: "Azul Royal" },
+  ocean: { pt: "Oceano", es: "Océano" },
+  emerald: { pt: "Esmeralda", es: "Esmeralda" },
+  amber: { pt: "Âmbar", es: "Ámbar" },
+  ruby: { pt: "Rubi", es: "Rubí" },
+  violet: { pt: "Violeta", es: "Violeta" },
+  graphite: { pt: "Grafite", es: "Grafito" },
+};
+
+function PaletteSelector({ mode, palette, onChange, label, es }: {
+  mode: "light" | "dark";
+  palette: ThemePalette;
+  onChange: (palette: ThemePalette) => void;
+  label: string;
+  es: boolean;
+}) {
+  const [hovered, setHovered] = useState<ThemePalette | null>(null);
+  const previewId = hovered ?? palette;
+  const preview = THEME_PALETTES.find((option) => option.id === previewId) ?? THEME_PALETTES[0];
+  const previewColor = mode === "dark" ? preview.swatchDark : preview.swatchLight;
+
+  return <div className="space-y-3">
+    <p className="text-sm font-medium text-ink">{label}</p>
+    <div className="grid grid-cols-4 gap-x-3 gap-y-4 sm:grid-cols-8" role="group" aria-label={label}>
+      {THEME_PALETTES.map((option) => {
+        const selected = palette === option.id;
+        const color = mode === "dark" ? option.swatchDark : option.swatchLight;
+        return <button key={option.id} type="button" aria-pressed={selected}
+          onMouseEnter={() => setHovered(option.id)} onMouseLeave={() => setHovered(null)}
+          onFocus={() => setHovered(option.id)} onBlur={() => setHovered(null)} onClick={() => onChange(option.id)}
+          className="group flex min-h-11 cursor-pointer flex-col items-center gap-1.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+          <span className={`relative grid size-8 place-items-center rounded-full border-2 ${selected ? "border-accent ring-2 ring-accent/20 ring-offset-2 ring-offset-surface" : "border-transparent"}`} style={{ backgroundColor: color }}>
+            {selected && <Check className="size-4 text-white drop-shadow" aria-hidden="true" />}
+          </span>
+          <span className="text-xs font-medium text-ink-secondary">{es ? paletteLabels[option.id].es : paletteLabels[option.id].pt}</span>
+        </button>;
+      })}
+    </div>
+    <div className="rounded-xl border border-border-subtle bg-surface p-3" aria-label={es ? "Vista previa del tema" : "Prévia do tema"}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex min-h-9 items-center rounded-lg px-3 text-xs font-semibold" style={{ backgroundColor: previewColor, color: mode === "dark" ? "#09090B" : "#FFFFFF" }}>{es ? "Primario" : "Primário"}</span>
+        <span className="rounded-full border border-border-subtle px-2.5 py-1 text-xs text-ink-secondary">{es ? "Etiqueta" : "Chip"}</span>
+        <span className="flex min-w-32 flex-1 items-center gap-2 rounded-lg bg-canvas px-2.5 py-2 text-xs text-ink-secondary"><span className="size-2 rounded-full" style={{ backgroundColor: previewColor }} />{es ? "Elemento de lista" : "Linha da lista"}</span>
+      </div>
+      <div className="mt-3 flex h-8 items-end gap-1.5 border-b border-border-subtle px-1">
+        {[40, 66, 50, 85, 61, 100, 73].map((height, index) => <span key={index} className="w-4 rounded-t-sm" style={{ height: `${height}%`, backgroundColor: previewColor, opacity: 0.4 + index * 0.08 }} />)}
+      </div>
+    </div>
+  </div>;
 }
