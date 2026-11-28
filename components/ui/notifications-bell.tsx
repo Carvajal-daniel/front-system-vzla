@@ -638,7 +638,7 @@ export function NotificationsBell() {
                   onClick={() => setOpen(false)}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline cursor-pointer"
                 >
-                  <span>Copiloto</span>
+                  <span>Assistente</span>
                   <ArrowRight className="size-3" aria-hidden="true" />
                 </Link>
               </div>

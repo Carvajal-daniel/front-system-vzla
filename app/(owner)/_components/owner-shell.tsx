@@ -31,6 +31,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  Radar,
   Receipt,
   Settings,
   Sun,
@@ -43,6 +44,7 @@ import {
   X,
 } from "lucide-react";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { getNavLabels } from "@/lib/nav-labels";
 import { applyDashboardTheme, useTheme } from "@/lib/theme-context";
 import { useSidebarCollapsed } from "@/lib/use-sidebar-collapsed";
 
@@ -54,17 +56,15 @@ import { StatusDot } from "@/components/ui/status-badge";
 import { FloatingAssistantButton } from "@/components/ui/floating-assistant-button";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 
-// Regra B3: item ativo da sidebar usa superfície elevada neutra + borda sutil + texto principal + barra lateral 3px no acento + ícone no acento
+// Regra B4: item ativo da sidebar sem barra lateral — superfície elevada neutra + borda sutil + texto semibold + ícone no acento
 const sidebarActive =
-  "border border-[var(--border-subtle)] bg-subtle text-ink font-semibold shadow-xs";
+  "border border-[var(--border-strong)] bg-subtle text-ink font-semibold shadow-xs";
 const sidebarInactive =
   "border border-transparent text-[var(--ink-secondary)] hover:bg-subtle/70 hover:text-ink";
-const sidebarActiveBar = (
-  <span
-    aria-hidden="true"
-    className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-accent"
-  />
-);
+// Subitem ativo: apenas texto principal + ponto de 6px no acento à esquerda, sem barra e sem fundo de tinta
+const sidebarSubActive = "text-ink font-semibold";
+const sidebarSubInactive =
+  "text-[var(--ink-secondary)] hover:bg-subtle/70 hover:text-ink";
 
 function QuickCreateDropdown({
   product,
@@ -242,6 +242,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
 
   const { collapsed, toggle } = useSidebarCollapsed();
   const { product } = t;
+  const navLabels = getNavLabels(locale);
   const [activeGroup, setActiveGroup] = useState<string | null>(
     pathname === "/owner/clube" ? "clients" : "agenda",
   );
@@ -366,80 +367,145 @@ export function OwnerShell({ children }: { children: ReactNode }) {
     setMobileMenuOpen(false);
   }, [pathname]);
 
-  const navGroups = [
+  type SidebarEntry =
+    | {
+        kind: "group";
+        key: string;
+        label: string;
+        icon: typeof CalendarDays;
+        items: Array<{ href?: string; label: string }>;
+      }
+    | {
+        kind: "link";
+        key: string;
+        href: string;
+        label: string;
+        icon: typeof CalendarDays;
+      };
+
+  const navSections: Array<{
+    key: string;
+    label: string;
+    entries: SidebarEntry[];
+  }> = [
     {
-      key: "agenda",
-      label: product.agenda,
-      icon: CalendarDays,
-      items: [
-        { href: "/owner/appointments", label: product.calendar },
-        { href: "/owner/blocks", label: product.blocks },
-        { href: "/owner/appointments/list", label: product.listing },
-        { href: "/owner/appointments/restore", label: product.restore },
+      key: "attendance",
+      label: navLabels.sections.attendance,
+      entries: [
+        {
+          kind: "group",
+          key: "agenda",
+          label: product.agenda,
+          icon: CalendarDays,
+          items: [
+            { href: "/owner/appointments", label: product.calendar },
+            { href: "/owner/blocks", label: product.blocks },
+            { href: "/owner/appointments/list", label: product.listing },
+            { href: "/owner/appointments/restore", label: product.restore },
+          ],
+        },
+        {
+          kind: "group",
+          key: "clients",
+          label: product.clients,
+          icon: Users,
+          items: [
+            { href: "/owner/clients", label: product.clientBase },
+            { href: "/owner/clients/churn", label: product.inactiveClients },
+            { href: "/owner/clients/birthdays", label: product.birthdays },
+            { href: "/owner/clients/returns", label: product.returns },
+            { href: "/owner/clients/loyalty", label: product.loyalty },
+            { href: "/owner/clube", label: product.club },
+          ],
+        },
       ],
     },
     {
-      key: "finance",
-      label: product.finance,
-      icon: Wallet,
-      items: [
-        { href: "/owner/finance", label: product.overviewReceipts },
-        { href: "/owner/finance/commissions", label: product.commissionsAdvances },
-        { href: "/owner/finance/payables", label: product.accounts },
-        { href: "/owner/finance/statement", label: product.cashStatement },
-        { href: "/owner/finance/payment-methods", label: product.paymentMethods },
-        { href: "/owner/finance/online-payments", label: product.onlinePayment },
+      key: "management",
+      label: navLabels.sections.management,
+      entries: [
+        {
+          kind: "group",
+          key: "finance",
+          label: product.finance,
+          icon: Wallet,
+          items: [
+            { href: "/owner/finance", label: product.overviewReceipts },
+            { href: "/owner/finance/commissions", label: product.commissionsAdvances },
+            { href: "/owner/finance/payables", label: product.accounts },
+            { href: "/owner/finance/statement", label: product.cashStatement },
+            { href: "/owner/finance/payment-methods", label: product.paymentMethods },
+            { href: "/owner/finance/online-payments", label: product.onlinePayment },
+          ],
+        },
+        {
+          kind: "group",
+          key: "services",
+          label: product.services,
+          icon: Wrench,
+          items: [
+            { href: "/owner/services", label: product.serviceListing },
+            { href: "/owner/services/categories", label: product.categories },
+            { href: "/owner/services/packages", label: product.packages },
+          ],
+        },
+        {
+          kind: "group",
+          key: "inventory",
+          label: product.productsInventory,
+          icon: Package,
+          items: [
+            { href: "/owner/inventory", label: product.productListingMovements },
+            { href: "/owner/inventory/categories", label: product.categories },
+            { href: "/owner/inventory/suppliers", label: product.suppliers },
+            { href: "/owner/inventory/purchase-orders", label: product.purchaseOrders },
+          ],
+        },
+        {
+          kind: "group",
+          key: "team",
+          label: product.team,
+          icon: Users,
+          items: [{ href: "/owner/team", label: product.professionalsList }],
+        },
       ],
     },
     {
-      key: "clients",
-      label: product.clients,
-      icon: Users,
-      items: [
-        { href: "/owner/clients", label: product.clientBase },
-        { href: "/owner/clients/churn", label: product.inactiveClients },
-        { href: "/owner/clients/birthdays", label: product.birthdays },
-        { href: "/owner/clients/returns", label: product.returns },
-        { href: "/owner/clients/loyalty", label: product.loyalty },
-        { href: "/owner/clube", label: product.club },
+      key: "analysis",
+      label: navLabels.sections.analysis,
+      entries: [
+        {
+          kind: "link",
+          key: "intelligence",
+          href: "/owner/inteligencia",
+          label: navLabels.intelligence,
+          icon: Radar,
+        },
+        {
+          kind: "group",
+          key: "reports",
+          label: product.reports,
+          icon: ChartNoAxesCombined,
+          items: [
+            { href: "/owner/dashboard", label: "Dashboard Executivo" },
+            { href: "/owner/reports", label: product.mainReport },
+            { href: "/owner/reports/agenda", label: product.agendaReport },
+            { href: "/owner/reports/finance", label: product.financeReport },
+          ],
+        },
       ],
     },
     {
-      key: "services",
-      label: product.services,
-      icon: Wrench,
-      items: [
-        { href: "/owner/services", label: product.serviceListing },
-        { href: "/owner/services/categories", label: product.categories },
-        { href: "/owner/services/packages", label: product.packages },
-      ],
-    },
-    {
-      key: "inventory",
-      label: product.productsInventory,
-      icon: Package,
-      items: [
-        { href: "/owner/inventory", label: product.productListingMovements },
-        { href: "/owner/inventory/categories", label: product.categories },
-        { href: "/owner/inventory/suppliers", label: product.suppliers },
-        { href: "/owner/inventory/purchase-orders", label: product.purchaseOrders },
-      ],
-    },
-    {
-      key: "team",
-      label: product.team,
-      icon: Users,
-      items: [{ href: "/owner/team", label: product.professionalsList }],
-    },
-    {
-      key: "reports",
-      label: product.reports,
-      icon: ChartNoAxesCombined,
-      items: [
-        { href: "/owner/dashboard", label: "Dashboard Executivo" },
-        { href: "/owner/reports", label: product.mainReport },
-        { href: "/owner/reports/agenda", label: product.agendaReport },
-        { href: "/owner/reports/finance", label: product.financeReport },
+      key: "system",
+      label: navLabels.sections.system,
+      entries: [
+        {
+          kind: "link",
+          key: "settings",
+          href: "/owner/settings",
+          label: product.settings,
+          icon: Settings,
+        },
       ],
     },
   ];
@@ -502,13 +568,16 @@ export function OwnerShell({ children }: { children: ReactNode }) {
         pathname.startsWith("/owner/collaborators/")
       );
     }
+    // Garante que Configurações não fique ativo em /owner/settings/whatsapp
+    if (href === "/owner/settings") {
+      return pathname === "/owner/settings";
+    }
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
   const copilotoActive = isActive("/owner/copiloto");
   const inboxActive = isActive("/owner/whatsapp");
   const whatsappSettingsActive = isActive("/owner/settings/whatsapp");
-  const settingsActive = pathname === "/owner/settings";
 
   return (
     <div
@@ -633,7 +702,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
               </button>
             </div>
 
-            {/* Bloco 1: Copiloto IA + WhatsApp */}
+            {/* Bloco 1: Assistente + WhatsApp */}
             <div className="space-y-2 border-b border-[var(--border-subtle)] p-2.5">
               <Link
                 href="/owner/copiloto"
@@ -641,24 +710,21 @@ export function OwnerShell({ children }: { children: ReactNode }) {
                 aria-current={copilotoActive ? "page" : undefined}
                 className={`relative flex min-h-11 items-center gap-2.5 rounded-xl border px-2.5 text-sm font-semibold transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                   copilotoActive
-                    ? "border-[var(--border-subtle)] bg-subtle text-ink shadow-xs"
+                    ? "border-[var(--border-strong)] bg-subtle text-ink shadow-xs"
                     : "border-[var(--border-subtle)] bg-surface text-ink hover:bg-subtle/70"
                 }`}
               >
-                {copilotoActive && sidebarActiveBar}
-                <span className="grid size-7 shrink-0 place-items-center rounded-lg border border-border-subtle bg-subtle text-accent">
+                <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-border-subtle bg-subtle text-accent">
                   <Sparkles className="size-[18px]" aria-hidden="true" />
                 </span>
-                <span className="min-w-0 flex-1 truncate">Copiloto IA</span>
-                <span className="rounded-md border border-border-subtle bg-subtle px-1.5 py-0.5 text-xs font-semibold text-ink-secondary">
-                  IA
-                </span>
+                <span className="min-w-0 flex-1 truncate">{navLabels.assistant}</span>
               </Link>
 
               <div className="space-y-2 rounded-xl border border-[var(--border-subtle)] bg-surface p-2">
                 <div className="flex items-center gap-2">
-                  <span className="grid size-7 shrink-0 place-items-center rounded-lg border border-border-subtle bg-subtle text-ink-secondary">
-                    <WhatsAppIcon className="size-4" />
+                  {/* Exceção documentada (B4): glifo do WhatsApp na cor oficial de marca #25D366, sem fundo verde */}
+                  <span className="grid size-7 shrink-0 place-items-center rounded-lg border border-border-subtle bg-subtle">
+                    <WhatsAppIcon color="#25D366" className="size-4" />
                   </span>
                   <StatusDot
                     tone={whatsappTone}
@@ -700,105 +766,129 @@ export function OwnerShell({ children }: { children: ReactNode }) {
               </div>
             </div>
 
-            {/* Bloco 2: Navegação Acordeão no Drawer Mobile */}
-            <nav className="flex-1 space-y-2 overflow-y-auto px-2.5 py-2.5">
-              {navGroups.map((group) => {
-                const Icon = group.icon;
-                const isSelected = group.items.some(
-                  (item) => item.href && isActive(item.href),
-                );
-                const expanded = activeGroup === group.key;
-                return (
-                  <div key={group.key}>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setActiveGroup((prev) =>
-                          prev === group.key ? null : group.key,
-                        )
-                      }
-                      aria-expanded={expanded}
-                      className={`relative flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-[color,background-color,transform] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                        isSelected ? sidebarActive : sidebarInactive
-                      }`}
-                    >
-                      {isSelected && sidebarActiveBar}
-                      <Icon
-                        className={`size-[18px] shrink-0 ${
-                          isSelected ? "text-accent" : "text-ink-secondary"
-                        }`}
-                        aria-hidden="true"
-                      />
-                      <span className="min-w-0 flex-1 truncate text-left">
-                        {group.label}
-                      </span>
-                      <ChevronDown
-                        className={`size-4 shrink-0 text-ink-muted transition-transform duration-150 ${
-                          expanded ? "rotate-180" : ""
-                        }`}
-                        aria-hidden="true"
-                      />
-                    </button>
-                    <div className="motion-accordion" data-open={expanded} aria-hidden={!expanded}>
-                      <div>
-                        <div className="ml-4 mt-1 space-y-1 border-l border-[var(--border-subtle)] py-1 pl-2.5">
-                          {group.items.map((item, index) => {
-                            const itemActive = Boolean(
-                              item.href && isActive(item.href),
-                            );
-                            return item.href ? (
-                              <Link
-                                key={`${group.key}-${item.label}-${index}`}
-                                href={item.href}
-                                tabIndex={expanded ? undefined : -1}
-                                onClick={() => setMobileMenuOpen(false)}
-                                aria-current={itemActive ? "page" : undefined}
-                                className={`relative flex min-h-10 items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                                  itemActive ? sidebarActive : sidebarInactive
-                                }`}
-                              >
-                                {itemActive && sidebarActiveBar}
-                                <span className="truncate">{item.label}</span>
-                              </Link>
-                            ) : (
-                              <span
-                                key={`${group.key}-${item.label}-${index}`}
-                                className="flex min-h-9 items-center justify-between gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-muted"
-                              >
-                                <span className="truncate">{item.label}</span>
-                                <span className="shrink-0 text-xs opacity-75">
-                                  {product.comingSoon}
-                                </span>
-                              </span>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-
-              {/* Bloco 3: Configurações */}
-              <div className="border-t border-[var(--border-subtle)] pt-2">
-                <Link
-                  href="/owner/settings"
-                  onClick={() => setMobileMenuOpen(false)}
-                  aria-current={settingsActive ? "page" : undefined}
-                  className={`relative flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                    settingsActive ? sidebarActive : sidebarInactive
-                  }`}
+            {/* Bloco 2: Navegação por setores no Drawer Mobile */}
+            <nav className="flex-1 space-y-4 overflow-y-auto px-2.5 py-3">
+              {navSections.map((section, sectionIdx) => (
+                <div
+                  key={section.key}
+                  className={
+                    sectionIdx > 0
+                      ? "space-y-2 border-t border-[var(--border-subtle)] pt-3"
+                      : "space-y-2"
+                  }
                 >
-                  {settingsActive && sidebarActiveBar}
-                  <Settings
-                    className={`size-[18px] shrink-0 ${
-                      settingsActive ? "text-accent" : "text-ink-secondary"
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <span>{product.settings}</span>
-                </Link>
-              </div>
+                  <p className="px-3 text-xs font-semibold uppercase tracking-wider text-ink-secondary">
+                    {section.label}
+                  </p>
+                  <div className="space-y-2">
+                    {section.entries.map((entry) => {
+                      const Icon = entry.icon;
+                      if (entry.kind === "link") {
+                        const active = isActive(entry.href);
+                        return (
+                          <Link
+                            key={entry.key}
+                            href={entry.href}
+                            onClick={() => setMobileMenuOpen(false)}
+                            aria-current={active ? "page" : undefined}
+                            className={`flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-[color,background-color,transform] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                              active ? sidebarActive : sidebarInactive
+                            }`}
+                          >
+                            <Icon
+                              className={`size-[18px] shrink-0 ${
+                                active ? "text-accent" : "text-ink-secondary"
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <span className="min-w-0 flex-1 text-left">
+                              {entry.label}
+                            </span>
+                          </Link>
+                        );
+                      }
+
+                      const isSelected = entry.items.some(
+                        (item) => item.href && isActive(item.href),
+                      );
+                      const expanded = activeGroup === entry.key;
+                      return (
+                        <div key={entry.key}>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setActiveGroup((prev) =>
+                                prev === entry.key ? null : entry.key,
+                              )
+                            }
+                            aria-expanded={expanded}
+                            className={`flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-[color,background-color,transform] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                              isSelected ? sidebarActive : sidebarInactive
+                            }`}
+                          >
+                            <Icon
+                              className={`size-[18px] shrink-0 ${
+                                isSelected ? "text-accent" : "text-ink-secondary"
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <span className="min-w-0 flex-1 text-left">
+                              {entry.label}
+                            </span>
+                            <ChevronDown
+                              className={`size-4 shrink-0 text-ink-muted transition-transform duration-150 ${
+                                expanded ? "rotate-180" : ""
+                              }`}
+                              aria-hidden="true"
+                            />
+                          </button>
+                          <div className="motion-accordion" data-open={expanded} aria-hidden={!expanded}>
+                            <div>
+                              <div className="ml-4 mt-1 space-y-1 border-l border-[var(--border-subtle)] py-1 pl-3">
+                                {entry.items.map((item, index) => {
+                                  const itemActive = Boolean(
+                                    item.href && isActive(item.href),
+                                  );
+                                  return item.href ? (
+                                    <Link
+                                      key={`${entry.key}-${item.label}-${index}`}
+                                      href={item.href}
+                                      tabIndex={expanded ? undefined : -1}
+                                      onClick={() => setMobileMenuOpen(false)}
+                                      aria-current={itemActive ? "page" : undefined}
+                                      className={`flex min-h-10 items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                                        itemActive ? sidebarSubActive : sidebarSubInactive
+                                      }`}
+                                    >
+                                      {itemActive && (
+                                        <span
+                                          aria-hidden="true"
+                                          className="size-1.5 shrink-0 rounded-full bg-accent"
+                                        />
+                                      )}
+                                      <span>{item.label}</span>
+                                    </Link>
+                                  ) : (
+                                    <span
+                                      key={`${entry.key}-${item.label}-${index}`}
+                                      className="flex min-h-9 items-center justify-between gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-muted"
+                                    >
+                                      <span>{item.label}</span>
+                                      <span className="shrink-0 text-xs opacity-75">
+                                        {product.comingSoon}
+                                      </span>
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </nav>
 
             <div className="space-y-2 border-t border-[var(--border-subtle)] p-2.5">
@@ -841,50 +931,50 @@ export function OwnerShell({ children }: { children: ReactNode }) {
       {/* 2. CORPO: SIDEBAR FIXA ABAIXO DO HEADER + CONTEÚDO PRINCIPAL */}
       {/* ======================================================== */}
       <div className="flex min-h-0 min-w-0 flex-1">
-        {/* Sidebar retrátil à esquerda (desktop) */}
+        {/* Sidebar retrátil à esquerda (desktop — largura 264px aberta, 76px recolhida) */}
         <motion.aside
           initial={false}
-          animate={{ width: collapsed ? 76 : 232 }}
+          animate={{ width: collapsed ? 76 : 264 }}
           transition={{
             duration: reducedMotion ? 0 : 0.22,
             ease: [0.23, 1, 0.32, 1],
           }}
           className="owner-sidebar hidden overflow-hidden border-r border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-primary)] lg:fixed lg:top-14 lg:bottom-0 lg:z-30 lg:flex lg:flex-col [&_a]:cursor-pointer [&_button]:cursor-pointer"
         >
-          {/* Bloco 1: Copiloto IA + WhatsApp */}
-          <div className="space-y-2 border-b border-[var(--border-subtle)] p-2">
-            {/* Copiloto IA: linha própria com borda sutil, sparkle no acento em tile neutro, texto neutro e selo IA neutro */}
+          {/* Bloco 1: Assistente + WhatsApp */}
+          <div className="space-y-2 border-b border-[var(--border-subtle)] p-2.5">
+            {/* Assistente: linha própria neutra com sparkle no acento, sem selo e sem barra lateral */}
             <Link
               href="/owner/copiloto"
               onClick={() => setFlyout(null)}
               aria-current={copilotoActive ? "page" : undefined}
-              title={collapsed ? "Copiloto IA" : undefined}
-              aria-label="Copiloto IA"
-              className={`relative flex items-center rounded-xl border text-sm font-semibold transition-[color,background-color] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+              title={collapsed ? navLabels.assistant : undefined}
+              aria-label={navLabels.assistant}
+              className={`flex items-center rounded-xl border text-sm font-semibold transition-[color,background-color] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                 collapsed
-                  ? "mx-auto size-11 justify-center px-0"
+                  ? "mx-auto size-11 justify-center p-0"
                   : "min-h-10 gap-2.5 px-2.5"
               } ${
                 copilotoActive
-                  ? "border-[var(--border-subtle)] bg-subtle text-ink shadow-xs"
+                  ? "border-[var(--border-strong)] bg-subtle text-ink shadow-xs"
                   : "border-[var(--border-subtle)] bg-surface text-ink hover:bg-subtle/70"
               }`}
             >
-              {copilotoActive && sidebarActiveBar}
-              <span className="grid size-7 shrink-0 place-items-center rounded-lg border border-border-subtle bg-subtle text-accent">
-                <Sparkles className="size-[18px]" aria-hidden="true" />
+              <span
+                className={`grid shrink-0 place-items-center rounded-lg text-accent ${
+                  collapsed
+                    ? "size-10 bg-subtle"
+                    : "size-7 border border-border-subtle bg-subtle"
+                }`}
+              >
+                <Sparkles className={collapsed ? "size-5" : "size-[18px]"} aria-hidden="true" />
               </span>
               {!collapsed && (
-                <>
-                  <span className="min-w-0 flex-1 truncate">Copiloto IA</span>
-                  <span className="rounded-md border border-border-subtle bg-subtle px-1.5 py-0.5 text-xs font-semibold text-ink-secondary">
-                    IA
-                  </span>
-                </>
+                <span className="min-w-0 flex-1">{navLabels.assistant}</span>
               )}
             </Link>
 
-            {/* WhatsApp na sidebar: bloco compacto sem truncar; colapsado = ícone 44px com dot + tooltip */}
+            {/* WhatsApp na sidebar: bloco compacto com glifo #25D366 (exceção documentada, sem fundo verde) */}
             {collapsed ? (
               <Link
                 href="/owner/whatsapp"
@@ -893,12 +983,11 @@ export function OwnerShell({ children }: { children: ReactNode }) {
                 onClick={() => setFlyout(null)}
                 className={`relative mx-auto flex size-11 cursor-pointer items-center justify-center rounded-xl border transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                   inboxActive || whatsappSettingsActive
-                    ? "border-[var(--border-subtle)] bg-subtle text-ink shadow-xs"
-                    : "border-transparent text-ink-secondary hover:bg-subtle/70 hover:text-ink"
+                    ? sidebarActive
+                    : sidebarInactive
                 }`}
               >
-                {(inboxActive || whatsappSettingsActive) && sidebarActiveBar}
-                <WhatsAppIcon className="size-[18px]" />
+                <WhatsAppIcon color="#25D366" className="size-[18px]" />
                 <StatusDot
                   tone={whatsappTone}
                   label={`WhatsApp ${whatsappConnected ? "Conectado" : whatsappStatus}`}
@@ -909,8 +998,8 @@ export function OwnerShell({ children }: { children: ReactNode }) {
             ) : (
               <div className="space-y-2 rounded-xl border border-[var(--border-subtle)] bg-surface p-2">
                 <div className="flex items-center gap-2">
-                  <span className="grid size-7 shrink-0 place-items-center rounded-lg border border-border-subtle bg-subtle text-ink-secondary">
-                    <WhatsAppIcon className="size-4" />
+                  <span className="grid size-7 shrink-0 place-items-center rounded-lg border border-border-subtle bg-subtle">
+                    <WhatsAppIcon color="#25D366" className="size-4" />
                   </span>
                   <StatusDot
                     tone={whatsappTone}
@@ -953,161 +1042,192 @@ export function OwnerShell({ children }: { children: ReactNode }) {
             )}
           </div>
 
-          {/* Bloco 2: Navegação da Sidebar com Acordeão Único (ritmo 8px, itens 40px, ícones 18px) */}
+          {/* Bloco 2: Navegação por setores (ritmo 8px, itens 40px, ícones 18px) */}
           <nav
             aria-label="Navegação do proprietário"
-            className="min-w-0 flex-1 space-y-2 overflow-x-hidden overflow-y-auto px-2 py-2.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+            className="min-w-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto px-2.5 py-3 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
           >
-            {navGroups.map((group) => {
-              const Icon = group.icon;
-              const isSelected = group.items.some(
-                (item) => item.href && isActive(item.href),
-              );
-              const expanded = activeGroup === group.key;
-              const flyoutOpen =
-                flyout?.group === group.key && flyout.pathname === pathname;
-              const items = group.items.map((item) => {
-                const itemActive = Boolean(item.href && isActive(item.href));
-                return item.href ? (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setFlyout(null)}
-                    aria-current={itemActive ? "page" : undefined}
-                    className={`relative flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                      itemActive ? sidebarActive : sidebarInactive
-                    }`}
-                  >
-                    {itemActive && sidebarActiveBar}
-                    <span className="truncate">{item.label}</span>
-                  </Link>
-                ) : (
-                  <span
-                    key={item.label}
-                    className="flex min-h-9 items-center justify-between gap-2 px-2.5 py-1.5 text-xs text-ink-muted"
-                  >
-                    {item.label}
-                    <span className="shrink-0 text-xs opacity-75">
-                      {product.comingSoon}
-                    </span>
-                  </span>
-                );
-              });
-
-              if (collapsed)
-                return (
-                  <Popover.Root
-                    key={group.key}
-                    open={flyoutOpen}
-                    onOpenChange={(open) =>
-                      setFlyout((current) =>
-                        open
-                          ? { group: group.key, pathname }
-                          : current?.group === group.key
-                            ? null
-                            : current,
-                      )
-                    }
-                  >
-                    <Popover.Trigger
-                      aria-label={group.label}
-                      title={group.label}
-                      className={`relative mx-auto flex size-11 cursor-pointer items-center justify-center rounded-lg transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                        isSelected || flyoutOpen
-                          ? sidebarActive
-                          : sidebarInactive
-                      }`}
-                    >
-                      {isSelected && sidebarActiveBar}
-                      <Icon
-                        className={`size-[18px] shrink-0 ${
-                          isSelected ? "text-accent" : "text-ink-secondary"
-                        }`}
-                        aria-hidden="true"
-                      />
-                    </Popover.Trigger>
-                    <Popover.Portal>
-                      <Popover.Positioner
-                        side="right"
-                        align="start"
-                        sideOffset={14}
-                        className="z-50"
-                      >
-                        <Popover.Popup className="owner-sidebar motion-base-popover max-h-[var(--available-height)] w-60 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-2 text-[var(--ink-primary)] shadow-lg outline-none">
-                          <Popover.Title className="px-2.5 py-2 text-xs font-semibold uppercase tracking-wide text-[var(--ink-secondary)]">
-                            {group.label}
-                          </Popover.Title>
-                          <div className="space-y-1">{items}</div>
-                        </Popover.Popup>
-                      </Popover.Positioner>
-                    </Popover.Portal>
-                  </Popover.Root>
-                );
-
-              return (
-                <div key={group.key} className="min-w-0">
-                  <button
-                    type="button"
-                    aria-expanded={expanded}
-                    onClick={() =>
-                      setActiveGroup((prev) =>
-                        prev === group.key ? null : group.key,
-                      )
-                    }
-                    className={`relative flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-[color,background-color,transform] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                      isSelected ? sidebarActive : sidebarInactive
-                    }`}
-                  >
-                    {isSelected && sidebarActiveBar}
-                    <Icon
-                      className={`size-[18px] shrink-0 ${
-                        isSelected ? "text-accent" : "text-ink-secondary"
-                      }`}
-                      aria-hidden="true"
-                    />
-                    <span className="min-w-0 flex-1 truncate text-left">
-                      {group.label}
-                    </span>
-                    <ChevronDown
-                      className={`size-4 shrink-0 text-ink-muted transition-transform duration-150 ${
-                        expanded ? "rotate-180" : ""
-                      }`}
-                      aria-hidden="true"
-                    />
-                  </button>
-                  <div className="motion-accordion" data-open={expanded} aria-hidden={!expanded}>
-                    <div>
-                      <div className="ml-4 mt-1 space-y-1 border-l border-[var(--border-subtle)] py-1 pl-2.5">
-                        {expanded ? items : null}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-
-            {/* Bloco 3: Configurações separado por divisor sutil */}
-            <div className="border-t border-[var(--border-subtle)] pt-2">
-              <Link
-                href="/owner/settings"
-                aria-current={settingsActive ? "page" : undefined}
-                title={collapsed ? product.settings : undefined}
-                className={`relative flex items-center rounded-lg text-sm font-medium transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                  collapsed
-                    ? "mx-auto size-11 justify-center"
-                    : "min-h-10 gap-2.5 px-3"
-                } ${settingsActive ? sidebarActive : sidebarInactive}`}
+            {navSections.map((section, sectionIdx) => (
+              <div
+                key={section.key}
+                className={
+                  sectionIdx > 0
+                    ? collapsed
+                      ? "space-y-2 border-t border-[var(--border-subtle)] pt-2.5"
+                      : "space-y-2 pt-1.5"
+                    : "space-y-2"
+                }
               >
-                {settingsActive && sidebarActiveBar}
-                <Settings
-                  className={`size-[18px] shrink-0 ${
-                    settingsActive ? "text-accent" : "text-ink-secondary"
-                  }`}
-                  aria-hidden="true"
-                />
-                {!collapsed && <span>{product.settings}</span>}
-              </Link>
-            </div>
+                {!collapsed && (
+                  <p className="px-3 text-xs font-semibold uppercase tracking-wider text-ink-secondary">
+                    {section.label}
+                  </p>
+                )}
+
+                <div className="space-y-2">
+                  {section.entries.map((entry) => {
+                    const Icon = entry.icon;
+
+                    if (entry.kind === "link") {
+                      const active = isActive(entry.href);
+                      return (
+                        <Link
+                          key={entry.key}
+                          href={entry.href}
+                          onClick={() => setFlyout(null)}
+                          aria-current={active ? "page" : undefined}
+                          title={collapsed ? entry.label : undefined}
+                          aria-label={collapsed ? entry.label : undefined}
+                          className={`flex items-center rounded-lg text-sm font-medium transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                            collapsed
+                              ? "mx-auto size-11 justify-center"
+                              : "min-h-10 gap-2.5 px-3"
+                          } ${active ? sidebarActive : sidebarInactive}`}
+                        >
+                          <Icon
+                            className={`size-[18px] shrink-0 ${
+                              active ? "text-accent" : "text-ink-secondary"
+                            }`}
+                            aria-hidden="true"
+                          />
+                          {!collapsed && <span>{entry.label}</span>}
+                        </Link>
+                      );
+                    }
+
+                    const isSelected = entry.items.some(
+                      (item) => item.href && isActive(item.href),
+                    );
+                    const expanded = activeGroup === entry.key;
+                    const flyoutOpen =
+                      flyout?.group === entry.key && flyout.pathname === pathname;
+
+                    const items = entry.items.map((item) => {
+                      const itemActive = Boolean(item.href && isActive(item.href));
+                      return item.href ? (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          onClick={() => setFlyout(null)}
+                          aria-current={itemActive ? "page" : undefined}
+                          className={`flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                            itemActive ? sidebarSubActive : sidebarSubInactive
+                          }`}
+                        >
+                          {itemActive && (
+                            <span
+                              aria-hidden="true"
+                              className="size-1.5 shrink-0 rounded-full bg-accent"
+                            />
+                          )}
+                          <span>{item.label}</span>
+                        </Link>
+                      ) : (
+                        <span
+                          key={item.label}
+                          className="flex min-h-9 items-center justify-between gap-2 px-2.5 py-1.5 text-xs text-ink-muted"
+                        >
+                          {item.label}
+                          <span className="shrink-0 text-xs opacity-75">
+                            {product.comingSoon}
+                          </span>
+                        </span>
+                      );
+                    });
+
+                    if (collapsed) {
+                      return (
+                        <Popover.Root
+                          key={entry.key}
+                          open={flyoutOpen}
+                          onOpenChange={(open) =>
+                            setFlyout((current) =>
+                              open
+                                ? { group: entry.key, pathname }
+                                : current?.group === entry.key
+                                  ? null
+                                  : current,
+                            )
+                          }
+                        >
+                          <Popover.Trigger
+                            aria-label={entry.label}
+                            title={entry.label}
+                            className={`mx-auto flex size-11 cursor-pointer items-center justify-center rounded-lg transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                              isSelected || flyoutOpen
+                                ? sidebarActive
+                                : sidebarInactive
+                            }`}
+                          >
+                            <Icon
+                              className={`size-[18px] shrink-0 ${
+                                isSelected ? "text-accent" : "text-ink-secondary"
+                              }`}
+                              aria-hidden="true"
+                            />
+                          </Popover.Trigger>
+                          <Popover.Portal>
+                            <Popover.Positioner
+                              side="right"
+                              align="start"
+                              sideOffset={14}
+                              className="z-50"
+                            >
+                              <Popover.Popup className="owner-sidebar motion-base-popover max-h-[var(--available-height)] w-60 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-2 text-[var(--ink-primary)] shadow-lg outline-none">
+                                <Popover.Title className="px-2.5 py-2 text-xs font-semibold uppercase tracking-wide text-[var(--ink-secondary)]">
+                                  {entry.label}
+                                </Popover.Title>
+                                <div className="space-y-1">{items}</div>
+                              </Popover.Popup>
+                            </Popover.Positioner>
+                          </Popover.Portal>
+                        </Popover.Root>
+                      );
+                    }
+
+                    return (
+                      <div key={entry.key} className="min-w-0">
+                        <button
+                          type="button"
+                          aria-expanded={expanded}
+                          onClick={() =>
+                            setActiveGroup((prev) =>
+                              prev === entry.key ? null : entry.key,
+                            )
+                          }
+                          className={`flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 text-sm font-medium transition-[color,background-color,transform] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                            isSelected ? sidebarActive : sidebarInactive
+                          }`}
+                        >
+                          <Icon
+                            className={`size-[18px] shrink-0 ${
+                              isSelected ? "text-accent" : "text-ink-secondary"
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span className="min-w-0 flex-1 text-left">
+                            {entry.label}
+                          </span>
+                          <ChevronDown
+                            className={`size-4 shrink-0 text-ink-muted transition-transform duration-150 ${
+                              expanded ? "rotate-180" : ""
+                            }`}
+                            aria-hidden="true"
+                          />
+                        </button>
+                        <div className="motion-accordion" data-open={expanded} aria-hidden={!expanded}>
+                          <div>
+                            <div className="ml-4 mt-1 space-y-1 border-l border-[var(--border-subtle)] py-1 pl-3">
+                              {expanded ? items : null}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </nav>
 
           {/* Rodapé da Sidebar: Recolher menu, Cartão do usuário (e-mail só em tooltip) e Sair */}
@@ -1194,7 +1314,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
         <div
           className={[
             "flex flex-1 flex-col min-w-0 transition-[padding] duration-220 ease-out",
-            collapsed ? "lg:pl-[76px]" : "lg:pl-[232px]",
+            collapsed ? "lg:pl-[76px]" : "lg:pl-[264px]",
           ].join(" ")}
         >
           <main

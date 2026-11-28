@@ -517,7 +517,7 @@ export default function OwnerCopilotPage() {
         <div>
           <header className="space-y-2 pb-1 text-center">
             <div className="inline-flex items-center justify-center">
-              <StatusBadge tone="accent" label="Copiloto IA de Gestão" />
+              <StatusBadge tone="accent" label="Assistente de Gestão" />
             </div>
             <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
               Olá, {userName}. Como posso ajudar hoje?
@@ -532,7 +532,7 @@ export default function OwnerCopilotPage() {
       {/* Input principal de prompt + conversa em streaming */}
       <section
         ref={chatSectionRef}
-        aria-label="Chat com o Copiloto IA"
+        aria-label="Chat com o Assistente"
         className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs space-y-4 sm:p-5"
       >
         {inConversation && (
@@ -595,7 +595,7 @@ export default function OwnerCopilotPage() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             disabled={streaming}
-            aria-label="Escreva sua pergunta para o Copiloto IA"
+            aria-label="Escreva sua pergunta para o Assistente"
             placeholder="Pergunte sobre agenda, faturamento, clientes ou como usar um recurso..."
             className="min-h-11 flex-1 rounded-xl border border-border-strong bg-canvas/50 px-3.5 text-base text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none sm:text-sm"
           />
@@ -642,7 +642,7 @@ export default function OwnerCopilotPage() {
       <div className="flex justify-center">
         <div
           role="tablist"
-          aria-label="Modos do Copiloto IA"
+          aria-label="Modos do Assistente"
           className="inline-grid w-full max-w-md grid-cols-3 gap-1 rounded-xl border border-border-subtle bg-surface p-1 shadow-xs"
         >
           {(

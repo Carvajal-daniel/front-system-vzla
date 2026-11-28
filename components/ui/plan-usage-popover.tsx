@@ -136,30 +136,39 @@ export function PlanUsagePopover() {
     current.percent > best.percent ? current : best,
   );
   const peakPercent = Math.min(100, Math.max(0, Math.round(peakMetric.percent)));
+  const planName = billingUsage?.planName ?? limits.name;
 
   // Exibe "Assine Agora" somente quando o contrato real (/v1/billing/usage) confirma plano Trial.
   const isTrialPlan =
     billingUsage !== null &&
     billingUsage.planName.trim().toLowerCase() === "trial";
 
-  const isQuotaBlocked =
-    Boolean(billingUsage?.isBlocked) || isOverProfessionalsLimit || peakPercent >= 100;
-  const isNearLimit = !isQuotaBlocked && peakPercent >= 90;
-  const isOver80 = !isQuotaBlocked && !isNearLimit && peakPercent > 80;
+  // Regra B4: usado > limite = "Acima do limite" com tooltip descritivo; 90%–100% = "Quase no limite"
+  const isOverLimit =
+    isOverProfessionalsLimit ||
+    (peakMetric.limit > 0 && peakMetric.used > peakMetric.limit);
+  const isQuotaBlocked = Boolean(billingUsage?.isBlocked) || isOverLimit;
+  const isNearLimit =
+    !isOverLimit && (Boolean(billingUsage?.isBlocked) || peakPercent >= 90);
+  const isOver80 = !isOverLimit && !isNearLimit && peakPercent > 80;
 
-  const statusText = isQuotaBlocked
+  const statusText = isOverLimit
     ? es
-      ? "En el límite"
-      : "No limite"
+      ? "Por encima del límite"
+      : "Acima do limite"
     : isNearLimit
       ? es
         ? "Casi al límite"
         : "Quase no limite"
       : null;
 
-  const tooltipText = billingUsage
-    ? `${peakMetric.label}: ${peakMetric.used}/${peakMetric.limit} (${peakPercent}%)${statusText ? ` — ${statusText}` : ""}`
-    : t.product.usageShort;
+  const tooltipText = isOverLimit
+    ? es
+      ? `Usas ${peakMetric.used} ${peakMetric.label.toLowerCase()}; el plan ${planName} incluye ${peakMetric.limit}`
+      : `Você usa ${peakMetric.used} ${peakMetric.label.toLowerCase()}; o plano ${planName} inclui ${peakMetric.limit}`
+    : billingUsage
+      ? `${peakMetric.label}: ${peakMetric.used}/${peakMetric.limit} (${peakPercent}%)${statusText ? ` — ${statusText}` : ""}`
+      : t.product.usageShort;
 
   return (
     <div className="relative inline-flex items-center">
@@ -178,14 +187,14 @@ export function PlanUsagePopover() {
             aria-hidden="true"
           />
 
-          {billingUsage ? (
+          {billingUsage || isOverLimit ? (
             <>
-              {/* Abaixo de md: ícone + percentual */}
+              {/* Abaixo de md: ícone + percentual ou status curto */}
               <span className="text-xs font-semibold text-ink tabular-nums md:hidden">
                 {peakPercent}%
               </span>
 
-              {/* A partir de md: métrica medida + barra; >= 90% exibe indicador textual de status */}
+              {/* A partir de md: métrica medida + barra; acima do limite ou 90–100% exibe indicador textual */}
               <span className="hidden items-center gap-2 md:inline-flex">
                 <span className="whitespace-nowrap text-xs font-medium text-ink-secondary">
                   {peakMetric.label}{" "}
@@ -215,7 +224,7 @@ export function PlanUsagePopover() {
               </span>
             </>
           ) : (
-            <span className="hidden text-xs font-medium text-ink-secondary md:inline">
+            <span className="text-xs font-medium text-ink-secondary">
               {t.product.usageShort}
             </span>
           )}
