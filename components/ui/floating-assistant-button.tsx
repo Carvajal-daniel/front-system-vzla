@@ -7,14 +7,17 @@ import { Sparkles } from "lucide-react";
 const STORAGE_KEY = "atelier_assistant_position";
 const BUTTON_SIZE = 48;
 const EDGE_GAP = 16;
+const HEADER_SAFE_TOP = 72;
+const MOBILE_BOTTOM_SAFE = 92;
 
 type Position = { x: number; y: number };
 type DragOrigin = Position & { pointerX: number; pointerY: number };
 
 function clampPosition(position: Position): Position {
+  const bottomSafe = window.innerWidth < 1024 ? MOBILE_BOTTOM_SAFE : EDGE_GAP;
   return {
     x: Math.max(EDGE_GAP, Math.min(position.x, window.innerWidth - BUTTON_SIZE - EDGE_GAP)),
-    y: Math.max(EDGE_GAP, Math.min(position.y, window.innerHeight - BUTTON_SIZE - EDGE_GAP)),
+    y: Math.max(HEADER_SAFE_TOP, Math.min(position.y, window.innerHeight - BUTTON_SIZE - bottomSafe)),
   };
 }
 
@@ -115,7 +118,7 @@ export function FloatingAssistantButton({ onActivate }: { onActivate: () => void
         }
         onActivate();
       }}
-      className="fixed left-0 top-0 z-40 grid size-12 touch-none place-items-center rounded-full bg-accent text-accent-ink shadow-lg transition-[transform,opacity] duration-200 hover:opacity-90 active:scale-[0.97] focus-visible:outline-none"
+      className="fixed left-0 top-0 z-30 grid size-12 cursor-pointer select-none touch-none place-items-center rounded-full bg-accent text-accent-ink shadow-lg transition-[transform,opacity] duration-200 hover:opacity-90 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       style={{
         opacity: ready ? 1 : 0,
         transform: `translate3d(${position.x}px, ${position.y}px, 0)`,

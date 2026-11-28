@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -10,17 +11,17 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  AlertTriangle,
   ArrowRight,
   Bell,
-  Bot,
+  CalendarClock,
   Check,
   CheckCheck,
-  ShieldAlert,
+  Clock3,
   Sparkles,
-  TrendingDown,
   Volume2,
   VolumeX,
+  Wallet,
+  X,
 } from "lucide-react";
 import { apiRequest } from "@/lib/api-client";
 import { formatDateTimeInTimezone } from "@/lib/format";
@@ -38,31 +39,16 @@ import {
 } from "@/lib/operations-api";
 import type { Appointment } from "@/lib/types/appointment";
 import { useSession } from "@/components/ui/auth-guard";
+import { StatusBadge, StatusDot, type StatusTone } from "@/components/ui/status-badge";
 
 const OWNER_ALERT_META: Record<
   OwnerAlertType,
-  { label: string; badgeClass: string; Icon: typeof ShieldAlert }
+  { label: string; tone: StatusTone }
 > = {
-  LOW_SURVEY_SCORE: {
-    label: "Nota Retida (1–3★)",
-    badgeClass: "border-rose-500/35 bg-rose-500/12 text-rose-700 dark:text-rose-300",
-    Icon: ShieldAlert,
-  },
-  COLLABORATOR_EMERGENCY: {
-    label: "Modo Imprevisto",
-    badgeClass: "border-amber-500/35 bg-amber-500/12 text-amber-800 dark:text-amber-300",
-    Icon: AlertTriangle,
-  },
-  CHURN_OPPORTUNITY: {
-    label: "Radar de Churn",
-    badgeClass: "border-accent/35 bg-accent-soft text-accent",
-    Icon: TrendingDown,
-  },
-  AI_HANDOFF: {
-    label: "Atendimento IA",
-    badgeClass: "border-sky-500/35 bg-sky-500/12 text-sky-700 dark:text-sky-300",
-    Icon: Bot,
-  },
+  LOW_SURVEY_SCORE: { label: "Nota Retida (1–3★)", tone: "danger" },
+  COLLABORATOR_EMERGENCY: { label: "Modo Imprevisto", tone: "warning" },
+  CHURN_OPPORTUNITY: { label: "Radar de Churn", tone: "accent" },
+  AI_HANDOFF: { label: "Atendimento IA", tone: "accent" },
 };
 
 const POLL_INTERVAL_MS = 30_000;
@@ -121,7 +107,7 @@ export function NotificationsBell() {
   const endpoint = isOwner ? "/appointments" : "/me/appointments";
 
   const [open, setOpen] = useState(false);
-  const [recent, setRecent] = useState<Appointment[]>([]);
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [unreadIds, setUnreadIds] = useState<Set<string>>(() => new Set());
   const [aiInsights, setAiInsights] = useState<ProactiveInsightItem[]>([]);
   const [aiPendingCount, setAiPendingCount] = useState(0);
@@ -202,8 +188,7 @@ export function NotificationsBell() {
         (a, b) =>
           new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
       );
-      const topRecent = sorted.slice(0, 8);
-      setRecent(topRecent);
+      setAppointments(sorted);
 
       const seen = readSeenIds(storageKey);
 
@@ -233,7 +218,7 @@ export function NotificationsBell() {
       }
 
       const nextUnread = new Set<string>();
-      for (const item of topRecent) {
+      for (const item of sorted.slice(0, 20)) {
         if (!seen.has(item.id)) {
           nextUnread.add(item.id);
         }
@@ -303,16 +288,34 @@ export function NotificationsBell() {
     };
   }, [open]);
 
+  // Agrupamento real com base nos dados já buscados pelo sino (sem inventar fontes)
+  const pendingConfirmation = useMemo(
+    () => appointments.filter((a) => a.status === "PENDING").slice(0, 8),
+    [appointments],
+  );
+
+  const awaitingConclusion = useMemo(() => {
+    const now = Date.now();
+    return appointments
+      .filter((a) => {
+        if (a.awaitingClosure) return true;
+        if (a.status !== "CONFIRMED") return false;
+        const endTs = Date.parse(a.endsAt);
+        return Number.isFinite(endTs) && endTs < now;
+      })
+      .slice(0, 8);
+  }, [appointments]);
+
   const handleMarkAllRead = () => {
     const seen = readSeenIds(storageKey);
-    for (const item of recent) {
+    for (const item of appointments) {
       seen.add(item.id);
     }
     writeSeenIds(storageKey, seen);
     setUnreadIds(new Set());
   };
 
-  const handleSelectNotification = (appointmentId: string) => {
+  const handleSelectAppointment = (appointmentId: string) => {
     const seen = readSeenIds(storageKey);
     seen.add(appointmentId);
     writeSeenIds(storageKey, seen);
@@ -322,7 +325,7 @@ export function NotificationsBell() {
       return next;
     });
     setOpen(false);
-    const basePath = isOwner ? "/owner" : "/collaborator";
+    const basePath = isOwner ? "/owner/appointments" : "/collaborator";
     router.push(`${basePath}?appointmentId=${encodeURIComponent(appointmentId)}`);
   };
 
@@ -345,8 +348,285 @@ export function NotificationsBell() {
   const unreadOwnerAlertsCount = isOwner
     ? ownerAlerts.filter((item) => !item.isRead).length
     : 0;
+  const insightsTotalCount = isOwner ? aiPendingCount + unreadOwnerAlertsCount : 0;
   const totalBadgeCount =
-    unreadIds.size + (isOwner ? aiPendingCount + unreadOwnerAlertsCount : 0);
+    pendingConfirmation.length + awaitingConclusion.length + insightsTotalCount;
+
+  const panelContent = (
+    <>
+      <div className="flex items-center justify-between gap-2 border-b border-border-subtle px-3.5 py-2.5">
+        <p className="text-sm font-semibold text-ink">{t.notifications.title}</p>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={toggleSound}
+            aria-label={soundEnabled ? t.product.soundOn : t.product.soundOff}
+            title={soundEnabled ? t.product.soundOn : t.product.soundOff}
+            className="grid min-h-11 min-w-11 place-items-center rounded-lg text-ink-muted transition-colors hover:bg-subtle hover:text-ink cursor-pointer sm:min-h-8 sm:min-w-8"
+          >
+            {soundEnabled ? (
+              <Volume2 className="size-4" aria-hidden="true" />
+            ) : (
+              <VolumeX className="size-4" aria-hidden="true" />
+            )}
+          </button>
+          {unreadIds.size > 0 && (
+            <button
+              type="button"
+              onClick={handleMarkAllRead}
+              className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-accent transition-colors hover:bg-accent-soft cursor-pointer sm:min-h-8"
+            >
+              <CheckCheck className="size-3.5" aria-hidden="true" />
+              {t.notifications.markAllRead}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            aria-label="Fechar notificações"
+            className="grid min-h-11 min-w-11 place-items-center rounded-lg text-ink-secondary hover:bg-subtle hover:text-ink cursor-pointer sm:hidden"
+          >
+            <X className="size-4" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
+      <div className="flex-1 divide-y divide-border-subtle overflow-y-auto overscroll-contain sm:max-h-[70dvh]">
+        {/* 1. Agendamentos aguardando confirmação */}
+        <section aria-label="Agendamentos aguardando confirmação">
+          <div className="flex items-center justify-between gap-2 bg-subtle/40 px-3.5 py-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
+              <CalendarClock className="size-3.5 text-[var(--status-warning)]" aria-hidden="true" />
+              Agendamentos aguardando confirmação
+            </span>
+            <StatusBadge
+              tone={pendingConfirmation.length > 0 ? "warning" : "neutral"}
+              label={String(pendingConfirmation.length)}
+            />
+          </div>
+          {pendingConfirmation.length === 0 ? (
+            <p className="px-3.5 py-2.5 text-xs text-ink-muted">
+              Nenhum agendamento pendente de confirmação.
+            </p>
+          ) : (
+            <ul className="divide-y divide-border-subtle/60">
+              {pendingConfirmation.map((appt) => (
+                <li key={appt.id}>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectAppointment(appt.id)}
+                    className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-subtle/70"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-ink">{appt.clientName}</p>
+                      <p className="truncate text-ink-secondary">{appt.serviceNameSnapshot}</p>
+                      <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
+                        {formatDateTimeInTimezone(appt.startsAt, session.company.timezone, locale)}
+                      </p>
+                    </div>
+                    <ArrowRight className="size-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        {/* 2. Atendimentos encerrados aguardando conclusão */}
+        <section aria-label="Atendimentos encerrados aguardando conclusão">
+          <div className="flex items-center justify-between gap-2 bg-subtle/40 px-3.5 py-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
+              <Clock3 className="size-3.5 text-accent" aria-hidden="true" />
+              Atendimentos encerrados aguardando conclusão
+            </span>
+            <StatusBadge
+              tone={awaitingConclusion.length > 0 ? "accent" : "neutral"}
+              label={String(awaitingConclusion.length)}
+            />
+          </div>
+          {awaitingConclusion.length === 0 ? (
+            <p className="px-3.5 py-2.5 text-xs text-ink-muted">
+              Nenhum atendimento encerrado aguardando conclusão.
+            </p>
+          ) : (
+            <ul className="divide-y divide-border-subtle/60">
+              {awaitingConclusion.map((appt) => (
+                <li key={appt.id}>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectAppointment(appt.id)}
+                    className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-subtle/70"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-ink">{appt.clientName}</p>
+                      <p className="truncate text-ink-secondary">{appt.serviceNameSnapshot}</p>
+                      <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
+                        {formatDateTimeInTimezone(appt.endsAt, session.company.timezone, locale)}
+                      </p>
+                    </div>
+                    <ArrowRight className="size-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        {/* 3. Saldos em aberto (sem fonte de polling dedicada no sino — atalho direto ao Financeiro) */}
+        {isOwner && (
+          <section aria-label="Saldos em aberto">
+            <div className="flex items-center justify-between gap-2 bg-subtle/40 px-3.5 py-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
+                <Wallet className="size-3.5 text-[var(--status-danger)]" aria-hidden="true" />
+                Saldos em aberto
+              </span>
+              <StatusBadge tone="neutral" label="Financeiro" />
+            </div>
+            <div className="px-3.5 py-2.5">
+              <Link
+                href="/owner/finance"
+                onClick={() => setOpen(false)}
+                className="flex min-h-11 items-center justify-between gap-2 rounded-lg border border-border-subtle bg-canvas/40 px-3 py-2 text-xs font-medium text-ink transition-colors hover:border-accent hover:bg-subtle cursor-pointer sm:min-h-9"
+              >
+                <span>Consultar comandas e saldos em aberto</span>
+                <ArrowRight className="size-3.5 shrink-0 text-accent" aria-hidden="true" />
+              </Link>
+            </div>
+          </section>
+        )}
+
+        {/* 4. Insights (Oportunidades IA + Alertas do Dono) */}
+        {isOwner && (
+          <section aria-label="Insights">
+            <div className="flex items-center justify-between gap-2 bg-subtle/40 px-3.5 py-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
+                <Sparkles className="size-3.5 text-accent" aria-hidden="true" />
+                Insights
+              </span>
+              <div className="flex items-center gap-2">
+                <StatusBadge
+                  tone={insightsTotalCount > 0 ? "accent" : "neutral"}
+                  label={String(insightsTotalCount)}
+                />
+                <Link
+                  href="/owner/intelligence"
+                  onClick={() => setOpen(false)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline cursor-pointer"
+                >
+                  <span>Central</span>
+                  <ArrowRight className="size-3" aria-hidden="true" />
+                </Link>
+              </div>
+            </div>
+
+            {ownerAlerts.length === 0 && aiInsights.length === 0 ? (
+              <p className="px-3.5 py-2.5 text-xs text-ink-muted">
+                Nenhum insight ou alerta pendente no momento.
+              </p>
+            ) : (
+              <ul className="divide-y divide-border-subtle/60">
+                {ownerAlerts.slice(0, 5).map((alert) => {
+                  const meta = OWNER_ALERT_META[alert.type];
+                  const expanded = expandedAlertId === alert.id;
+                  const score =
+                    typeof alert.metadata?.score === "number"
+                      ? alert.metadata.score
+                      : null;
+                  return (
+                    <li
+                      key={alert.id}
+                      className={
+                        alert.isRead
+                          ? "bg-surface"
+                          : "border-l-[3px] border-l-[var(--status-danger)] bg-surface"
+                      }
+                    >
+                      <div className="px-3.5 py-2.5 text-xs">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedAlertId((prev) =>
+                              prev === alert.id ? null : alert.id,
+                            )
+                          }
+                          className="w-full cursor-pointer text-left"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <StatusBadge tone={meta.tone} label={meta.label} />
+                            {!alert.isRead && (
+                              <StatusDot tone="danger" label="Não lido" />
+                            )}
+                          </div>
+                          <p className="mt-1 font-semibold text-ink">
+                            {alert.title}
+                          </p>
+                          <p
+                            className={`mt-0.5 text-ink-secondary ${
+                              expanded ? "whitespace-pre-wrap" : "line-clamp-2"
+                            }`}
+                          >
+                            {alert.description}
+                          </p>
+                        </button>
+
+                        {expanded && (
+                          <div className="mt-2 space-y-2 border-t border-border-subtle/60 pt-2">
+                            {score !== null && (
+                              <p className="text-xs font-semibold text-[var(--status-danger-ink)]">
+                                Avaliação retida: ★ {score}/5
+                              </p>
+                            )}
+                            <p className="text-xs text-ink-muted tabular-nums">
+                              {formatDateTimeInTimezone(
+                                alert.createdAt,
+                                session.company.timezone,
+                                locale,
+                              )}
+                            </p>
+                            {!alert.isRead && (
+                              <button
+                                type="button"
+                                disabled={markingAlertId === alert.id}
+                                onClick={() => void handleMarkOwnerAlertRead(alert.id)}
+                                className="inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-xs font-semibold text-ink transition-colors hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-8"
+                              >
+                                <Check className="size-3.5" aria-hidden="true" />
+                                Marcar como lido
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+
+                {aiInsights.slice(0, 4).map((insight) => (
+                  <li key={insight.id}>
+                    <Link
+                      href="/owner/intelligence"
+                      onClick={() => setOpen(false)}
+                      className="flex min-h-11 flex-col justify-center px-3.5 py-2.5 text-xs transition-colors hover:bg-subtle/70 cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-ink truncate">
+                          {insight.title}
+                        </span>
+                        <StatusBadge tone="accent" label={insight.module} />
+                      </div>
+                      <p className="mt-0.5 line-clamp-2 text-ink-secondary">
+                        {insight.description}
+                      </p>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+      </div>
+    </>
+  );
 
   return (
     <div ref={containerRef} className="relative inline-flex items-center">
@@ -354,27 +634,25 @@ export function NotificationsBell() {
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
-        aria-haspopup="menu"
-        aria-label={t.notifications.title}
+        aria-haspopup="dialog"
+        aria-label={
+          totalBadgeCount > 0
+            ? `${t.notifications.title} (${totalBadgeCount})`
+            : t.notifications.title
+        }
         title={t.notifications.title}
-        className="relative grid min-h-11 min-w-11 md:min-h-9 md:min-w-9 md:h-9 md:w-9 place-items-center rounded-lg border border-border-subtle bg-surface text-ink-secondary transition-colors hover:border-border-strong hover:text-ink cursor-pointer"
+        className="relative grid min-h-11 min-w-11 place-items-center rounded-lg border border-border-subtle bg-surface text-ink-secondary transition-colors hover:border-border-strong hover:text-ink cursor-pointer sm:size-9 sm:min-h-9 sm:min-w-9"
       >
         <Bell className="size-4" aria-hidden="true" />
         {totalBadgeCount > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-accent px-1 font-mono text-xs leading-none font-semibold text-accent-ink tabular-nums">
-            {unreadOwnerAlertsCount > 0 && (
-              <span
-                aria-hidden="true"
-                className="absolute inset-0 rounded-full bg-rose-500 opacity-75 motion-safe:animate-ping"
-              />
-            )}
-            <span
-              className={`relative z-10 flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 ${
-                unreadOwnerAlertsCount > 0 ? "bg-rose-600 text-white" : ""
-              }`}
-            >
-              {totalBadgeCount > 9 ? "9+" : totalBadgeCount}
-            </span>
+          <span
+            className={`absolute -right-1 -top-1 flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-xs leading-none font-semibold tabular-nums ${
+              unreadOwnerAlertsCount > 0
+                ? "bg-[var(--status-danger)] text-white"
+                : "bg-accent text-accent-ink"
+            }`}
+          >
+            {totalBadgeCount > 9 ? "9+" : totalBadgeCount}
           </span>
         )}
       </button>
@@ -382,246 +660,35 @@ export function NotificationsBell() {
       {toastMessage && (
         <div
           role="status"
-          className="fixed bottom-20 right-4 z-50 rounded-xl border border-accent/30 bg-surface px-3.5 py-2.5 text-xs font-semibold text-ink shadow-lg lg:bottom-6"
+          className="fixed bottom-20 right-4 z-50 rounded-xl border border-border-subtle border-l-[3px] border-l-accent bg-surface px-3.5 py-2.5 text-xs font-semibold text-ink shadow-lg lg:bottom-6"
         >
-          <span className="inline-flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full bg-accent" />
-            {toastMessage}
-          </span>
+          <StatusDot tone="accent" label={toastMessage} />
         </div>
       )}
 
       {open && (
-        <div
-          role="menu"
-          aria-label={t.notifications.title}
-          className="absolute right-0 top-12 z-50 w-88 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-xl"
-        >
-          <div className="flex items-center justify-between gap-2 border-b border-border-subtle px-3.5 py-2.5">
-            <p className="text-xs font-semibold text-ink">
-              {t.notifications.title}
-            </p>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={toggleSound}
-                aria-label={
-                  soundEnabled ? t.product.soundOn : t.product.soundOff
-                }
-                title={soundEnabled ? t.product.soundOn : t.product.soundOff}
-                className="grid size-8 place-items-center rounded-lg text-ink-muted transition-colors hover:bg-subtle hover:text-ink cursor-pointer"
-              >
-                {soundEnabled ? (
-                  <Volume2 className="size-3.5" aria-hidden="true" />
-                ) : (
-                  <VolumeX className="size-3.5" aria-hidden="true" />
-                )}
-              </button>
-              {unreadIds.size > 0 && (
-                <button
-                  type="button"
-                  onClick={handleMarkAllRead}
-                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-accent transition-colors hover:bg-accent-soft cursor-pointer"
-                >
-                  <CheckCheck className="size-3.5" aria-hidden="true" />
-                  {t.notifications.markAllRead}
-                </button>
-              )}
+        <>
+          {/* Mobile: Drawer lateral; Desktop (sm+): Popover ancorado */}
+          <div
+            className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs sm:hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t.notifications.title}
+          >
+            <div className="fixed inset-0" onClick={() => setOpen(false)} />
+            <div className="relative z-10 flex h-full w-full max-w-sm flex-col border-l border-border-subtle bg-surface shadow-2xl">
+              {panelContent}
             </div>
           </div>
 
-          {/* Central de Alertas do Dono (Reputação, Modo Imprevisto, Churn e IA) */}
-          {isOwner && (
-            <div className="border-b border-border-subtle bg-rose-500/[0.03]">
-              <div className="flex items-center justify-between px-3.5 py-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-rose-600 dark:text-rose-400">
-                  <ShieldAlert className="size-3.5" aria-hidden="true" />
-                  Alertas do Dono ({unreadOwnerAlertsCount})
-                </span>
-              </div>
-              {ownerAlerts.length === 0 ? (
-                <p className="px-3.5 pb-2.5 text-xs text-ink-muted">
-                  Nenhum alerta operacional ou de reputação no momento.
-                </p>
-              ) : (
-                <ul className="max-h-56 divide-y divide-border-subtle/60 overflow-y-auto">
-                  {ownerAlerts.slice(0, 8).map((alert) => {
-                    const meta = OWNER_ALERT_META[alert.type];
-                    const AlertIcon = meta.Icon;
-                    const expanded = expandedAlertId === alert.id;
-                    const score =
-                      typeof alert.metadata?.score === "number"
-                        ? alert.metadata.score
-                        : null;
-                    return (
-                      <li
-                        key={alert.id}
-                        className={alert.isRead ? "bg-surface/60" : "bg-rose-500/[0.06]"}
-                      >
-                        <div className="px-3.5 py-2.5 text-xs">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setExpandedAlertId((prev) =>
-                                prev === alert.id ? null : alert.id,
-                              )
-                            }
-                            className="w-full cursor-pointer text-left"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span
-                                className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-bold ${meta.badgeClass}`}
-                              >
-                                <AlertIcon className="size-3" aria-hidden="true" />
-                                {meta.label}
-                              </span>
-                              {!alert.isRead && (
-                                <span className="size-2 shrink-0 rounded-full bg-rose-500 motion-safe:animate-pulse" />
-                              )}
-                            </div>
-                            <p className="mt-1 font-semibold text-ink">
-                              {alert.title}
-                            </p>
-                            <p
-                              className={`mt-0.5 text-ink-secondary ${
-                                expanded ? "whitespace-pre-wrap" : "line-clamp-2"
-                              }`}
-                            >
-                              {alert.description}
-                            </p>
-                          </button>
-
-                          {expanded && (
-                            <div className="mt-2 space-y-2 border-t border-border-subtle/60 pt-2">
-                              {score !== null && (
-                                <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
-                                  Avaliação retida: ★ {score}/5
-                                </p>
-                              )}
-                              <p className="font-mono text-[10px] text-ink-muted tabular-nums">
-                                {formatDateTimeInTimezone(
-                                  alert.createdAt,
-                                  session.company.timezone,
-                                  locale,
-                                )}
-                              </p>
-                              {!alert.isRead && (
-                                <button
-                                  type="button"
-                                  disabled={markingAlertId === alert.id}
-                                  onClick={() => void handleMarkOwnerAlertRead(alert.id)}
-                                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] font-semibold text-ink transition-colors hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-50"
-                                >
-                                  <Check className="size-3" aria-hidden="true" />
-                                  Marcar como lido
-                                </button>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-          )}
-
-          {/* Seção de Oportunidades e Alertas Proativos da IA */}
-          {isOwner && (
-            <div className="border-b border-border-subtle bg-accent-soft/25">
-              <div className="flex items-center justify-between px-3.5 py-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-accent">
-                  <Sparkles className="size-3.5" aria-hidden="true" />
-                  Oportunidades IA ({aiPendingCount})
-                </span>
-                <Link
-                  href="/owner/intelligence"
-                  onClick={() => setOpen(false)}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent hover:underline"
-                >
-                  <span>Abrir Central</span>
-                  <ArrowRight className="size-3" aria-hidden="true" />
-                </Link>
-              </div>
-              {aiInsights.length === 0 ? (
-                <p className="px-3.5 pb-2.5 text-xs text-ink-muted">
-                  Nenhuma oportunidade pendente no radar agora.
-                </p>
-              ) : (
-                <ul className="divide-y divide-border-subtle/50">
-                  {aiInsights.slice(0, 3).map((insight) => (
-                    <li key={insight.id}>
-                      <Link
-                        href="/owner/intelligence"
-                        onClick={() => setOpen(false)}
-                        className="block px-3.5 py-2 text-xs transition-colors hover:bg-accent-soft/50"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-ink truncate">
-                            {insight.title}
-                          </span>
-                          <span className="shrink-0 rounded bg-surface px-1.5 py-0.5 text-[10px] font-mono font-semibold text-accent">
-                            {insight.module}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 line-clamp-2 text-ink-secondary">
-                          {insight.description}
-                        </p>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-
-          {recent.length === 0 ? (
-            <p className="px-4 py-6 text-center text-xs text-ink-muted">
-              {t.notifications.empty}
-            </p>
-          ) : (
-            <ul className="max-h-60 divide-y divide-border-subtle/70 overflow-y-auto">
-              {recent.map((appt) => {
-                const isUnread = unreadIds.has(appt.id);
-                return (
-                  <li key={appt.id}>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => handleSelectNotification(appt.id)}
-                      className={[
-                        "w-full text-left px-3.5 py-2.5 text-xs transition-colors cursor-pointer",
-                        isUnread
-                          ? "bg-accent-soft/45 hover:bg-accent-soft/75"
-                          : "bg-surface hover:bg-subtle/70",
-                      ].join(" ")}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="font-semibold text-ink truncate">
-                          {appt.clientName}
-                        </p>
-                        {isUnread && (
-                          <span className="h-2 w-2 shrink-0 rounded-full bg-accent" />
-                        )}
-                      </div>
-                      <p className="mt-0.5 text-ink-secondary truncate">
-                        {appt.serviceNameSnapshot}
-                      </p>
-                      <p className="mt-1 font-mono text-xs text-ink-muted tabular-nums">
-                        {formatDateTimeInTimezone(
-                          appt.startsAt,
-                          session.company.timezone,
-                          locale,
-                        )}
-                      </p>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
+          <div
+            role="dialog"
+            aria-label={t.notifications.title}
+            className="hidden sm:flex sm:flex-col absolute right-0 top-12 z-50 w-96 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-xl"
+          >
+            {panelContent}
+          </div>
+        </>
       )}
     </div>
   );

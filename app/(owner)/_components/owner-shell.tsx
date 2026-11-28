@@ -34,7 +34,6 @@ import {
   CalendarDays,
   ChartNoAxesCombined,
   ChevronDown,
-  Gauge,
   LogOut,
   Menu,
   Package,
@@ -60,6 +59,8 @@ import { useSidebarCollapsed } from "@/lib/use-sidebar-collapsed";
 import { useSession } from "@/components/ui/auth-guard";
 import { CompanyAvatar } from "@/components/ui/company-avatar";
 import { NotificationsBell } from "@/components/ui/notifications-bell";
+import { PlanUsagePopover } from "@/components/ui/plan-usage-popover";
+import { StatusDot } from "@/components/ui/status-badge";
 import { FloatingAssistantButton } from "@/components/ui/floating-assistant-button";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 
@@ -386,7 +387,7 @@ function AiCopilotDrawer({
                 <h3 className="text-sm font-semibold text-ink truncate">
                   {es ? "Copiloto IA del Negocio" : "Copiloto IA do Negócio"}
                 </h3>
-                <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent">
+                <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold text-accent">
                   {currentModule ? COPILOT_MODULE_LABELS[currentModule] : "Geral"}
                 </span>
               </div>
@@ -408,7 +409,7 @@ function AiCopilotDrawer({
         </div>
 
         {/* Mensagens */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3 text-xs">
+        <div className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-3 text-xs">
           {messages.map((m, idx) => (
             <div
               key={idx}
@@ -427,7 +428,7 @@ function AiCopilotDrawer({
           ))}
 
           {thinking && (
-            <div className="flex justify-start">
+            <div className="flex justify-start" role="status" aria-live="polite">
               <div className="flex items-center gap-2 rounded-xl border border-border-subtle bg-subtle/60 p-3 text-ink-muted">
                 <Sparkles size={14} className="animate-spin text-accent" aria-hidden="true" />
                 <span>
@@ -451,7 +452,7 @@ function AiCopilotDrawer({
                     key={i}
                     type="button"
                     onClick={() => void handleSend(q)}
-                    className="group flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface px-3 py-2 text-left text-xs text-ink transition-colors hover:border-accent hover:bg-subtle"
+                    className="group flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface px-3 py-2 text-left text-xs text-ink transition-colors hover:border-accent hover:bg-subtle sm:min-h-10"
                   >
                     <span>{q}</span>
                     <ArrowRight
@@ -638,9 +639,6 @@ export function OwnerShell({ children }: { children: ReactNode }) {
   }, []);
 
   const navGroups = [
-    { key: "overview", label: "Visão executiva", icon: Gauge, items: [
-      { href: "/owner/dashboard", label: "Dashboard executivo" },
-    ] },
     { key: "agenda", label: product.agenda, icon: CalendarDays, items: [
       { href: "/owner/appointments", label: product.calendar },
       { href: "/owner/blocks", label: product.blocks },
@@ -678,13 +676,14 @@ export function OwnerShell({ children }: { children: ReactNode }) {
       { href: "/owner/team", label: product.professionalsList },
     ] },
     { key: "reports", label: product.reports, icon: ChartNoAxesCombined, items: [
+      { href: "/owner/dashboard", label: "Dashboard Executivo" },
       { href: "/owner/reports", label: product.mainReport },
       { href: "/owner/reports/agenda", label: product.agendaReport },
       { href: "/owner/reports/finance", label: product.financeReport },
     ] },
   ];
   const mobileItems = [
-    { href: "/owner/dashboard", label: "Dashboard", icon: Gauge },
+    { href: "/owner/dashboard", label: "Dashboard", icon: ChartNoAxesCombined },
     { href: "/owner/appointments", label: product.agenda, icon: CalendarDays },
     { href: "/owner/finance", label: product.overviewReceipts, icon: Receipt },
     { href: "/owner/clients", label: product.clients, icon: Users },
@@ -755,41 +754,47 @@ export function OwnerShell({ children }: { children: ReactNode }) {
       {/* 1. TOPBAR GLOBAL DE LARGURA INTEIRA (W-FULL) */}
       {/* ======================================================== */}
       <header data-shell-header className="sticky top-0 z-40 h-14 w-full border-b border-border-subtle bg-surface/95 backdrop-blur-md">
-        <div className="flex h-full items-center justify-between gap-3 px-3 sm:px-4 lg:px-5">
+        <div className="flex h-full items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4 lg:px-5">
           <div className="flex min-w-0 items-center gap-2.5">
             <button type="button" onClick={() => setMobileMenuOpen(true)} aria-label={product.openMenu} title={product.openMenu}
-              className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-lg text-ink-secondary hover:bg-subtle lg:hidden">
+              className="grid min-h-11 min-w-11 shrink-0 cursor-pointer place-items-center rounded-lg text-ink-secondary hover:bg-subtle hover:text-ink lg:hidden">
               <Menu className="size-4" aria-hidden="true" />
             </button>
-            <button type="button" onClick={() => { setFlyout(null); toggle(); }}
-              aria-label={collapsed ? t.common.expandSidebar : t.common.collapseSidebar}
-              title={collapsed ? t.common.expandSidebar : t.common.collapseSidebar}
-              className="hidden size-9 shrink-0 place-items-center rounded-lg text-ink-secondary hover:bg-subtle lg:grid">
-              {collapsed ? <PanelLeftOpen className="size-4" aria-hidden="true" /> : <PanelLeftClose className="size-4" aria-hidden="true" />}
-            </button>
             <div className="flex min-w-0 items-center gap-2.5">
-              <CompanyAvatar url={session.company.avatarUrl ?? session.avatarUrl} />
+              <CompanyAvatar url={session.company.avatarUrl} name={session.company.companyName} />
               <div className="min-w-0">
                 <p title={session.company.companyName} className="truncate text-sm font-semibold tracking-tight text-ink">{session.company.companyName}</p>
                 {companyRating && <div className="-mt-0.5"><CompanyRating rating={companyRating} /></div>}
               </div>
             </div>
+            <Link
+              href="/owner/appointments"
+              aria-current={isAgendaPage ? "page" : undefined}
+              className={`hidden sm:inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors ${
+                isAgendaPage
+                  ? "border-accent/40 bg-accent-soft text-accent"
+                  : "border-border-subtle bg-surface text-ink-secondary hover:border-border-strong hover:text-ink"
+              }`}
+            >
+              <CalendarDays className="size-4 shrink-0" aria-hidden="true" />
+              <span>{product.agenda}</span>
+            </Link>
           </div>
-          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-            <span className="sm:hidden"><QuickCreateDropdown product={product} compact align="right" /></span>
-            <span className="hidden sm:block"><QuickCreateDropdown product={product} align="right" label={locale === "es" ? "Nuevo" : "Novo"} /></span>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {!isAgendaPage && (
+              <>
+                <span className="sm:hidden"><QuickCreateDropdown product={product} compact align="right" /></span>
+                <span className="hidden sm:block"><QuickCreateDropdown product={product} align="right" label={locale === "es" ? "Nuevo" : "Novo"} /></span>
+              </>
+            )}
+            <PlanUsagePopover />
             <button type="button" onClick={() => setMode(mode === "dark" ? "light" : "dark")}
               aria-label={mode === "dark" ? "Ativar tema claro" : "Ativar tema escuro"}
               title={mode === "dark" ? "Claro" : "Escuro"}
-              className="grid min-h-11 min-w-11 place-items-center rounded-lg text-ink-secondary hover:bg-subtle sm:size-9 sm:min-h-9 sm:min-w-9">
+              className="grid min-h-11 min-w-11 cursor-pointer place-items-center rounded-lg border border-border-subtle bg-surface text-ink-secondary hover:border-border-strong hover:text-ink sm:size-9 sm:min-h-9 sm:min-w-9">
               {mode === "dark" ? <Sun className="size-4" aria-hidden="true" /> : <Moon className="size-4" aria-hidden="true" />}
             </button>
             <NotificationsBell />
-            <Link href="/owner/settings" aria-label={`Perfil de ${session.name}`} title={session.name}
-              className="grid min-h-11 min-w-11 place-items-center rounded-full hover:bg-subtle sm:size-9 sm:min-h-9 sm:min-w-9">
-              {session.avatarUrl ? <img src={session.avatarUrl} alt="" className="size-8 rounded-full object-cover" /> :
-                <span className="grid size-8 place-items-center rounded-full bg-accent-soft text-xs font-semibold text-accent">{getInitials(session.name)}</span>}
-            </Link>
           </div>
         </div>
       </header>
@@ -801,20 +806,24 @@ export function OwnerShell({ children }: { children: ReactNode }) {
             onClick={() => setMobileMenuOpen(false)}
           />
           <aside className="owner-sidebar relative z-10 flex h-full w-72 max-w-[85vw] flex-col border-r border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-primary)] shadow-2xl animate-in slide-in-from-left duration-200 [&_a]:cursor-pointer [&_button]:cursor-pointer">
-            <div className="flex justify-end border-b border-[var(--border-subtle)] px-3 py-2">
+            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-3 py-2">
+              <span className="truncate text-xs font-semibold text-ink-secondary">{session.company.companyName}</span>
               <button type="button" onClick={() => setMobileMenuOpen(false)} aria-label={product.closeMenu}
-                className="grid min-h-11 min-w-11 place-items-center rounded-lg text-ink-secondary hover:bg-subtle">
+                className="grid min-h-11 min-w-11 cursor-pointer place-items-center rounded-lg text-ink-secondary hover:bg-subtle hover:text-ink">
                 <X size={16} aria-hidden="true" />
               </button>
             </div>
-            <div className="mx-3 flex min-h-10 items-center gap-2 border-b border-[var(--border-subtle)] py-2">
-              <span className="relative grid size-7 shrink-0 place-items-center rounded-full bg-subtle text-emerald-600">
+            <div className="mx-3 flex min-h-11 items-center gap-2 border-b border-[var(--border-subtle)] py-2">
+              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-subtle text-[#25D366]">
                 <WhatsAppIcon className="size-4" />
-                <span aria-hidden="true" className={`absolute -right-0.5 -bottom-0.5 size-2 rounded-full ring-2 ring-[var(--surface-elevated)] ${whatsappLoading || whatsappState === null ? "bg-slate-400" : whatsappConnected ? "bg-emerald-500" : whatsappPending ? "bg-amber-400" : "bg-red-500"}`} />
               </span>
-              <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink-secondary">WhatsApp {whatsappConnected ? "Conectado" : whatsappStatus}</span>
-              <Link href="/owner/whatsapp" onClick={() => setMobileMenuOpen(false)} className="rounded-md px-1.5 py-1 text-[11px] font-medium text-ink-secondary hover:bg-subtle">Inbox</Link>
-              <Link href="/owner/settings/whatsapp" onClick={() => setMobileMenuOpen(false)} className="rounded-md px-1.5 py-1 text-[11px] font-medium text-ink-secondary hover:bg-subtle">Config.</Link>
+              <StatusDot
+                tone={whatsappLoading || whatsappState === null ? "neutral" : whatsappConnected ? "success" : whatsappPending ? "warning" : "danger"}
+                label={`WhatsApp ${whatsappConnected ? "Conectado" : whatsappStatus}`}
+                className="min-w-0 flex-1 truncate"
+              />
+              <Link href="/owner/whatsapp" onClick={() => setMobileMenuOpen(false)} className="inline-flex min-h-11 items-center rounded-md px-2 text-xs font-medium text-ink-secondary hover:bg-subtle hover:text-ink">Inbox</Link>
+              <Link href="/owner/settings/whatsapp" onClick={() => setMobileMenuOpen(false)} className="inline-flex min-h-11 items-center rounded-md px-2 text-xs font-medium text-ink-secondary hover:bg-subtle hover:text-ink">Config.</Link>
             </div>
             {/* Navegação Acordeão no Drawer Mobile */}
             <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 py-3">
@@ -882,11 +891,33 @@ export function OwnerShell({ children }: { children: ReactNode }) {
               </Link>
             </nav>
 
-            <div className="border-t border-[var(--border-subtle)] p-3">
+            <div className="space-y-2 border-t border-[var(--border-subtle)] p-3">
+              <Link
+                href="/owner/settings"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-lg bg-subtle/60 px-2.5 py-2 transition-colors hover:bg-subtle cursor-pointer"
+              >
+                {session.avatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={session.avatarUrl}
+                    alt={session.name}
+                    className="size-8 shrink-0 rounded-full object-cover border border-border-subtle"
+                  />
+                ) : (
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-semibold text-accent">
+                    {getInitials(session.name)}
+                  </span>
+                )}
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-ink">{session.name}</p>
+                  <p className="truncate text-xs text-ink-secondary">{session.email}</p>
+                </div>
+              </Link>
               <button
                 type="button"
                 onClick={logout}
-                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-subtle/60 text-xs font-semibold text-[var(--ink-secondary)] hover:bg-subtle cursor-pointer"
+                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-subtle/60 text-xs font-semibold text-[var(--ink-secondary)] hover:bg-subtle hover:text-ink cursor-pointer"
               >
                 <LogOut className="size-4 shrink-0" aria-hidden="true" />
                 <span>{t.common.logout}</span>
@@ -908,14 +939,31 @@ export function OwnerShell({ children }: { children: ReactNode }) {
           className="owner-sidebar hidden overflow-hidden border-r border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-primary)] lg:fixed lg:top-14 lg:bottom-0 lg:z-30 lg:flex lg:flex-col [&_a]:cursor-pointer [&_button]:cursor-pointer"
         >
           <div className={`mx-3 mt-3 flex min-h-9 items-center gap-2 ${collapsed ? "justify-center" : ""}`}>
-            <span className="relative grid size-7 shrink-0 place-items-center rounded-full bg-subtle text-emerald-600">
+            <Link
+              href="/owner/whatsapp"
+              title={`WhatsApp: ${whatsappConnected ? "Conectado" : whatsappStatus}`}
+              aria-label={`WhatsApp: ${whatsappConnected ? "Conectado" : whatsappStatus}`}
+              onClick={() => setFlyout(null)}
+              className="relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-subtle text-[#25D366] hover:bg-subtle/80"
+            >
               <WhatsAppIcon className="size-4" />
-              <span aria-hidden="true" className={`absolute -right-0.5 -bottom-0.5 size-2 rounded-full ring-2 ring-[var(--surface-elevated)] ${whatsappLoading || whatsappState === null ? "bg-slate-400" : whatsappConnected ? "bg-emerald-500" : whatsappPending ? "bg-amber-400" : "bg-red-500"}`} />
-            </span>
+              {collapsed && (
+                <StatusDot
+                  tone={whatsappLoading || whatsappState === null ? "neutral" : whatsappConnected ? "success" : whatsappPending ? "warning" : "danger"}
+                  label={`WhatsApp ${whatsappConnected ? "Conectado" : whatsappStatus}`}
+                  labelHidden
+                  className="absolute -right-0.5 -bottom-0.5"
+                />
+              )}
+            </Link>
             {!collapsed && <>
-              <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink-secondary">WhatsApp {whatsappConnected ? "Conectado" : whatsappStatus}</span>
-              <Link href="/owner/whatsapp" title="Inbox" aria-label="WhatsApp Inbox" onClick={() => setFlyout(null)} className="rounded-md px-1.5 py-1 text-[11px] font-medium text-ink-secondary hover:bg-subtle hover:text-ink">Inbox</Link>
-              <Link href="/owner/settings/whatsapp" title="Configurações do WhatsApp" aria-label="Configurações do WhatsApp" onClick={() => setFlyout(null)} className="rounded-md px-1.5 py-1 text-[11px] font-medium text-ink-secondary hover:bg-subtle hover:text-ink">Config.</Link>
+              <StatusDot
+                tone={whatsappLoading || whatsappState === null ? "neutral" : whatsappConnected ? "success" : whatsappPending ? "warning" : "danger"}
+                label={`WhatsApp ${whatsappConnected ? "Conectado" : whatsappStatus}`}
+                className="min-w-0 flex-1 truncate"
+              />
+              <Link href="/owner/whatsapp" title="Inbox" aria-label="WhatsApp Inbox" onClick={() => setFlyout(null)} className="rounded-md px-1.5 py-1 text-xs font-medium text-ink-secondary hover:bg-subtle hover:text-ink">Inbox</Link>
+              <Link href="/owner/settings/whatsapp" title="Configurações do WhatsApp" aria-label="Configurações do WhatsApp" onClick={() => setFlyout(null)} className="rounded-md px-1.5 py-1 text-xs font-medium text-ink-secondary hover:bg-subtle hover:text-ink">Config.</Link>
             </>}
           </div>
           {/* Navegação da Sidebar com Acordeão Único */}
@@ -989,8 +1037,22 @@ export function OwnerShell({ children }: { children: ReactNode }) {
 
           </nav>
 
-          {/* Rodapé da Sidebar: Perfil do Usuário e Logout */}
+          {/* Rodapé da Sidebar: Recolher menu, Perfil do Usuário e Logout */}
           <div className="space-y-2 border-t border-[var(--border-subtle)] p-2.5">
+            <button
+              type="button"
+              onClick={() => { setFlyout(null); toggle(); }}
+              aria-label={collapsed ? t.common.expandSidebar : t.common.collapseSidebar}
+              title={collapsed ? t.common.expandSidebar : t.common.collapseSidebar}
+              className={[
+                "flex min-h-9 w-full items-center rounded-lg text-xs font-medium text-ink-secondary transition-colors hover:bg-subtle hover:text-ink cursor-pointer",
+                collapsed ? "justify-center px-0" : "gap-2 px-2.5",
+              ].join(" ")}
+            >
+              {collapsed ? <PanelLeftOpen className="size-4 shrink-0" aria-hidden="true" /> : <PanelLeftClose className="size-4 shrink-0" aria-hidden="true" />}
+              {!collapsed && <span>{locale === "es" ? "Contraer menú" : "Recolher menu"}</span>}
+            </button>
+
             <Link
               href="/owner/settings"
               title={collapsed ? session.name : undefined}
@@ -1029,7 +1091,7 @@ export function OwnerShell({ children }: { children: ReactNode }) {
               aria-label={t.common.logout}
               title={collapsed ? t.common.logout : undefined}
               className={[
-                "flex min-h-10 w-full items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-subtle/60 text-xs font-semibold text-[var(--ink-secondary)] transition-colors hover:bg-subtle hover:text-white cursor-pointer",
+                "flex min-h-10 w-full items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-subtle/60 text-xs font-semibold text-[var(--ink-secondary)] transition-colors hover:bg-subtle hover:text-ink cursor-pointer",
                 collapsed ? "px-0" : "gap-2 px-3",
               ].join(" ")}
             >
@@ -1067,8 +1129,8 @@ export function OwnerShell({ children }: { children: ReactNode }) {
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={[
-                  "relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-1 py-1.5 text-xs font-medium transition-colors",
-                  active ? "text-accent font-semibold" : "text-[var(--ink-secondary)] hover:text-white",
+                  "relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-1 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+                  active ? "text-accent font-semibold" : "text-[var(--ink-secondary)] hover:text-ink",
                 ].join(" ")}
               >
                 {active && (
