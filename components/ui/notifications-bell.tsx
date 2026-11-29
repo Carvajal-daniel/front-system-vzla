@@ -350,6 +350,7 @@ export function NotificationsBell() {
     : 0;
 
   const handleMarkAllRead = () => {
+    if (isOwner) void notificationsApi.markAllRead().then(() => setPersistedNotifications((items) => items.map((item) => ({ ...item, readAt: item.readAt ?? new Date().toISOString() })))).catch(() => undefined);
     const seen = readSeenIds(storageKey);
     for (const item of appointments) {
       seen.add(item.id);
@@ -438,7 +439,6 @@ export function NotificationsBell() {
       <div className="flex items-center justify-between gap-2 border-b border-border-subtle px-3.5 py-2.5">
         <p className="text-sm font-semibold text-ink">{t.notifications.title}</p>
         <div className="flex items-center gap-1">
-          {isOwner && <Link href="/owner/settings?tab=appearance" onClick={() => setOpen(false)} className="inline-flex min-h-11 cursor-pointer items-center rounded-lg px-2 text-xs font-medium text-ink-secondary hover:bg-subtle hover:text-ink sm:min-h-8">Aparência</Link>}
           {unreadIds.size > 0 && (
             <button
               type="button"
@@ -464,7 +464,7 @@ export function NotificationsBell() {
       <div
         role="tablist"
         aria-label="Categorias de notificações"
-        className="flex items-center gap-1 overflow-x-auto border-b border-border-subtle bg-canvas/50 px-2.5 py-1.5"
+        className="flex items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border-b border-border-subtle bg-canvas/50 px-2.5 py-1.5"
       >
         {(
           [
@@ -566,8 +566,12 @@ export function NotificationsBell() {
           </div>
         ))}
 
+        {filteredPersisted.length === 0 && pendingConfirmation.length === 0 && awaitingConclusion.length === 0 && openBalancesTotal === 0 && ownerAlerts.length === 0 && aiInsights.length === 0 && (
+          <p className="px-4 py-10 text-center text-sm text-ink-muted">Tudo em dia por aqui.</p>
+        )}
+
         {/* 1. MÓDULO AGENDA: Agendamentos aguardando confirmação + Atendimentos encerrados aguardando conclusão */}
-        {showAgendaSection && (
+        {showAgendaSection && (pendingConfirmation.length > 0 || awaitingConclusion.length > 0) && (
           <>
             <section aria-label="Agendamentos aguardando confirmação">
               <div className="flex items-center justify-between gap-2 bg-subtle/40 px-3.5 py-2">
@@ -650,7 +654,7 @@ export function NotificationsBell() {
         )}
 
         {/* 2. MÓDULO FINANCEIRO: Exclusivamente comandas aguardando fechamento e saldos em aberto */}
-        {showFinanceSection && (
+        {showFinanceSection && openBalancesTotal > 0 && (
           <section aria-label="Saldos em aberto">
             <div className="flex items-center justify-between gap-2 bg-subtle/40 px-3.5 py-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
@@ -749,7 +753,7 @@ export function NotificationsBell() {
         )}
 
         {/* 3. MÓDULO FIDELIDADE & CLIENTES: Exclusivamente alertas de clientes, avaliações e fidelidade */}
-        {showLoyaltySection && (
+        {showLoyaltySection && ownerAlerts.length > 0 && (
           <section aria-label="Fidelidade e Clientes">
             <div className="flex items-center justify-between gap-2 bg-subtle/40 px-3.5 py-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
@@ -845,7 +849,7 @@ export function NotificationsBell() {
         )}
 
         {/* 4. MÓDULO INSIGHTS IA: Exclusivamente insights proativos de IA */}
-        {showAiInsightsSection && (
+        {showAiInsightsSection && aiInsights.length > 0 && (
           <section aria-label="Insights IA">
             <div className="flex items-center justify-between gap-2 bg-subtle/40 px-3.5 py-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">

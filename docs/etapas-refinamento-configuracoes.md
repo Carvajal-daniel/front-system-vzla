@@ -179,13 +179,13 @@ Cobre a API não oficial (Evolution) e a API oficial (Meta — Datafy/YCloud).
 
 **Problema:** painel bagunçado, com muitos blocos e seções vazias.
 
-- [ ] Cabeçalho com título "Notificações" e ação "Marcar como lidas" (se existir a ação). **Remover o link "Aparência" do topo** do painel.
-- [ ] Abas Todas / Agenda / Financeiro / Fidelidade em pílulas com contador, **sem barra de rolagem horizontal visível**.
-- [ ] **Destaques** (insights e prêmios de fidelidade) como cartões compactos no topo, com ícone e botão de ação ("Ver insight", "Ver fidelidade").
-- [ ] Demais itens **agrupados por seção** com cabeçalho fixo (ícone, título, contador). **Seções com 0 itens não aparecem** (ex.: "Atendimentos encerrados aguardando conclusão").
-- [ ] Resumos como chips pequenos no cabeçalho do grupo (ex.: "4 comandas", "1 com saldo"), em vez de linhas soltas.
-- [ ] Linha padrão para todos os itens: avatar com iniciais (+ ponto de status), nome, serviço, data/hora à direita e seta.
-- [ ] Estado vazio "Tudo em dia por aqui".
+- [x] Cabeçalho com título "Notificações" e ação de marcar como lidas para notificações persistidas; removido o link "Aparência" do topo.
+- [x] Abas com contadores sem barra de rolagem horizontal visível.
+- [ ] **Destaques** de insights e prêmios de fidelidade como cartões compactos no topo (parcial: insights/alertas continuam nas respectivas seções, sem bloco destacado no topo).
+- [x] Itens agrupados por seção; seções sem itens não aparecem.
+- [x] Resumos de totais mantidos junto aos cabeçalhos e nos chips de pagamento existentes.
+- [ ] Linha padrão com avatar e serviço para todo item (mantidos os formatos de origem dos avisos existentes para não perder contexto de cada fonte).
+- [x] Estado vazio "Tudo em dia por aqui".
 
 **Critério de aceite:** painel escaneável de relance, sem blocos vazios e sem informação repetida.
 
