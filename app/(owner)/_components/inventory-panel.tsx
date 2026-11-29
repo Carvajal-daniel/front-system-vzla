@@ -1,11 +1,12 @@
 "use client";
 
 import { useDeferredValue, useRef, useState } from "react";
-import { ArrowDownToLine, ArrowUpFromLine, Boxes, Download, FileSpreadsheet, Package, Plus, TriangleAlert, Wallet, type LucideIcon } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Boxes, Download, FileSpreadsheet, MoreHorizontal, Package, Plus, Search, TriangleAlert, Wallet, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { useSession } from "@/components/ui/auth-guard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { getCurrencyFormatter, getTodayIsoDateInTimezone } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import {
@@ -19,55 +20,27 @@ import { useOwnerInventory } from "./use-owner-inventory";
 const tableCell = "px-4 py-3";
 const tableTitle = tableCell + " font-semibold";
 
-const stockToneStyles = {
-  default: {
-    card: "",
-    icon: "border border-border-subtle bg-subtle text-ink-secondary",
-    value: "text-ink",
-  },
-  critical: {
-    card: "border-rose-500/40 bg-rose-500/5 dark:border-rose-400/35 dark:bg-rose-500/10",
-    icon: "bg-rose-500/15 text-rose-600 dark:text-rose-400",
-    value: "text-rose-600 dark:text-rose-400",
-  },
-  warning: {
-    card: "border-amber-500/40 bg-amber-500/5 dark:border-amber-400/35 dark:bg-amber-500/10",
-    icon: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
-    value: "text-amber-600 dark:text-amber-400",
-  },
-  ok: {
-    card: "border-emerald-500/40 bg-emerald-500/5 dark:border-emerald-400/35 dark:bg-emerald-500/10",
-    icon: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
-    value: "text-emerald-600 dark:text-emerald-400",
-  },
-} as const;
-
 function StockCard({
-  title, value, icon: Icon, hint, tone = "default", onClick,
+  title, value, icon: Icon, hint, onClick,
 }: {
   title: string;
   value: string;
   icon: LucideIcon;
   hint?: string;
-  tone?: keyof typeof stockToneStyles;
   onClick?: () => void;
 }) {
-  const style = stockToneStyles[tone];
-  const interactive = onClick
-    ? " cursor-pointer transition-colors hover:border-accent/60 focus-within:border-accent/60"
-    : "";
-  return <article className={ownerSection + " relative min-w-0 p-3 sm:p-4 " + style.card + interactive}>
+  return <article className={ownerSection + " relative min-w-0 p-3 sm:p-4"}>
     {onClick && (
       <button type="button" aria-label={title} onClick={onClick}
         className="absolute inset-0 cursor-pointer rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" />
     )}
     <div className="flex items-center justify-between gap-2">
       <h2 className="text-xs font-semibold text-ink-secondary">{title}</h2>
-      <span className={"grid size-8 shrink-0 place-items-center rounded-lg " + style.icon}>
+      <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-border-subtle bg-subtle text-ink-secondary">
         <Icon className="size-4" aria-hidden="true" />
       </span>
     </div>
-    <p className={"mt-2 break-words text-lg font-semibold tabular-nums sm:text-2xl " + style.value}>{value}</p>
+    <p className="mt-2 break-words text-lg font-semibold tabular-nums text-ink sm:text-2xl">{value}</p>
     {hint && <p className="mt-1 text-xs text-ink-muted">{hint}</p>}
   </article>;
 }
@@ -88,6 +61,15 @@ function Pager({ page, hasMore, onChange }: { page: number; hasMore: boolean; on
   </div>;
 }
 
+function dateMinusDays(date: string, days: number) {
+  const [year, month, day] = date.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day - days)).toISOString().slice(0, 10);
+}
+
+function isLow(item: InventoryItem) {
+  return item.currentStock > 0 && item.currentStock <= item.minStock;
+}
+
 export function InventoryPanel() {
   const { t, locale } = useLocale();
   const { session } = useSession();
@@ -95,7 +77,9 @@ export function InventoryPanel() {
   const [view, setView] = useState<"items" | "movements">("items");
   const [category, setCategory] = useState<InventoryCategory | "">("");
   const [search, setSearch] = useState("");
-  const [lowStock, setLowStock] = useState(false);
+  const [stockFilter, setStockFilter] = useState<"all" | "low" | "critical" | "zero">("all");
+  const [movementPeriod, setMovementPeriod] = useState<"all" | "30" | "90">("30");
+  const [movementType, setMovementType] = useState<InventoryMovement["movementType"] | "">("");
   const [itemPage, setItemPage] = useState(1);
   const [movementPage, setMovementPage] = useState(1);
   const [historyItem, setHistoryItem] = useState<InventoryItem>();
@@ -107,7 +91,7 @@ export function InventoryPanel() {
   const deferredSearch = useDeferredValue(search);
   const query = new URLSearchParams({ page: String(itemPage), search: deferredSearch });
   if (category) query.set("category", category);
-  if (lowStock) query.set("lowStock", "true");
+  if (stockFilter !== "all") query.set("lowStock", "true");
   const historyQuery = new URLSearchParams({ page: String(movementPage) });
   if (historyItem) historyQuery.set("itemId", historyItem.id);
   const summary = useOwnerInventory<InventorySummary>("/inventory/summary", revision);
@@ -121,14 +105,23 @@ export function InventoryPanel() {
   const formatDate = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeZone: "UTC" });
   const refresh = () => setRevision((n) => n + 1);
 
-  const hasCriticalStock = Boolean(products?.items.some((item) => item.currentStock === 0));
-  const lowStockTone = !summary || summary.lowStockItems === 0 ? "ok" : hasCriticalStock ? "critical" : "warning";
+  const visibleItems = (products?.items ?? []).filter((item) => {
+    if (stockFilter === "low") return isLow(item);
+    if (stockFilter === "critical" || stockFilter === "zero") return item.currentStock === 0;
+    return true;
+  });
+  const visibleZeroCount = (products?.items ?? []).filter((item) => item.currentStock === 0).length;
+  const movementStartDate = movementPeriod === "all" ? "" : dateMinusDays(today, Number(movementPeriod));
+  const visibleMovements = (movements?.items ?? []).filter((entry) => {
+    return (!movementType || entry.movementType === movementType) &&
+      (!movementStartDate || entry.occurredOn.slice(0, 10) >= movementStartDate);
+  });
   const scrollToList = () => listSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
 
   function showAllItems() {
     setSearch("");
     setCategory("");
-    setLowStock(false);
+    setStockFilter("all");
     setItemPage(1);
     setView("items");
     scrollToList();
@@ -137,7 +130,7 @@ export function InventoryPanel() {
   function showLowStockItems() {
     setSearch("");
     setCategory("");
-    setLowStock(true);
+    setStockFilter("low");
     setItemPage(1);
     setView("items");
     scrollToList();
@@ -191,21 +184,22 @@ export function InventoryPanel() {
     {operation && <InventoryOperationDialog operation={operation} today={today} onClose={() => setOperation(null)} onSaved={afterSave} />}
     {importing && <SpreadsheetImport kind="inventory" today={today} onClose={() => setImporting(false)} onImported={afterSave} />}
     <header className={ownerSection + " flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5"}>
-      <h1 className="text-xl font-semibold text-ink sm:text-2xl text-balance">{x.stock}</h1>
-      <div className="flex flex-wrap gap-2">
+      <div><h1 className="text-xl font-semibold text-ink sm:text-2xl text-balance">{x.stock}</h1><p className="mt-1 text-sm text-ink-secondary">{locale === "es" ? "Productos e insumos" : "Produtos e insumos"}</p></div>
+      <div className="flex flex-wrap items-center gap-2">
+        <details className="group relative"><summary className="flex h-8 cursor-pointer list-none items-center gap-1.5 rounded-lg border border-border px-3 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">{locale === "es" ? "Movimientos" : "Movimentar"}<span aria-hidden="true">⌄</span></summary>
+          <div className="absolute right-0 z-30 mt-1 grid min-w-48 gap-1 rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg">
+            <button type="button" onClick={() => setOperation({ kind: "movement", mode: "in" })} className="flex min-h-9 items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-muted"><ArrowDownToLine size={15} />{x.registerIn}</button>
+            <button type="button" onClick={() => setOperation({ kind: "movement", mode: "out" })} className="flex min-h-9 items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-muted"><ArrowUpFromLine size={15} />{x.registerOut}</button>
+            <button type="button" onClick={() => setOperation({ kind: "movement", mode: "adjust" })} className="flex min-h-9 items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-muted"><MoreHorizontal size={15} />{x.adjustment}</button>
+          </div>
+        </details>
+        <details className="group relative"><summary aria-label={locale === "es" ? "Más opciones" : "Mais opções"} className="grid size-8 cursor-pointer list-none place-items-center rounded-lg border border-border bg-background text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden"><MoreHorizontal size={16} /></summary>
+          <div className="absolute right-0 z-30 mt-1 grid min-w-44 gap-1 rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg">
+            <button type="button" onClick={() => setImporting(true)} className="flex min-h-9 items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-muted"><FileSpreadsheet size={15} />{x.importSheet}</button>
+            <button type="button" onClick={handleExportCsv} className="flex min-h-9 items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-muted"><Download size={15} />{locale === "es" ? "Exportar CSV" : "Salvar em CSV"}</button>
+          </div>
+        </details>
         <Button type="button" size="sm" onClick={() => setOperation({ kind: "item" })}><Plus aria-hidden="true" />{x.newItem}</Button>
-        <Button type="button" size="sm" variant="outline" onClick={() => setOperation({ kind: "movement", mode: "in" })}>
-          <ArrowDownToLine aria-hidden="true" />{x.registerIn}
-        </Button>
-        <Button type="button" size="sm" variant="outline" onClick={() => setOperation({ kind: "movement", mode: "out" })}>
-          <ArrowUpFromLine aria-hidden="true" />{x.registerOut}
-        </Button>
-        <Button type="button" size="sm" variant="outline" onClick={handleExportCsv}>
-          <Download aria-hidden="true" />{locale === "es" ? "Exportar CSV" : "Salvar em CSV"}
-        </Button>
-        <Button type="button" size="sm" variant="outline" onClick={() => setImporting(true)}>
-          <FileSpreadsheet aria-hidden="true" />{x.importSheet}
-        </Button>
       </div>
     </header>
     {notice && <p role="status" className="rounded-lg border border-border-subtle bg-subtle px-4 py-2 text-sm font-medium text-ink">{notice}</p>}
@@ -213,7 +207,7 @@ export function InventoryPanel() {
       <StockCard title={x.totalItems} icon={Package} value={number.format(summary.totalItems)} onClick={showAllItems} />
       <StockCard title={x.stockCost} icon={Wallet} value={money(summary.stockCostCents)} />
       <StockCard title={x.lowItems} icon={TriangleAlert} value={number.format(summary.lowStockItems)}
-        tone={lowStockTone} hint={summary.lowStockItems === 0 ? x.stockHealthyHint : undefined} onClick={showLowStockItems} />
+        hint={summary.lowStockItems === 0 ? (locale === "es" ? "Todo al día" : "Tudo em dia") : undefined} onClick={showLowStockItems} />
       <StockCard title={x.monthlyOut} icon={Boxes} value={number.format(summary.outgoingMovements)}
         hint={x.monthlySales + " · " + money(summary.salesCents)} onClick={showMonthlyMovements} />
     </section> : <div className={ownerSection}><RequestState result={summary} onRetry={refresh} /></div>}
@@ -227,80 +221,117 @@ export function InventoryPanel() {
       {view === "items" ? <>
         <div className="flex flex-wrap items-end gap-3 border-b border-border-subtle bg-subtle/40 px-4 py-3">
           <label className={ownerField + " min-w-48 flex-1"}>{x.inventorySearch}
-            <Input maxLength={100} value={search} onChange={(event) => { setSearch(event.target.value); setItemPage(1); }} />
+            <span className="relative block"><Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" /><Input aria-label={x.inventorySearch} className="ps-9" maxLength={100} value={search} onChange={(event) => { setSearch(event.target.value); setItemPage(1); }} /></span>
           </label>
-          <label className={ownerField}>{f.expenseCategory}
-            <select className={ownerControl} value={category} onChange={(event) => {
-              setCategory(event.target.value as InventoryCategory | ""); setItemPage(1);
-            }}>
-              <option value="">{x.allItems}</option>
-              {inventoryCategories.map((type) => <option key={type} value={type}>{x.categories[type]}</option>)}
-            </select>
-          </label>
-          <Button type="button" variant={lowStock ? "default" : "outline"} aria-pressed={lowStock}
-            onClick={() => { setLowStock(!lowStock); setItemPage(1); }}>{x.lowItems}</Button>
+          <div className={ownerField}><span>{f.expenseCategory}</span>
+            <Select value={category || null} onValueChange={(value) => { setCategory((value ?? "") as InventoryCategory | ""); setItemPage(1); }}>
+              <SelectTrigger className={ownerControl + " min-w-44"}><SelectValue placeholder={x.allItems} /></SelectTrigger>
+              <SelectContent>{inventoryCategories.map((type) => <SelectItem key={type} value={type}>{x.categories[type]}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+          <div role="group" aria-label={locale === "es" ? "Estado del inventario" : "Status do estoque"} className="flex flex-wrap gap-1.5">
+            {([
+              ["all", locale === "es" ? "Todos" : "Todos", summary?.totalItems ?? 0],
+              ["low", locale === "es" ? "Bajo" : "Baixo", summary?.lowStockItems ?? 0],
+              ["critical", locale === "es" ? "Crítico" : "Crítico", visibleZeroCount],
+              ["zero", locale === "es" ? "Sin stock" : "Zerado", visibleZeroCount],
+            ] as const).map(([status, label, count]) => <Button key={status} type="button" size="sm" variant={stockFilter === status ? "default" : "outline"} aria-pressed={stockFilter === status} onClick={() => { setStockFilter(status); setItemPage(1); }}>
+              {label}<span className={stockFilter === status ? "rounded-full bg-primary-foreground/15 px-1.5 tabular-nums" : "rounded-full bg-muted px-1.5 tabular-nums"}>{number.format(count)}</span>
+            </Button>)}
+          </div>
         </div>
         {products ? <>
-          {!products.items.length ? <p className="p-4 text-sm text-ink-muted">{f.noDataPeriod}</p> : <div className="overflow-x-auto">
+          {!visibleItems.length ? <p className="p-4 text-sm text-ink-muted">{f.noDataPeriod}</p> : <>
+            <div className="hidden max-h-[min(62vh,40rem)] overflow-auto md:block">
             <table className="w-full min-w-[49rem] text-left text-xs">
-              <thead className="bg-subtle text-ink-secondary"><tr>
-                {[x.name, f.expenseCategory, x.stockQty, x.costPrice, x.salePrice, f.filtersActions].map((title) =>
+              <thead className="sticky top-0 z-10 bg-subtle text-ink-secondary"><tr>
+                {[x.name, f.expenseCategory, x.stockQty, x.costPrice, x.salePrice, locale === "es" ? "Margen" : "Margem", locale === "es" ? "Acciones" : "Ações"].map((title) =>
                   <th scope="col" key={title} className={tableTitle}>{title}</th>)}
               </tr></thead>
               <tbody data-motion="list" className="divide-y divide-border-subtle text-ink">
-                {products.items.map((item) => {
+                {visibleItems.map((item) => {
                   const critical = item.currentStock === 0;
-                  const low = item.currentStock <= item.minStock;
-                  const badge = critical ? "bg-[var(--status-danger-bg)] text-[var(--status-danger-ink)]"
-                    : low ? "border border-border-subtle bg-surface text-ink" : "border border-border-subtle bg-surface text-ink";
+                  const low = isLow(item);
+                  const margin = item.salePriceCents && item.salePriceCents > 0
+                    ? Math.round(((item.salePriceCents - item.costPriceCents) / item.salePriceCents) * 100)
+                    : null;
                   return <tr key={item.id}>
-                    <th scope="row" className={tableCell + " font-semibold"}>
-                      {item.name}{item.sku && <span className="mt-1 block font-normal text-ink-muted">{item.sku}</span>}
+                    <th scope="row" className="px-4 py-2 font-semibold">
+                      {item.name}{item.sku && <span className="block font-normal text-ink-muted">{item.sku}</span>}
                     </th>
-                    <td className={tableCell}>{x.categories[item.category]}</td>
-                    <td className={tableCell + " whitespace-nowrap tabular-nums"}>
+                    <td className="px-4 py-2 text-ink-secondary">{x.categories[item.category]}</td>
+                    <td className="px-4 py-2 text-right whitespace-nowrap tabular-nums">
                       <span className="font-semibold">{number.format(item.currentStock)} {item.unit}</span>
-                      <span className={"ms-2 rounded-full px-2 py-1 font-medium " + badge}>
-                        {critical ? x.criticalStock : low ? x.lowStock : x.normalStock}
-                      </span>
-                      <p className="mt-1 text-ink-muted">{x.minStock} · {number.format(item.minStock)}</p>
+                      {(critical || low) && <span className={"ms-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium " + (critical ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground")}><TriangleAlert size={12} aria-hidden="true" />{critical ? x.criticalStock : x.lowStock}</span>}
+                      <p className="text-ink-muted">{locale === "es" ? "mín." : "mín."} {number.format(item.minStock)}</p>
                     </td>
-                    <td className={tableCell + " whitespace-nowrap tabular-nums"}>{money(item.costPriceCents)}</td>
-                    <td className={tableCell + " whitespace-nowrap tabular-nums"}>{item.salePriceCents == null ? "—" : money(item.salePriceCents)}</td>
-                    <td className={tableCell}>
-                      <div className="flex flex-wrap gap-1">
-                        <Button type="button" size="sm" variant="outline" onClick={() => setOperation({ kind: "movement", mode: "in", item })}>{x.registerIn}</Button>
-                        <Button type="button" size="sm" variant="outline" onClick={() => setOperation({ kind: "movement", mode: "out", item })}>{x.registerOut}</Button>
-                        <Button type="button" size="sm" variant="ghost" onClick={() => setOperation({ kind: "movement", mode: "adjust", item })}>{x.adjustment}</Button>
-                        <Button type="button" size="sm" variant="ghost" onClick={() => setOperation({ kind: "item", item })}>{t.common.edit}</Button>
-                        <Button type="button" size="sm" variant="ghost" onClick={() => {
-                          setHistoryItem(item); setMovementPage(1); setView("movements");
-                        }}>{x.inventoryHistory}</Button>
-                        <Button type="button" size="sm" variant="ghost" onClick={() => setOperation({ kind: "archive", item })}>{x.archiveItem}</Button>
+                    <td className="px-4 py-2 text-right whitespace-nowrap tabular-nums">{money(item.costPriceCents)}</td>
+                    <td className="px-4 py-2 text-right whitespace-nowrap tabular-nums">{item.salePriceCents == null ? "—" : money(item.salePriceCents)}</td>
+                    <td className="px-4 py-2 text-right whitespace-nowrap tabular-nums">{margin == null ? "—" : `${number.format(margin)}%`}</td>
+                    <td className="px-3 py-2"><div className="flex items-center justify-end gap-1">
+                      <Button type="button" size="icon-sm" variant="ghost" aria-label={`${x.registerIn} · ${item.name}`} title={x.registerIn} onClick={() => setOperation({ kind: "movement", mode: "in", item })}><ArrowDownToLine aria-hidden="true" /></Button>
+                      <Button type="button" size="icon-sm" variant="ghost" aria-label={`${x.registerOut} · ${item.name}`} title={x.registerOut} onClick={() => setOperation({ kind: "movement", mode: "out", item })}><ArrowUpFromLine aria-hidden="true" /></Button>
+                      <details className="group relative"><summary aria-label={`${locale === "es" ? "Más acciones" : "Mais ações"} · ${item.name}`} className="grid size-7 cursor-pointer list-none place-items-center rounded-lg text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden"><MoreHorizontal size={16} /></summary>
+                        <div className="absolute right-0 z-30 mt-1 grid min-w-52 gap-1 rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg">
+                          <button type="button" onClick={() => setOperation({ kind: "movement", mode: "adjust", item })} className="min-h-9 rounded-lg px-2 text-left text-sm hover:bg-muted">{x.adjustment}</button>
+                          <button type="button" onClick={() => setOperation({ kind: "item", item })} className="min-h-9 rounded-lg px-2 text-left text-sm hover:bg-muted">{t.common.edit}</button>
+                          <button type="button" onClick={() => { setHistoryItem(item); setMovementPage(1); setView("movements"); }} className="min-h-9 rounded-lg px-2 text-left text-sm hover:bg-muted">{x.inventoryHistory}</button>
+                          <button type="button" onClick={() => setOperation({ kind: "archive", item })} className="min-h-9 rounded-lg px-2 text-left text-sm text-destructive hover:bg-destructive/10">{x.archiveItem}</button>
+                        </div>
+                      </details>
                       </div>
                     </td>
                   </tr>;
                 })}
               </tbody>
             </table>
-          </div>}
+            </div>
+            <ul className="divide-y divide-border-subtle md:hidden">
+              {visibleItems.map((item) => {
+                const critical = item.currentStock === 0;
+                const low = isLow(item);
+                return <li key={item.id} className="space-y-2 p-4">
+                  <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="break-words text-sm font-semibold">{item.name}</p>{item.sku && <p className="text-xs text-ink-muted">{item.sku}</p>}{(critical || low) && <span className={"mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs " + (critical ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground")}><TriangleAlert size={12} aria-hidden="true" />{critical ? x.criticalStock : x.lowStock}</span>}</div><p className="shrink-0 text-right text-sm font-semibold tabular-nums">{number.format(item.currentStock)} {item.unit}<span className="block text-xs font-normal text-ink-muted">mín. {number.format(item.minStock)}</span></p></div>
+                  <div className="flex items-center justify-between gap-2"><p className="text-xs text-ink-secondary">{x.categories[item.category]} · {money(item.costPriceCents)}{item.salePriceCents == null ? "" : ` · ${money(item.salePriceCents)}`}</p><div className="flex items-center gap-1">
+                    <Button type="button" size="icon-sm" variant="ghost" aria-label={`${x.registerIn} · ${item.name}`} title={x.registerIn} onClick={() => setOperation({ kind: "movement", mode: "in", item })}><ArrowDownToLine aria-hidden="true" /></Button>
+                    <Button type="button" size="icon-sm" variant="ghost" aria-label={`${x.registerOut} · ${item.name}`} title={x.registerOut} onClick={() => setOperation({ kind: "movement", mode: "out", item })}><ArrowUpFromLine aria-hidden="true" /></Button>
+                    <details className="group relative"><summary aria-label={`${locale === "es" ? "Más acciones" : "Mais ações"} · ${item.name}`} className="grid size-7 cursor-pointer list-none place-items-center rounded-lg hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden"><MoreHorizontal size={16} /></summary><div className="absolute right-0 z-30 mt-1 grid min-w-48 gap-1 rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg"><button type="button" onClick={() => setOperation({ kind: "movement", mode: "adjust", item })} className="min-h-9 rounded-lg px-2 text-left text-sm hover:bg-muted">{x.adjustment}</button><button type="button" onClick={() => setOperation({ kind: "item", item })} className="min-h-9 rounded-lg px-2 text-left text-sm hover:bg-muted">{t.common.edit}</button><button type="button" onClick={() => { setHistoryItem(item); setMovementPage(1); setView("movements"); }} className="min-h-9 rounded-lg px-2 text-left text-sm hover:bg-muted">{x.inventoryHistory}</button><button type="button" onClick={() => setOperation({ kind: "archive", item })} className="min-h-9 rounded-lg px-2 text-left text-sm text-destructive hover:bg-destructive/10">{x.archiveItem}</button></div></details>
+                  </div></div>
+                </li>;
+              })}
+            </ul>
+          </>}
           {(itemPage > 1 || products.hasMore) && <Pager page={itemPage} hasMore={products.hasMore} onChange={setItemPage} />}
         </> : <RequestState result={products} onRetry={refresh} />}
       </> : <>
         {historyItem && <p className="px-4 py-3 text-sm font-semibold">{historyItem.name}</p>}
+        <div className="flex flex-wrap gap-2 border-b border-border-subtle bg-subtle/40 px-4 py-3">
+          <label className={ownerField}>{locale === "es" ? "Período" : "Período"}
+            <Select value={movementPeriod} onValueChange={(value) => setMovementPeriod((value ?? "30") as "all" | "30" | "90")}>
+              <SelectTrigger className={ownerControl + " min-w-36"}><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="30">{locale === "es" ? "Últimos 30 días" : "Últimos 30 dias"}</SelectItem><SelectItem value="90">{locale === "es" ? "Últimos 90 días" : "Últimos 90 dias"}</SelectItem><SelectItem value="all">{locale === "es" ? "Todo el período" : "Todo o período"}</SelectItem></SelectContent>
+            </Select>
+          </label>
+          <label className={ownerField}>{locale === "es" ? "Tipo" : "Tipo"}
+            <Select value={movementType || "all"} onValueChange={(value) => setMovementType((value === "all" ? "" : value) as InventoryMovement["movementType"] | "")}>
+              <SelectTrigger className={ownerControl + " min-w-44"}><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value="all">{locale === "es" ? "Todos los tipos" : "Todos os tipos"}</SelectItem>{(["PURCHASE_IN", "SALE_OUT", "COLLABORATOR_WITHDRAWAL", "INTERNAL_CONSUMPTION", "ADJUSTMENT"] as const).map((type) => <SelectItem key={type} value={type}>{x.movements[type]}</SelectItem>)}</SelectContent>
+            </Select>
+          </label>
+        </div>
         {movements ? <>
-          {!movements.items.length ? <p className="p-4 text-sm text-ink-muted">{f.noDataPeriod}</p> :
+          {!visibleMovements.length ? <p className="p-4 text-sm text-ink-muted">{f.noDataPeriod}</p> :
             <ul className="divide-y divide-border-subtle text-sm">
-              {movements.items.map((entry) => <li key={entry.id}
-                className="grid gap-3 px-4 py-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] sm:items-center">
+              {visibleMovements.map((entry) => <li key={entry.id}
+                className="grid gap-3 px-4 py-2.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] sm:items-center">
                 <div className="min-w-0">
-                  <p className="break-words font-semibold">{entry.itemName}</p>
+                  <p className="flex items-center gap-2 break-words font-semibold">{entry.stockDelta > 0 ? <ArrowDownToLine className="size-4 shrink-0 text-ink-secondary" aria-hidden="true" /> : entry.stockDelta < 0 ? <ArrowUpFromLine className="size-4 shrink-0 text-ink-secondary" aria-hidden="true" /> : <MoreHorizontal className="size-4 shrink-0 text-ink-secondary" aria-hidden="true" />}{entry.itemName}</p>
                   <p className="text-xs text-ink-secondary">
                     {x.movements[entry.movementType]} · {formatDate.format(new Date(entry.occurredOn))}
                     {entry.collaboratorName && " · " + entry.collaboratorName}
                     {entry.paymentMethod && " · " + f.paymentMethods[entry.paymentMethod]}
                   </p>
-                  {entry.financeReferenceType && <p className="text-xs text-accent">{x.stockFinanceLink}</p>}
+                  {entry.financeReferenceType && <p className="text-xs text-ink-secondary">{x.stockFinanceLink}</p>}
                   {entry.notes && <p className="break-words text-xs text-ink-muted">{entry.notes}</p>}
                 </div>
                 <p className="whitespace-nowrap text-xs tabular-nums"><strong>{entry.stockDelta > 0 ? "+" : ""}{number.format(entry.stockDelta)}</strong>
