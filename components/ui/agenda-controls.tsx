@@ -115,8 +115,8 @@ export function AgendaProfessionalFilter({ people, value, onChange }: {
   </div>;
 }
 
-export function AgendaDialog({ title, children, footer, onClose, centered = false, closeDisabled = false, wide = false }: {
-  title: string; children: ReactNode; footer?: ReactNode; onClose: () => void; centered?: boolean; closeDisabled?: boolean; wide?: boolean;
+export function AgendaDialog({ title, children, footer, onClose, centered = false, closeDisabled = false, wide = false, fixedBody = false }: {
+  title: string; children: ReactNode; footer?: ReactNode; onClose: () => void; centered?: boolean; closeDisabled?: boolean; wide?: boolean; fixedBody?: boolean;
 }) {
   const { t } = useLocale();
   const { mode, palette } = useTheme();
@@ -124,13 +124,13 @@ export function AgendaDialog({ title, children, footer, onClose, centered = fals
     <Dialog.Portal>
       <Dialog.Backdrop className="motion-dialog-backdrop fixed inset-0 z-60 bg-black/50 backdrop-blur-xs" />
       <Dialog.Popup data-palette={palette} data-theme={mode} className={`${mode === "dark" ? "dark" : ""} fixed z-60 flex flex-col overflow-hidden border border-border-subtle bg-surface text-ink shadow-2xl outline-none ${centered
-        ? `motion-dialog-panel top-1/2 left-1/2 max-h-[90dvh] w-[90vw] ${wide ? "max-w-[860px]" : "max-w-2xl"} -translate-x-1/2 -translate-y-1/2 rounded-2xl`
-        : `motion-sheet-panel inset-x-0 bottom-0 max-h-[94dvh] w-full rounded-t-2xl sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-[calc(100%-2rem)] ${wide ? "sm:max-w-[860px]" : "sm:max-w-2xl"} sm:-translate-1/2 sm:rounded-2xl`}`}>
+        ? `motion-dialog-panel top-1/2 left-1/2 ${fixedBody ? "h-[min(40rem,90dvh)] w-[90vw] max-w-[760px]" : `max-h-[90dvh] w-[90vw] ${wide ? "max-w-[860px]" : "max-w-2xl"}`} -translate-x-1/2 -translate-y-1/2 rounded-2xl`
+        : `motion-sheet-panel inset-x-0 bottom-0 ${fixedBody ? "h-[min(94dvh,40rem)]" : "max-h-[94dvh]"} w-full rounded-t-2xl sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-[calc(100%-2rem)] ${fixedBody ? "sm:h-[min(40rem,90dvh)] sm:max-w-[760px]" : `${wide ? "sm:max-w-[860px]" : "sm:max-w-2xl"}`} sm:-translate-1/2 sm:rounded-2xl`}`}>
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border-subtle px-5 py-4">
           <Dialog.Title className="text-title-sm font-semibold text-ink">{title}</Dialog.Title>
           <Dialog.Close aria-label={t.common.close} disabled={closeDisabled} className="grid min-h-11 min-w-11 shrink-0 cursor-pointer place-items-center rounded-xl text-ink-secondary hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed data-disabled:cursor-not-allowed sm:size-9 sm:min-h-9 sm:min-w-9"><X size={18} aria-hidden="true" /></Dialog.Close>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5">{children}</div>
+        <div className={`min-h-0 flex-1 overscroll-contain p-5 ${fixedBody ? "overflow-hidden" : "overflow-y-auto"}`}>{children}</div>
         {footer && (
           <div className="shrink-0 border-t border-border-subtle bg-surface px-5 py-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:pb-3.5">
             {footer}

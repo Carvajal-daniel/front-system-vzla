@@ -5,15 +5,13 @@ import type { FormEvent } from "react";
 import {
   Ban,
   CalendarDays,
-  CheckCircle2,
   Crown,
-  Flame,
   Info,
   LoaderCircle,
   ChevronDown,
   Plus,
+  Search,
   ShieldAlert,
-  MessageSquareText,
   UserPlus,
   Users,
   X,
@@ -24,6 +22,7 @@ import { ApiError, apiRequest } from "@/lib/api-client";
 import { agendaMonth, shiftAgendaDay } from "@/lib/agenda";
 import {
   formatNationalPhoneDisplay,
+  formatDateTimeInTimezone,
   formatPhoneToE164,
   formatPriceFromCents,
   formatTimeInTimezone,
@@ -47,7 +46,7 @@ import { useCompanySettings } from "@/lib/use-company-settings";
 import type { ClubSubscription } from "@/lib/online-payments";
 import { AgendaBlockForm } from "./agenda-block-form";
 import { AgendaMonthGrid } from "./agenda-calendar";
-import { AgendaDialog, AgendaSelect } from "./agenda-controls";
+import { AgendaDialog, AgendaSelect, ProfessionalAvatar } from "./agenda-controls";
 
 const field =
   "min-h-10 w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-sm text-ink outline-none focus-visible:border-accent";
@@ -126,6 +125,7 @@ export function AgendaEditor({
   const [activeTab, setActiveTab] = useState<AgendaEditorTab>(
     appointment ? "appointment" : initialTab,
   );
+  const [appointmentStep, setAppointmentStep] = useState<1 | 2 | 3>(1);
 
   // ==========================================
   // ESTADOS DA ABA 1: NOVO AGENDAMENTO
@@ -159,6 +159,9 @@ export function AgendaEditor({
     Boolean(notes || isRecurring || !sendWhatsAppReminder),
   );
   const [isClientDropdownOpen, setIsClientDropdownOpen] = useState(false);
+  const [serviceQuery, setServiceQuery] = useState("");
+  const [servicePickerOpen, setServicePickerOpen] = useState(false);
+  const [additionalPickerOpen, setAdditionalPickerOpen] = useState(false);
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
   const [phoneValidationError, setPhoneValidationError] = useState("");
   const phoneInputRef = useRef<HTMLInputElement>(null);
@@ -270,8 +273,12 @@ export function AgendaEditor({
   const { start, end } = agendaMonth(month);
   const from = start < today ? today : start;
   const to = shiftAgendaDay(end, -1);
-  const availabilityKey = `${serviceId}/${personId}/${from}/${to}/${refreshAvailability}`;
-  const slotKey = `${serviceId}/${personId}/${date}/${refreshAvailability}`;
+  // Inclui a duração total consolidada (serviço principal + adicionais) na chave e na consulta
+  // para que o modal só exiba horários que passam exatamente pela validação de criação no backend.
+  const effectiveDurationMinutes =
+    !appointment && totalDurationMinutes > 0 ? totalDurationMinutes : undefined;
+  const availabilityKey = `${serviceId}/${personId}/${from}/${to}/${effectiveDurationMinutes ?? 0}/${refreshAvailability}`;
+  const slotKey = `${serviceId}/${personId}/${date}/${effectiveDurationMinutes ?? 0}/${refreshAvailability}`;
   const appointmentId = appointment?.id;
 
   useEffect(() => {
@@ -297,7 +304,14 @@ export function AgendaEditor({
     if (!serviceId || !personId || from > to) return;
     const controller = new AbortController();
     void apiRequest<{ availableDays: string[] }>("/appointments/availability", {
-      query: { serviceId, collaboratorId: personId, from, to, appointmentId },
+      query: {
+        serviceId,
+        collaboratorId: personId,
+        from,
+        to,
+        appointmentId,
+        durationMinutes: effectiveDurationMinutes,
+      },
       signal: controller.signal,
     })
       .then((data) => {
@@ -309,13 +323,19 @@ export function AgendaEditor({
           setAvailability({ key: availabilityKey, failed: true });
       });
     return () => controller.abort();
-  }, [availabilityKey, appointmentId, from, personId, serviceId, to]);
+  }, [availabilityKey, appointmentId, effectiveDurationMinutes, from, personId, serviceId, to]);
 
   useEffect(() => {
     if (!serviceId || !personId || !date) return;
     const controller = new AbortController();
     void apiRequest<PublicAvailabilityResponse>("/appointments/availability", {
-      query: { serviceId, collaboratorId: personId, date, appointmentId },
+      query: {
+        serviceId,
+        collaboratorId: personId,
+        date,
+        appointmentId,
+        durationMinutes: effectiveDurationMinutes,
+      },
       signal: controller.signal,
     })
       .then((data) => {
@@ -325,7 +345,7 @@ export function AgendaEditor({
         if (!controller.signal.aborted) setSlots({ key: slotKey, failed: true });
       });
     return () => controller.abort();
-  }, [appointmentId, date, personId, serviceId, slotKey]);
+  }, [appointmentId, date, effectiveDurationMinutes, personId, serviceId, slotKey]);
 
   const availableDays =
     availability.key === availabilityKey && availability.value
@@ -381,6 +401,15 @@ export function AgendaEditor({
     );
   }, [clubSubscriptions, matchedClientIds]);
 
+  const existingFutureAppointment = useMemo(() => {
+    if (appointment) return null;
+    const now = Date.now();
+    return matchedClients.flatMap((client) => client.futureAppointments ?? [])
+      .filter((visit) => visit.status === "PENDING" || visit.status === "CONFIRMED")
+      .filter((visit) => Date.parse(visit.startsAt) > now)
+      .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))[0] ?? null;
+  }, [appointment, matchedClients]);
+
   const depositEnabled = Boolean(
     settings.onlinePayment?.enabled && (settings.onlinePayment?.depositPercentage ?? 0) > 0,
   );
@@ -390,7 +419,7 @@ export function AgendaEditor({
     !!activeSlots?.some((slot) => Date.parse(slot.startsAt) === Date.parse(time)) &&
     !isClientBlocked &&
     !clientsLoading &&
-    (Boolean(appointment) || isValidInternationalPhone(country, phone));
+    (Boolean(appointment) || (name.trim().length >= 2 && isValidInternationalPhone(country, phone)));
   const isChecking =
     !!serviceId && !!personId && from <= to && availability.key !== availabilityKey;
   const availabilityFailed = availability.key === availabilityKey && availability.failed;
@@ -398,7 +427,7 @@ export function AgendaEditor({
 
   const selectDate = (day: string) => {
     setDate(day);
-    setTime(day && day === initialD ? initialTime ?? "" : "");
+    setTime("");
   };
 
   // Cadastro rápido de novo cliente exigindo telefone válido (mínimo 8 dígitos)
@@ -424,6 +453,19 @@ export function AgendaEditor({
   // ==========================================
   async function submitAppointment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!appointment && appointmentStep < 3) {
+      if (appointmentStep === 1 && (!serviceId || !personId)) {
+        setAppointmentError("Escolha ao menos um serviço e um profissional para continuar.");
+        return;
+      }
+      if (appointmentStep === 2 && !activeSlots?.some((slot) => Date.parse(slot.startsAt) === Date.parse(time))) {
+        setAppointmentError("Escolha uma data e um horário disponível para continuar.");
+        return;
+      }
+      setAppointmentError("");
+      setAppointmentStep((current) => (current === 1 ? 2 : 3));
+      return;
+    }
     if (!canSaveAppointment || savingAppointment || getClientBookingStatus(company.id, clientPhone).isBlocked) return;
     if (!appointment) {
       const cleanDigits = stripNonDigits(phone);
@@ -469,6 +511,7 @@ export function AgendaEditor({
         }
       : {
           serviceId,
+          ...(additionalServiceIds.length > 0 ? { additionalServiceIds } : {}),
           collaboratorId: personId,
           startsAt: time,
           clientName: name.trim(),
@@ -499,16 +542,48 @@ export function AgendaEditor({
       );
       onSaved(saved);
     } catch (failure) {
-      setAppointmentError(
-        failure instanceof ApiError && failure.status === 422
-          ? failure.message
-          : failure instanceof ApiError &&
-              /^Appointment must start on a \d+-minute boundary\.$/.test(failure.message)
-            ? copy.slotBoundary
-            : failure instanceof ApiError && failure.status === 409
-              ? t.common.noAvailableSlotsForDay
-              : t.errors.networkDescription,
-      );
+      if (failure instanceof ApiError) {
+        // Preserva mensagens específicas de regras de negócio (ex.: anti-duplicidade, plano, expediente)
+        // em vez de mascarar qualquer 409 como "Não há horários livres".
+        if (failure.status === 422 || failure.status === 403) {
+          setAppointmentError(failure.message);
+        } else if (/^Appointment must start on a \d+-minute boundary\.$/.test(failure.message)) {
+          setAppointmentError(copy.slotBoundary);
+        } else if (failure.status === 409) {
+          const isGenericSlotConflict =
+            failure.message === "The selected time slot is no longer available for this collaborator.";
+          setAppointmentError(
+            isGenericSlotConflict
+              ? t.common.slotNoLongerAvailable
+              : failure.message || t.common.slotNoLongerAvailable,
+          );
+        } else if (failure.status === 400) {
+          if (failure.message === "Appointment start time must be in the future.") {
+            setAppointmentError("O horário selecionado já passou. Escolha um horário futuro.");
+          } else if (
+            failure.message ===
+            "Requested time falls outside the collaborator's active working hours."
+          ) {
+            setAppointmentError(
+              "O horário escolhido excede o expediente do profissional ou da empresa para a duração total dos serviços.",
+            );
+          } else if (
+            failure.message === "Requested time overlaps with the collaborator's scheduled break."
+          ) {
+            setAppointmentError("O horário escolhido coincide com o intervalo de descanso do profissional.");
+          } else if (
+            failure.message === "Requested time overlaps with an active schedule block."
+          ) {
+            setAppointmentError("O horário escolhido coincide com um bloqueio ativo na agenda.");
+          } else {
+            setAppointmentError(failure.message || t.errors.networkDescription);
+          }
+        } else {
+          setAppointmentError(failure.message || t.errors.networkDescription);
+        }
+      } else {
+        setAppointmentError(t.errors.networkDescription);
+      }
       setTime("");
       setRefreshAvailability((value) => value + 1);
     } finally {
@@ -572,55 +647,45 @@ export function AgendaEditor({
       : activeTab === "block"
         ? t.owner.newBlock
         : "Fila de Espera";
+  const canContinue = appointmentStep === 1
+    ? Boolean(serviceId && personId)
+    : appointmentStep === 2
+      ? Boolean(date && activeSlots?.some((slot) => Date.parse(slot.startsAt) === Date.parse(time)))
+      : canSaveAppointment;
+  const requestClose = () => {
+    const hasEnteredData = Boolean(serviceId || personId || date || name || phone || additionalServiceIds.length);
+    if (activeTab === "appointment" && !appointment && hasEnteredData && !window.confirm("Descartar os dados deste agendamento?")) return;
+    onClose();
+  };
 
   return (
     <AgendaDialog
       title={dialogTitle}
       closeDisabled={savingAppointment || savingBlock || savingWaitlist}
       wide
+      fixedBody={!appointment && activeTab === "appointment"}
       footer={activeTab === "appointment" ? (
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-            {!appointment && !activeClientSubscription && depositEnabled && (
-              <p className="flex items-center gap-1.5 text-xs text-ink-secondary">
-                <Info aria-hidden="true" size={14} className="shrink-0 text-accent" />
-                <span>Sinal de {depositPercentage}% · VIP isento</span>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 flex-1">
+            {!appointment && (selectedServices.length > 0 || personId || date || time) && (
+              <p className="truncate text-xs text-ink-secondary" title={`${selectedServices.length} ${selectedServices.length === 1 ? "serviço" : "serviços"} · ${totalDurationMinutes} min · ${collaborators.find((person) => person.id === personId)?.name ?? ""} · ${date ? `${date.slice(8, 10)}/${date.slice(5, 7)}` : ""} ${time ? formatTimeInTimezone(time, company.timezone, locale) : ""} · ${formatPriceFromCents(totalPriceInCents, locale, company.currency)}`}>
+                {selectedServices.length ? `${selectedServices.length} ${selectedServices.length === 1 ? "serviço" : "serviços"} · ${totalDurationMinutes} min · ` : ""}{personId ? `${collaborators.find((person) => person.id === personId)?.name ?? ""}` : ""}{date ? ` · ${date.slice(8, 10)}/${date.slice(5, 7)}` : ""}{time ? ` ${formatTimeInTimezone(time, company.timezone, locale)}` : ""}{selectedServices.length ? ` · ${formatPriceFromCents(totalPriceInCents, locale, company.currency)}` : ""}
               </p>
             )}
-            {!appointment && (
-              <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-ink">
-                <input
-                  type="checkbox"
-                  className="size-4 cursor-pointer accent-accent"
-                  checked={confirmed}
-                  onChange={(event) => setConfirmed(event.target.checked)}
-                />
-                {t.owner.createAsConfirmed}
-              </label>
-            )}
           </div>
-          <div className="flex shrink-0 justify-end gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={savingAppointment}
-              className="min-h-10 cursor-pointer rounded-xl px-4 text-sm font-medium text-ink-secondary hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed"
-            >
-              {t.common.cancel}
-            </button>
-            <button
-              type="submit"
-              form="agenda-appointment-form"
-              disabled={savingAppointment || !canSaveAppointment}
-              className="flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent px-5 text-sm font-semibold text-accent-ink transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-55"
-            >
-              {savingAppointment && <LoaderCircle size={16} className="animate-spin" />}
-              {t.common.save}
-            </button>
+          <div className="flex shrink-0 items-center justify-end gap-2">
+            {!appointment && appointmentStep > 1 && <button type="button" onClick={() => { setAppointmentError(""); setAppointmentStep((current) => current === 3 ? 2 : 1); }} className="min-h-10 cursor-pointer rounded-xl px-4 text-sm font-medium text-ink-secondary hover:bg-subtle focus-visible:outline-2 focus-visible:outline-accent">Voltar</button>}
+            {!appointment && appointmentStep < 3 ? (
+              <button type="submit" form="agenda-appointment-form" disabled={!canContinue || savingAppointment} className="min-h-10 cursor-pointer rounded-xl bg-accent px-5 text-sm font-semibold text-accent-ink hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-55">Continuar</button>
+            ) : (
+              <button type="submit" form="agenda-appointment-form" disabled={savingAppointment || !canSaveAppointment} className="flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent px-5 text-sm font-semibold text-accent-ink transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-55">
+                {savingAppointment && <LoaderCircle size={16} className="animate-spin" />}{t.common.save}
+              </button>
+            )}
           </div>
         </div>
       ) : undefined}
-      onClose={onClose}
+      onClose={requestClose}
     >
       {/* Abas superiores 3 em 1 (apenas quando não é reprogramação direta) */}
       {!appointment && (
@@ -678,8 +743,30 @@ export function AgendaEditor({
       {/* ABA 1: NOVO AGENDAMENTO */}
       {/* ========================================================= */}
       {activeTab === "appointment" && (
-        <form id="agenda-appointment-form" onSubmit={submitAppointment} className="grid gap-3 md:grid-cols-2">
-          <div className="space-y-3">
+        <form id="agenda-appointment-form" noValidate onSubmit={submitAppointment} className="flex min-h-[400px] flex-col gap-3" onKeyDown={(event) => {
+          if (event.key === "Enter" && event.target instanceof HTMLElement && event.target.tagName !== "TEXTAREA" && !(event.target instanceof HTMLButtonElement)) {
+            event.preventDefault();
+            if (appointmentStep === 1 && serviceId && personId) setAppointmentStep(2);
+            else if (appointmentStep === 2 && date && activeSlots?.some((slot) => Date.parse(slot.startsAt) === Date.parse(time))) setAppointmentStep(3);
+            else if (appointmentStep === 3) (event.currentTarget as HTMLFormElement).requestSubmit();
+          }
+        }}>
+          {!appointment && <nav aria-label="Etapas do agendamento" className="flex shrink-0 items-center justify-center gap-2 text-xs">
+            {["Serviço", "Data e horário", "Cliente"].map((label, index) => {
+              const step = (index + 1) as 1 | 2 | 3;
+                const completed = step === 1 ? Boolean(serviceId && personId) : step === 2 ? Boolean(date && activeSlots?.some((slot) => Date.parse(slot.startsAt) === Date.parse(time))) : false;
+              return <div key={label} className="flex items-center gap-2">
+                {index > 0 && <span aria-hidden="true" className="h-px w-5 bg-border-subtle sm:w-10" />}
+                <button type="button" disabled={!completed && appointmentStep !== step} aria-current={appointmentStep === step ? "step" : undefined} onClick={() => setAppointmentStep(step)} className={`flex items-center gap-1.5 rounded-lg px-2 py-1.5 font-medium focus-visible:outline-2 focus-visible:outline-accent ${appointmentStep === step ? "bg-accent-soft text-accent" : completed ? "cursor-pointer text-ink" : "text-ink-muted"}`}>
+                  <span className={`grid size-5 place-items-center rounded-full border text-[11px] ${appointmentStep === step ? "border-accent bg-accent text-accent-ink" : completed ? "border-accent bg-accent text-accent-ink" : "border-border-strong"}`}>{completed ? "✓" : step}</span><span>{label}</span>
+                </button>
+              </div>;
+            })}
+          </nav>}
+          {appointmentStep === 3 && existingFutureAppointment && <div role="status" className="rounded-xl border border-border-subtle bg-subtle px-3 py-2 text-xs text-ink-secondary">
+            ⚠️ Este cliente já possui um agendamento ativo em {formatDateTimeInTimezone(existingFutureAppointment.startsAt, company.timezone, locale)} com {collaborators.find((person) => person.id === existingFutureAppointment.collaboratorId)?.name ?? "um profissional"}. Ao salvar, o agendamento anterior será cancelado automaticamente.
+          </div>}
+          <div hidden={!appointment && appointmentStep !== 1} className="space-y-3">
             {appointment ? (
               <div>
                 <p className="text-xs font-semibold text-ink-secondary">
@@ -689,107 +776,42 @@ export function AgendaEditor({
               </div>
             ) : (
               <div className="space-y-2">
-                <AgendaSelect
-                  label={t.booking.stepService}
-                  placeholder={copy.pickService}
-                  value={serviceId}
-                  options={services
-                    .filter((service) => service.active)
-                    .map((service) => ({
-                      value: service.id,
-                      label: `${service.name} · ${formatPriceFromCents(service.priceInCents, locale, company.currency)}`,
-                    }))}
-                  onChange={(value) => {
-                    setServiceId(value);
-                    if (!initialPersonId) setPersonId("");
-                    if (!initialDate) selectDate("");
-                  }}
-                  disabled={savingAppointment}
-                />
+                <div className="relative space-y-1.5">
+                  <label htmlFor="agenda-service-search" className="block text-xs font-semibold text-ink-secondary">Serviço</label>
+                  <div className="flex min-h-10 items-center gap-2 rounded-xl border border-border-subtle bg-surface px-3 focus-within:border-accent">
+                    <Search aria-hidden="true" size={15} className="shrink-0 text-ink-muted" />
+                    <input id="agenda-service-search" role="combobox" aria-expanded={servicePickerOpen} aria-controls="agenda-service-options" aria-autocomplete="list" autoComplete="off" value={servicePickerOpen ? serviceQuery : services.find((service) => service.id === serviceId)?.name ?? serviceQuery} onFocus={() => { setServiceQuery(""); setServicePickerOpen(true); }} onChange={(event) => { setServiceQuery(event.target.value); setServicePickerOpen(true); }} onKeyDown={(event) => { if (event.key === "Escape") setServicePickerOpen(false); if (event.key === "Enter" && servicePickerOpen) { event.preventDefault(); event.stopPropagation(); const first = services.filter((service) => service.active && service.name.toLocaleLowerCase(locale).includes(serviceQuery.toLocaleLowerCase(locale)))[0]; if (first) { if (time) toast.info("O horário será recalculado para o serviço escolhido."); setTime(""); setServiceId(first.id); setServicePickerOpen(false); } } }} disabled={savingAppointment} placeholder={serviceId ? "Buscar outro serviço…" : "Buscar serviço…"} className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-ink-muted" />
+                    <ChevronDown aria-hidden="true" size={15} className="text-ink-muted" />
+                  </div>
+                  {servicePickerOpen && <ul id="agenda-service-options" role="listbox" className="absolute inset-x-0 top-full z-30 mt-1 max-h-40 overflow-y-auto rounded-xl border border-border-subtle bg-surface p-1 shadow-xl">
+                  {services.filter((service) => service.active && service.name.toLocaleLowerCase(locale).includes(serviceQuery.toLocaleLowerCase(locale))).map((service) => <li key={service.id} role="option" aria-selected={service.id === serviceId}><button type="button" onClick={() => { if (time) toast.info("O horário será recalculado para o serviço escolhido."); setTime(""); setServiceId(service.id); setServicePickerOpen(false); setServiceQuery(""); if (!initialPersonId) setPersonId(""); }} className="flex min-h-9 w-full items-center justify-between rounded-lg px-2 text-left text-xs hover:bg-subtle focus-visible:outline-2 focus-visible:outline-accent"><span>{service.name}</span><span className="text-ink-secondary">{formatPriceFromCents(service.priceInCents, locale, company.currency)}</span></button></li>)}
+                    {!services.some((service) => service.active && service.name.toLocaleLowerCase(locale).includes(serviceQuery.toLocaleLowerCase(locale))) && <li className="px-2 py-2 text-xs text-ink-secondary">Nenhum serviço encontrado.</li>}
+                  </ul>}
+                </div>
 
                 {/* Opção de Múltiplos Serviços Adicionais */}
-                {serviceId && services.filter((s) => s.active && s.id !== serviceId).length > 0 && (
-                  <div className="rounded-xl border border-border-subtle/80 bg-canvas/30 p-2.5">
-                    <p className="text-xs font-semibold text-ink-secondary mb-1.5">
-                      + Adicionar serviços complementares:
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {services
-                        .filter((s) => s.active && s.id !== serviceId)
-                        .map((extra) => {
-                          const isSelected = additionalServiceIds.includes(extra.id);
-                          return (
-                            <button
-                              key={extra.id}
-                              type="button"
-                              onClick={() => {
-                                setAdditionalServiceIds((prev) =>
-                                  isSelected
-                                    ? prev.filter((id) => id !== extra.id)
-                                    : [...prev, extra.id],
-                                );
-                              }}
-                              className={`cursor-pointer rounded-lg px-2 py-1 text-xs font-medium transition-colors border ${
-                                isSelected
-                                  ? "border-accent bg-accent/15 text-accent font-semibold"
-                                  : "border-border-subtle bg-surface text-ink-secondary hover:text-ink"
-                              }`}
-                            >
-                              {isSelected ? "✓ " : "+ "}
-                              {extra.name} ({formatPriceFromCents(extra.priceInCents, locale, company.currency)})
-                            </button>
-                          );
-                        })}
-                    </div>
-                  </div>
-                )}
+                {serviceId && <div className="space-y-2">
+                  <button type="button" aria-expanded={additionalPickerOpen} onClick={() => setAdditionalPickerOpen((open) => !open)} className="min-h-8 rounded-lg px-2 text-xs font-medium text-ink-secondary hover:bg-subtle focus-visible:outline-2 focus-visible:outline-accent"><Plus size={14} className="mr-1 inline" />Adicionar outro serviço</button>
+                  {additionalPickerOpen && <div className="max-h-28 overflow-y-auto rounded-xl border border-border-subtle bg-surface p-1">{services.filter((service) => service.active && service.id !== serviceId).map((extra) => <label key={extra.id} className="flex min-h-8 cursor-pointer items-center gap-2 rounded-lg px-2 text-xs hover:bg-subtle"><input type="checkbox" checked={additionalServiceIds.includes(extra.id)} onChange={(event) => { if (time) toast.info("O horário será recalculado para a duração total dos serviços."); setTime(""); setAdditionalServiceIds((prev) => event.target.checked ? [...prev, extra.id] : prev.filter((id) => id !== extra.id)); }} className="size-4 accent-accent" /><span className="min-w-0 flex-1 truncate">{extra.name}</span><span className="text-ink-secondary">{formatPriceFromCents(extra.priceInCents, locale, company.currency)}</span></label>)}</div>}
+                  {selectedServices.length > 1 && <div className="flex flex-wrap gap-1.5">{selectedServices.slice(1).map((service) => <span key={service.id} className="inline-flex items-center gap-1 rounded-full border border-border-subtle bg-subtle px-2 py-1 text-xs text-ink">{service.name} · {formatPriceFromCents(service.priceInCents, locale, company.currency)} · {service.durationMinutes} min<button type="button" aria-label={`Remover ${service.name}`} onClick={() => setAdditionalServiceIds((prev) => prev.filter((id) => id !== service.id))} className="rounded-full p-0.5 text-ink-secondary hover:text-ink"><X size={12} /></button></span>)}</div>}
+                </div>}
               </div>
             )}
 
-            <AgendaSelect
-              label={copy.professional}
-              placeholder={copy.pickProfessional}
-              value={personId}
-              options={people.map((person) => ({
-                value: person.id,
-                label: person.name,
-                person,
-              }))}
-              onChange={(value) => {
-                setPersonId(value);
-                if (!initialDate) selectDate("");
-              }}
-              disabled={savingAppointment || !serviceId || links.key !== serviceId}
-            />
+            <div className="space-y-1.5"><p className="text-xs font-semibold text-ink-secondary">{copy.professional}</p><div role="radiogroup" aria-label={copy.professional} className="flex min-h-10 items-center gap-2 overflow-x-auto pb-1">{people.map((person) => <button key={person.id} type="button" role="radio" aria-checked={personId === person.id} onClick={() => { if (time) toast.info("O horário será recalculado para o profissional escolhido."); setTime(""); setPersonId(person.id); }} disabled={savingAppointment || !serviceId || links.key !== serviceId} className={`flex shrink-0 items-center gap-2 rounded-full border px-2.5 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50 ${personId === person.id ? "border-accent bg-accent-soft text-accent" : "border-border-subtle bg-surface text-ink-secondary hover:bg-subtle"}`}><ProfessionalAvatar person={person} className="size-6" />{person.name}</button>)}</div></div>
           </div>
 
-          {selectedRange && (
-            <p className="md:col-span-2 rounded-xl bg-blue-500/10 px-3 py-2 text-sm text-ink">
-              Intervalo selecionado · {formatTimeInTimezone(selectedRange.start, company.timezone, locale)}–{formatTimeInTimezone(selectedRange.end, company.timezone, locale)}
-            </p>
-          )}
-
-          {/* Resumo acumulado de serviços, duração e valor */}
-          {selectedServices.length > 0 && (
-            <div className="md:col-span-2 flex items-center justify-between rounded-xl bg-accent-soft/30 px-3 py-2 text-xs text-ink border border-accent/20">
-              <span className="font-medium">
-                {selectedServices.length} {selectedServices.length === 1 ? "serviço" : "serviços"} · Duração: {totalDurationMinutes} min
-              </span>
-              <span className="font-bold text-accent">
-                Total: {formatPriceFromCents(totalPriceInCents, locale, company.currency)}
-              </span>
-            </div>
-          )}
-
-          {links.key === serviceId && links.failed && (
+          {links.key === serviceId && links.failed && appointmentStep === 1 && (
             <p role="alert" className="md:col-span-2 text-xs text-[var(--status-danger-ink)]">
               {t.errors.networkDescription}
             </p>
           )}
 
           {/* Grid do Mês e Horários Disponíveis */}
-          <div className="min-w-0 rounded-xl border border-border-subtle bg-subtle/40 p-2.5">
-            <div className="mx-auto w-full max-w-58">
+          <div hidden={!appointment && appointmentStep !== 2} className="grid min-h-0 flex-1 grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+          {selectedRange && <p className="md:col-span-2 rounded-lg bg-subtle px-3 py-1.5 text-xs text-ink-secondary">Intervalo selecionado · {formatTimeInTimezone(selectedRange.start, company.timezone, locale)}–{formatTimeInTimezone(selectedRange.end, company.timezone, locale)}</p>}
+          <div className="min-w-0 rounded-xl border border-border-subtle bg-surface p-2.5">
+            <div className="mx-auto w-full max-w-72">
               <AgendaMonthGrid
                 month={month}
                 selected={date}
@@ -805,7 +827,8 @@ export function AgendaEditor({
                 onSelect={selectDate}
               />
             </div>
-            <div className="mt-2 min-w-0 space-y-2 border-t border-border-subtle pt-2">
+          </div>
+            <div className="min-w-0 space-y-2 rounded-xl border border-border-subtle bg-surface p-3">
               <p className="text-xs font-semibold text-ink-secondary">
                 {t.common.availableSlotsLabel}{date ? ` · ${date.slice(8, 10)}/${date.slice(5, 7)}` : ""}
               </p>
@@ -826,12 +849,14 @@ export function AgendaEditor({
                   {t.common.retry}
                 </button>
               ) : !date ? (
-                <p className="text-xs text-ink-secondary">
-                  {availableDays.size ? copy.pickDate : copy.noAvailability}
-                </p>
+                <p className="text-xs text-ink-secondary">Escolha uma data</p>
               ) : activeSlots?.length ? (
-                <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
-                  {activeSlots.map((slot) => (
+                <div className="max-h-64 space-y-2 overflow-y-auto">{(locale === "es" ? ["Mañana", "Tarde", "Noche"] as const : ["Manhã", "Tarde", "Noite"] as const).map((period, periodIndex) => {
+                  const periodSlots = activeSlots.filter((slot) => {
+                    const hour = Number(formatTimeInTimezone(slot.startsAt, company.timezone, locale).slice(0, 2));
+                    return periodIndex === 0 ? hour < 12 : periodIndex === 1 ? hour >= 12 && hour < 18 : hour >= 18;
+                  });
+                  return periodSlots.length > 0 && <section key={period}><h3 className="mb-1 text-xs font-semibold text-ink-secondary">{period}</h3><div className="grid grid-cols-4 gap-1.5">{periodSlots.map((slot) => (
                     <button
                       key={slot.startsAt}
                       type="button"
@@ -846,14 +871,15 @@ export function AgendaEditor({
                     >
                       {formatTimeInTimezone(slot.startsAt, company.timezone, locale)}
                     </button>
-                  ))}
-                </div>
+                  ))}</div></section>;
+                })}</div>
               ) : (
-                <p className="text-xs text-ink-secondary">{copy.noSlots}</p>
+                <div className="space-y-2"><p className="text-xs text-ink-secondary">{copy.noSlots}</p><button type="button" disabled={!Array.from(availableDays).some((day) => day > (date || today))} onClick={() => { const next = Array.from(availableDays).filter((day) => day > (date || today)).sort()[0]; if (next) { setMonth(next); selectDate(next); } }} className="text-xs font-medium text-accent underline disabled:text-ink-muted">Ver próximo dia livre</button><button type="button" onClick={() => { setWaitClientName(name); setWaitClientPhone(phone); setWaitCountry(country); setWaitServiceId(serviceId); setWaitCollaboratorId(personId); setActiveTab("waitlist"); }} className="block text-xs font-medium text-accent underline">Entrar na fila de espera</button></div>
               )}
             </div>
           </div>
 
+          <div hidden={!appointment && appointmentStep !== 3} className="min-h-0 flex-1 space-y-2 overflow-y-auto">
           {isClientBlocked && (
             <div role="alert" className="md:col-span-2 flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs font-semibold text-rose-700 dark:text-rose-300">
               <ShieldAlert aria-hidden="true" size={18} className="shrink-0" />
@@ -861,7 +887,7 @@ export function AgendaEditor({
             </div>
           )}
           {pendingDebt > 0 && (
-            <div role="status" className="md:col-span-2 flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs font-semibold text-amber-800 dark:text-amber-300">
+            <div role="status" className="inline-flex items-center gap-1.5 rounded-full border border-destructive/30 bg-destructive/10 px-2.5 py-1 text-xs font-medium text-destructive">
               <Info aria-hidden="true" size={18} className="shrink-0" />
               <span>{locale === "es" ? "Saldo pendiente" : "Saldo devedor"} · {formatPriceFromCents(pendingDebt, locale, company.currency)}</span>
             </div>
@@ -869,7 +895,7 @@ export function AgendaEditor({
           {!appointment && availableLoyaltyRewards.length > 0 && (
             <div
               role="status"
-              className="md:col-span-2 space-y-2 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200"
+              className="space-y-2 rounded-xl border border-border-subtle bg-subtle p-3 text-xs text-ink"
             >
               <p className="font-semibold">
                 🎁 Cliente possui {availableLoyaltyRewards.length} prêmio
@@ -893,17 +919,16 @@ export function AgendaEditor({
           )}
 
           {!appointment && activeClientSubscription && (
-            <div role="status" className="md:col-span-2 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+            <div role="status" className="inline-flex items-center gap-1.5 rounded-full border border-accent/30 bg-accent-soft px-2.5 py-1 text-xs font-medium text-accent">
               <Crown aria-hidden="true" size={16} className="shrink-0" />
-              <span>
-                Assinante Clube VIP{activeClientSubscription.planName ? ` (${activeClientSubscription.planName})` : ""} — Isento de sinal em qualquer serviço.
-              </span>
+              <span>Clube VIP{activeClientSubscription.planName ? ` · ${activeClientSubscription.planName}` : ""} · sem sinal</span>
             </div>
           )}
           {!appointment && (
             <>
 
-              <div className="md:col-span-1 grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-2">
+                {selectedServices.length > 0 && <section className="rounded-xl border border-border-subtle bg-surface p-3 sm:col-span-2" aria-label="Resumo do agendamento"><p className="text-xs font-semibold text-ink">{selectedServices.map((service) => service.name).join(" + ")} · {collaborators.find((person) => person.id === personId)?.name ?? ""}</p><div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary"><span>{date ? formatDateTimeInTimezone(time || `${date}T12:00:00`, company.timezone, locale) : "Data e horário pendentes"} · {totalDurationMinutes} min</span><strong className="text-ink">{formatPriceFromCents(totalPriceInCents, locale, company.currency)}</strong></div>{!activeClientSubscription && depositEnabled && <p className="mt-1 text-xs text-ink-secondary">Sinal de {depositPercentage}% para confirmar</p>}</section>}
                 <div className="relative space-y-1.5 text-xs font-semibold text-ink-secondary" onBlur={(event) => {
                   if (!event.currentTarget.contains(event.relatedTarget)) setIsClientDropdownOpen(false);
                 }}>
@@ -1097,7 +1122,7 @@ export function AgendaEditor({
                   {isLessThanSixHours && (
                     <p className="text-xs font-medium text-amber-500 pl-6 flex items-center gap-1">
                       <Info className="size-3 shrink-0" />
-                      Apenas com 6 horas de antecedência!
+                      Requer 6h de antecedência.
                     </p>
                   )}
                 </div>
@@ -1106,6 +1131,8 @@ export function AgendaEditor({
               </details>
             </>
           )}
+
+          {!appointment && <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-medium text-ink"><input type="checkbox" className="size-4 accent-accent" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />{t.owner.createAsConfirmed}</label>}
 
           {isStartedAppointment && (
             <div className="md:col-span-2 space-y-1.5 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3">
@@ -1135,12 +1162,13 @@ export function AgendaEditor({
 
           {appointmentError && (
             <p
-              className="md:col-span-2 rounded-xl bg-[var(--status-danger-bg)] p-3 text-xs text-[var(--status-danger-ink)]"
+              className="text-xs text-destructive"
               role="alert"
             >
               {appointmentError}
             </p>
           )}
+          </div>
 
         </form>
       )}
