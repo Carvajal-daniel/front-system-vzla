@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { FormEvent, InputHTMLAttributes, ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Building2, CalendarClock, Users, KeyRound, Palette, Copy, QrCode, Bell, Package, Link2, Check, ChevronRight, Eye, EyeOff } from "lucide-react";
+import { Building2, CalendarClock, Users, KeyRound, Palette, Copy, QrCode, Bell, Package, Link2, Check, Eye, EyeOff, Bot, Crown } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, apiRequest } from "@/lib/api-client";
 import { companyWeekday } from "@/lib/agenda";
@@ -40,6 +40,15 @@ const settingsAreas = [
   { id: "appearance", pt: "Aparência", es: "Apariencia", description: "Tema, idioma, paleta e notificações", descriptionEs: "Tema, idioma, paleta y notificaciones", Icon: Palette },
 ] as const;
 type SettingsAreaId = (typeof settingsAreas)[number]["id"];
+const settingsNavigationGroups = [
+  { pt: "Negócio", es: "Negocio", areaIds: ["company", "hours", "online"], links: [] },
+  { pt: "Relacionamento", es: "Relación", areaIds: ["clients", "communication", "packages"], links: [
+    { pt: "WhatsApp & IA", es: "WhatsApp e IA", href: "/owner/settings/whatsapp", Icon: Bot },
+  ] },
+  { pt: "Conta", es: "Cuenta", areaIds: ["security", "appearance"], links: [
+    { pt: "Meu plano", es: "Mi plan", href: "/owner/meu-plano", Icon: Crown },
+  ] },
+] as const;
 type SettingsTab = "company" | "region" | "link" | "rules" | "payment" | "clients" | "survey";
 const legacySettingsTabs: Record<string, { area: SettingsAreaId; tab?: SettingsTab }> = {
   company: { area: "company", tab: "company" }, region: { area: "company", tab: "region" },
@@ -166,29 +175,51 @@ export function SettingsPanel() {
     case "appearance": areaContent = <AppearancePanel />; break;
   }
   const activeAreaInfo = settingsAreas.find((item) => item.id === area)!;
+  const ActiveAreaIcon = activeAreaInfo.Icon;
 
   return (
     <SettingsSaveContext.Provider value={saveContext}>
-      <div className="min-w-0">
-        <div className="grid min-w-0 gap-5 lg:grid-cols-[232px_minmax(0,1fr)]">
-          <nav aria-label={t.owner.settingsTitle} className={`self-start rounded-2xl border border-border-subtle bg-surface p-2 lg:sticky lg:top-20 ${activeArea ? "hidden lg:block" : "block"}`}>
-            <h1 className="px-3 py-3 text-base font-semibold text-ink lg:hidden">{t.owner.settingsTitle}</h1>
-            <ul className="space-y-1">
-              {settingsAreas.map(({ id, Icon, pt, es: esName }) => (
-                <li key={id}><button type="button" aria-current={area === id ? "page" : undefined} aria-controls="settings-content" onClick={() => selectArea(id)}
-                  className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-xl border border-transparent px-3 text-left text-sm font-medium text-ink-secondary hover:bg-subtle aria-[current=page]:border-border-subtle aria-[current=page]:bg-surface aria-[current=page]:text-ink aria-[current=page]:shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-                  <Icon className={`size-4 shrink-0 ${area === id ? "text-accent" : ""}`} aria-hidden="true" />{es ? esName : pt}<ChevronRight className="ml-auto size-4 text-ink-muted lg:hidden" aria-hidden="true" />
-                </button></li>
+      <div className="mx-auto min-w-0 max-w-5xl space-y-6 pb-24">
+        <header className="space-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">{t.owner.settingsTitle}</h1>
+          <p className="text-sm text-ink-secondary">{es ? "Administra los datos, la rutina y las preferencias de tu empresa." : "Gerencie os dados, a rotina e as preferências da sua empresa."}</p>
+        </header>
+        <div className="grid min-w-0 gap-8 lg:grid-cols-[216px_minmax(0,1fr)]">
+          <nav aria-label={t.owner.settingsTitle} className="min-w-0 self-start overflow-x-auto rounded-2xl border border-border-subtle bg-surface p-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:sticky lg:top-20 lg:overflow-visible">
+            <div className="flex min-w-max gap-2 lg:min-w-0 lg:flex-col lg:gap-4">
+              {settingsNavigationGroups.map((group) => (
+                <section key={group.pt} aria-label={es ? group.es : group.pt} className="min-w-0 shrink-0 lg:w-full">
+                  <h2 className="mb-1 px-2 text-[9px] font-semibold uppercase tracking-wider text-ink-muted lg:px-3 lg:text-[11px]">{es ? group.es : group.pt}</h2>
+                  <ul className="flex gap-1 lg:flex-col">
+                    {group.areaIds.map((id) => {
+                      const item = settingsAreas.find((candidate) => candidate.id === id)!;
+                      const selected = area === item.id;
+                      const Icon = item.Icon;
+                      return <li key={item.id} className="shrink-0 lg:w-full"><button type="button" aria-current={selected ? "page" : undefined} aria-controls="settings-content" onClick={() => selectArea(item.id)}
+                        className={`relative flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-full border border-transparent px-3 text-left text-sm font-medium transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:min-h-11 lg:gap-3 lg:rounded-xl ${selected ? "bg-accent/10 text-accent before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-accent" : "text-ink-secondary"}`}>
+                        <Icon className="size-4 shrink-0" aria-hidden="true" /><span className="whitespace-nowrap">{es ? item.es : item.pt}</span>
+                      </button></li>;
+                    })}
+                    {group.links?.map(({ pt, es: esName, href, Icon }) => (
+                      <li key={href} className="shrink-0 lg:w-full"><Link href={href}
+                        className="flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-xl border border-transparent px-3 text-left text-sm font-medium text-ink-secondary transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:min-h-11 lg:gap-3">
+                        <Icon className="size-4 shrink-0" aria-hidden="true" /><span className="whitespace-nowrap">{es ? esName : pt}</span>
+                      </Link></li>
+                    ))}
+                  </ul>
+                </section>
               ))}
-            </ul>
+            </div>
           </nav>
-          <main id="settings-content" className={`${activeArea ? "block" : "hidden lg:block"} min-w-0`}>
-            <div className="mx-auto max-w-[760px] space-y-5 pb-24 [&_a]:cursor-pointer [&_button:not(:disabled)]:cursor-pointer [&_input:not(:disabled)]:cursor-pointer [&_select:not(:disabled)]:cursor-pointer [&_textarea:not(:disabled)]:cursor-pointer">
-              {activeArea && <button type="button" onClick={() => { if (!leaveWithPrompt()) return; resetPanel(); setActiveArea(null); router.replace("/owner/settings", { scroll: false }); }} className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium text-ink-secondary hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:hidden"><ArrowLeft className="size-4" />{es ? "Volver a ajustes" : "Voltar às configurações"}</button>}
-              <header className="space-y-1">
-                <h1 className="text-2xl font-semibold tracking-tight text-ink">{es ? activeAreaInfo.es : activeAreaInfo.pt}</h1>
-                <p className="text-sm text-ink-secondary">{es ? activeAreaInfo.descriptionEs : activeAreaInfo.description}</p>
-                {area === "company" && <div className="flex items-center gap-2 text-sm text-ink-muted">{session.company.companyName}<CompanyRating rating={settings.rating} /></div>}
+          <main id="settings-content" className="min-w-0">
+            <div className="space-y-5 [&_a]:cursor-pointer [&_button:not(:disabled)]:cursor-pointer [&_input:not(:disabled)]:cursor-pointer [&_select:not(:disabled)]:cursor-pointer [&_textarea:not(:disabled)]:cursor-pointer">
+              <header className="flex items-start gap-3">
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent"><ActiveAreaIcon className="size-5" aria-hidden="true" /></span>
+                <div className="min-w-0 space-y-1">
+                  <h2 className="text-xl font-semibold tracking-tight text-ink">{es ? activeAreaInfo.es : activeAreaInfo.pt}</h2>
+                  <p className="text-sm text-ink-secondary">{es ? activeAreaInfo.descriptionEs : activeAreaInfo.description}</p>
+                  {area === "company" && <div className="flex items-center gap-2 text-sm text-ink-muted">{session.company.companyName}<CompanyRating rating={settings.rating} /></div>}
+                </div>
               </header>
               <div key={panelRevision} className="space-y-4">{areaContent}</div>
             </div>
@@ -232,7 +263,7 @@ function SaveBar({ entries, dirty, onDiscard, es }: { entries: Map<HTMLFormEleme
 }
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="min-w-0 space-y-4 rounded-2xl border border-border-subtle bg-surface p-4 sm:p-6">
+  return <section className="min-w-0 space-y-4 rounded-2xl border border-border-subtle bg-surface p-5 sm:p-6">
     <h2 className="text-title-sm font-bold text-ink">{title}</h2>
     {children}
   </section>;
