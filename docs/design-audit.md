@@ -334,3 +334,19 @@ Logo/avatar da empresa aparece em **3 pontos de renderização no escopo owner**
 9. Totais financeiros e “Economia L0” exigem contrato e definição de produto antes de serem julgados incorretos.
 10. Os maiores ganhos estão em posição segura do FAB, contraste, estados vazios/loading e padronização de controles.
 
+
+## Refinamento das telas de Configurações, Equipe, Plano, Notificações e Ficha
+
+Execução das Etapas 2–9 em commits separados (`etapa 2` a `etapa 9`). Foram extraídos os painéis de Horários, Dados de Clientes e Comunicação para `app/(owner)/_components/settings/`; `settings-primitives.tsx` centraliza Card, Field, Options, Save, Toggle e o mecanismo de gravação compartilhado. A Equipe recebeu cards compactos; Meu Plano ganhou entrada na navegação, resumo e faturas em lista; o popover de notificações oculta seções vazias; e a ficha do cliente usa fallback por telefone/nome.
+
+**Bugs e causas:**
+- Comunicação: a escolha do modelo era derivada de estado geral compartilhado, sem estado explícito da seleção; passou a usar estado dedicado para manter a escolha no formulário até salvar.
+- Ficha do Cliente: `Appointment` não tem `clientId`; o menu sempre construía um id canônico enquanto clientes cadastrados usam UUID, e a ficha não buscava por telefone/nome. O link agora passa dados do agendamento e a ficha procura na base completa por telefone normalizado e depois nome.
+
+**Componentes compartilhados criados:** `app/(owner)/_components/settings-primitives.tsx` (Card, Field, Options, Save, Toggle e contexto de salvamento). Componentes de cada seção foram extraídos para `_components/settings/`.
+
+**Limitações registradas:** `billingPlanApi` não oferece ação para desfazer downgrade. O contrato frontend e backend disponível não confirma suporte a `Appointment.clientId`; portanto a persistência desse campo ficou pendente de extensão compatível da API. Na Etapa 8, os cartões de destaque no topo e o formato unificado com avatar não foram implementados; as notificações preservam os layouts de origem. Na Etapa 6 a API não fornece atributo de nível.
+
+**Verificação visual:** o servidor local respondeu HTTP 200 em `/owner/settings`, mas o host de navegador usado pela captura/automação estava indisponível. Não foi possível conferir renderização em 390, 768 e 1280 px nem tema escuro/claro. Não declarar validação visual feita; classes responsivas foram revisadas no código.
+
+**Lint:** conforme instrução do projeto, ESLint foi executado apenas nos arquivos alterados por etapa; achados preexistentes foram comparados com `HEAD` e não corrigidos fora do escopo. O baseline completo registrado no roteiro era 107 erros e 237 avisos em 29/11/2026.

@@ -220,10 +220,10 @@ Cobre a API não oficial (Evolution) e a API oficial (Meta — Datafy/YCloud).
 
 ## Etapa 10 — Revisão final
 
-- [ ] `npx tsc --noEmit` e `npm run lint` sem erros novos; `npm run build` passando.
+- [x] `npx tsc --noEmit`, ESLint direcionado aos arquivos alterados (sem erros novos) e `npm run build` passando. `npm run lint` completo não foi executado: o baseline completo preexistente foi substituído pela regra de lint por arquivo.
 - [ ] Testar nas larguras 390px, 768px e 1280px+, em tema escuro e claro.
 - [ ] Navegação por teclado nas telas alteradas (foco visível, Enter/Espaço nos cards e toggles).
 - [ ] Conferir que nenhuma cor nova foi introduzida e que não há texto repetido na mesma tela.
 - [ ] Persistência: recarregar a página e validar Horários, Campos de cliente, Comunicação, Canal ativo do WhatsApp.
-- [ ] Atualizar `docs/design-audit.md` com o que mudou (telas, componentes compartilhados criados, bugs corrigidos e causa raiz de cada um).
-- [ ] Resumo final listando arquivos alterados e qualquer ponto que dependa de decisão do dono do projeto.
+- [x] Atualizar `docs/design-audit.md` com mudanças, componentes compartilhados, bugs, causas e limites da validação visual.
+- [x] Registrar no resumo final os arquivos alterados e pontos que dependem de extensão da API.
