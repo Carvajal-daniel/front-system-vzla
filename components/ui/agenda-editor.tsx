@@ -6,12 +6,11 @@ import {
   Ban,
   CalendarDays,
   CheckCircle2,
-  Clock,
-  Clock3,
   Crown,
   Flame,
   Info,
   LoaderCircle,
+  ChevronDown,
   Plus,
   ShieldAlert,
   MessageSquareText,
@@ -156,6 +155,9 @@ export function AgendaEditor({
     "weekly",
   );
   const [sendWhatsAppReminder, setSendWhatsAppReminder] = useState(true);
+  const [moreOptionsOpen, setMoreOptionsOpen] = useState(
+    Boolean(notes || isRecurring || !sendWhatsAppReminder),
+  );
   const [isClientDropdownOpen, setIsClientDropdownOpen] = useState(false);
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
   const [phoneValidationError, setPhoneValidationError] = useState("");
@@ -384,7 +386,11 @@ export function AgendaEditor({
   );
   const depositPercentage = settings.onlinePayment?.depositPercentage ?? 0;
 
-  const canSaveAppointment = !!activeSlots?.some((slot) => Date.parse(slot.startsAt) === Date.parse(time)) && !isClientBlocked && !clientsLoading;
+  const canSaveAppointment =
+    !!activeSlots?.some((slot) => Date.parse(slot.startsAt) === Date.parse(time)) &&
+    !isClientBlocked &&
+    !clientsLoading &&
+    (Boolean(appointment) || isValidInternationalPhone(country, phone));
   const isChecking =
     !!serviceId && !!personId && from <= to && availability.key !== availabilityKey;
   const availabilityFailed = availability.key === availabilityKey && availability.failed;
@@ -571,51 +577,94 @@ export function AgendaEditor({
     <AgendaDialog
       title={dialogTitle}
       closeDisabled={savingAppointment || savingBlock || savingWaitlist}
+      wide
+      footer={activeTab === "appointment" ? (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+            {!appointment && !activeClientSubscription && depositEnabled && (
+              <p className="flex items-center gap-1.5 text-xs text-ink-secondary">
+                <Info aria-hidden="true" size={14} className="shrink-0 text-accent" />
+                <span>Sinal de {depositPercentage}% · VIP isento</span>
+              </p>
+            )}
+            {!appointment && (
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-ink">
+                <input
+                  type="checkbox"
+                  className="size-4 cursor-pointer accent-accent"
+                  checked={confirmed}
+                  onChange={(event) => setConfirmed(event.target.checked)}
+                />
+                {t.owner.createAsConfirmed}
+              </label>
+            )}
+          </div>
+          <div className="flex shrink-0 justify-end gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={savingAppointment}
+              className="min-h-10 cursor-pointer rounded-xl px-4 text-sm font-medium text-ink-secondary hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed"
+            >
+              {t.common.cancel}
+            </button>
+            <button
+              type="submit"
+              form="agenda-appointment-form"
+              disabled={savingAppointment || !canSaveAppointment}
+              className="flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent px-5 text-sm font-semibold text-accent-ink transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-55"
+            >
+              {savingAppointment && <LoaderCircle size={16} className="animate-spin" />}
+              {t.common.save}
+            </button>
+          </div>
+        </div>
+      ) : undefined}
       onClose={onClose}
     >
       {/* Abas superiores 3 em 1 (apenas quando não é reprogramação direta) */}
       {!appointment && (
-        <div className="mb-4 flex rounded-xl border border-border-subtle bg-canvas/60 p-1 text-xs">
+        <div className="mb-3 flex min-h-9 rounded-xl border border-border-subtle bg-canvas/60 p-1 text-xs">
           <button
             type="button"
             disabled={savingBlock || savingAppointment || savingWaitlist}
             onClick={() => setActiveTab("appointment")}
-            className={`flex-1 cursor-pointer rounded-lg py-2 font-semibold transition-colors flex items-center justify-center gap-1.5 disabled:cursor-not-allowed ${
+            className={`flex-1 cursor-pointer rounded-lg px-1 py-1 font-semibold transition-colors flex items-center justify-center gap-1.5 disabled:cursor-not-allowed ${
               activeTab === "appointment"
                 ? "bg-accent text-accent-ink shadow-xs"
                 : "text-ink-secondary hover:text-ink"
             }`}
           >
-            <CalendarDays className="size-3.5" />
-            Novo Agendamento
+            <CalendarDays aria-hidden="true" className="hidden size-3.5 sm:block" />
+            <span className="truncate">Novo Agendamento</span>
           </button>
 
           <button
             type="button"
             disabled={savingBlock || savingAppointment || savingWaitlist}
             onClick={() => setActiveTab("block")}
-            className={`flex-1 cursor-pointer rounded-lg py-2 font-semibold transition-colors flex items-center justify-center gap-1.5 disabled:cursor-not-allowed ${
+            className={`flex-1 cursor-pointer rounded-lg px-1 py-1 font-semibold transition-colors flex items-center justify-center gap-1.5 disabled:cursor-not-allowed ${
               activeTab === "block"
                 ? "bg-accent text-accent-ink shadow-xs"
                 : "text-ink-secondary hover:text-ink"
             }`}
           >
-            <Ban className="size-3.5" />
-            Bloquear Agenda
+            <Ban aria-hidden="true" className="hidden size-3.5 sm:block" />
+            <span className="truncate">Bloquear Agenda</span>
           </button>
 
           <button
             type="button"
             disabled={savingBlock || savingAppointment || savingWaitlist}
             onClick={() => setActiveTab("waitlist")}
-            className={`flex-1 cursor-pointer rounded-lg py-2 font-semibold transition-colors flex items-center justify-center gap-1.5 disabled:cursor-not-allowed ${
+            className={`flex-1 cursor-pointer rounded-lg px-1 py-1 font-semibold transition-colors flex items-center justify-center gap-1.5 disabled:cursor-not-allowed ${
               activeTab === "waitlist"
                 ? "bg-accent text-accent-ink shadow-xs"
                 : "text-ink-secondary hover:text-ink"
             }`}
           >
-            <Users className="size-3.5" />
-            Fila de Espera
+            <Users aria-hidden="true" className="hidden size-3.5 sm:block" />
+            <span className="truncate">Fila de Espera</span>
             {waitlist.count > 0 && (
               <span className="rounded-full bg-surface px-1.5 py-0.5 text-xs font-bold text-accent">
                 {waitlist.count}
@@ -629,8 +678,8 @@ export function AgendaEditor({
       {/* ABA 1: NOVO AGENDAMENTO */}
       {/* ========================================================= */}
       {activeTab === "appointment" && (
-        <form onSubmit={submitAppointment} className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2">
+        <form id="agenda-appointment-form" onSubmit={submitAppointment} className="grid gap-3 md:grid-cols-2">
+          <div className="space-y-3">
             {appointment ? (
               <div>
                 <p className="text-xs font-semibold text-ink-secondary">
@@ -715,14 +764,14 @@ export function AgendaEditor({
           </div>
 
           {selectedRange && (
-            <p className="rounded-xl bg-blue-500/10 px-3 py-2 text-sm text-ink">
+            <p className="md:col-span-2 rounded-xl bg-blue-500/10 px-3 py-2 text-sm text-ink">
               Intervalo selecionado · {formatTimeInTimezone(selectedRange.start, company.timezone, locale)}–{formatTimeInTimezone(selectedRange.end, company.timezone, locale)}
             </p>
           )}
 
           {/* Resumo acumulado de serviços, duração e valor */}
           {selectedServices.length > 0 && (
-            <div className="flex items-center justify-between rounded-xl bg-accent-soft/30 px-3 py-2 text-xs text-ink border border-accent/20">
+            <div className="md:col-span-2 flex items-center justify-between rounded-xl bg-accent-soft/30 px-3 py-2 text-xs text-ink border border-accent/20">
               <span className="font-medium">
                 {selectedServices.length} {selectedServices.length === 1 ? "serviço" : "serviços"} · Duração: {totalDurationMinutes} min
               </span>
@@ -733,20 +782,21 @@ export function AgendaEditor({
           )}
 
           {links.key === serviceId && links.failed && (
-            <p role="alert" className="text-xs text-[var(--status-danger-ink)]">
+            <p role="alert" className="md:col-span-2 text-xs text-[var(--status-danger-ink)]">
               {t.errors.networkDescription}
             </p>
           )}
 
           {/* Grid do Mês e Horários Disponíveis */}
-          <div className="grid gap-4 rounded-2xl border border-border-subtle bg-subtle/40 p-3 sm:grid-cols-[14rem_1fr] sm:p-4">
-            <div className="mx-auto w-full max-w-58 sm:max-w-none">
+          <div className="min-w-0 rounded-xl border border-border-subtle bg-subtle/40 p-2.5">
+            <div className="mx-auto w-full max-w-58">
               <AgendaMonthGrid
                 month={month}
                 selected={date}
                 today={today}
                 company={company}
                 booking
+                compact
                 available={availableDays}
                 onMonth={(value) => {
                   setMonth(value);
@@ -755,14 +805,13 @@ export function AgendaEditor({
                 onSelect={selectDate}
               />
             </div>
-            <div className="min-w-0 space-y-3 sm:border-l sm:border-border-subtle sm:pl-4">
-              <p className="flex items-center gap-2 text-sm font-semibold">
-                <Clock size={15} className="text-accent" />
-                {t.common.availableSlotsLabel}
+            <div className="mt-2 min-w-0 space-y-2 border-t border-border-subtle pt-2">
+              <p className="text-xs font-semibold text-ink-secondary">
+                {t.common.availableSlotsLabel}{date ? ` · ${date.slice(8, 10)}/${date.slice(5, 7)}` : ""}
               </p>
               {!serviceId || !personId ? (
                 <p className="text-xs text-ink-secondary">
-                  {t.common.selectServiceAndProForSlots}
+                  Escolha serviço e data
                 </p>
               ) : isChecking || (date && slots.key !== slotKey) ? (
                 <p role="status" className="text-xs text-ink-secondary">
@@ -781,7 +830,7 @@ export function AgendaEditor({
                   {availableDays.size ? copy.pickDate : copy.noAvailability}
                 </p>
               ) : activeSlots?.length ? (
-                <div className="grid max-h-55 grid-cols-3 gap-1.5 overflow-y-auto sm:grid-cols-3">
+                <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
                   {activeSlots.map((slot) => (
                     <button
                       key={slot.startsAt}
@@ -789,7 +838,7 @@ export function AgendaEditor({
                       aria-pressed={Date.parse(time) === Date.parse(slot.startsAt)}
                       onClick={() => setTime(slot.startsAt)}
                       disabled={savingAppointment}
-                      className={`cursor-pointer rounded-lg border p-2 text-xs font-semibold tabular-nums hover:border-accent disabled:cursor-not-allowed ${
+                      className={`min-w-14 cursor-pointer rounded-lg border px-2 py-1.5 text-xs font-semibold tabular-nums hover:border-accent disabled:cursor-not-allowed ${
                         Date.parse(time) === Date.parse(slot.startsAt)
                           ? "border-accent bg-accent text-accent-ink"
                           : "border-border-subtle bg-surface text-ink"
@@ -806,13 +855,13 @@ export function AgendaEditor({
           </div>
 
           {isClientBlocked && (
-            <div role="alert" className="flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs font-semibold text-rose-700 dark:text-rose-300">
+            <div role="alert" className="md:col-span-2 flex items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs font-semibold text-rose-700 dark:text-rose-300">
               <ShieldAlert aria-hidden="true" size={18} className="shrink-0" />
               <span>{locale === "es" ? "Cliente bloqueado. Desbloquea su ficha para continuar." : "Cliente bloqueado para agendamentos. Desbloqueie na ficha do cliente para continuar."}</span>
             </div>
           )}
           {pendingDebt > 0 && (
-            <div role="status" className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs font-semibold text-amber-800 dark:text-amber-300">
+            <div role="status" className="md:col-span-2 flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs font-semibold text-amber-800 dark:text-amber-300">
               <Info aria-hidden="true" size={18} className="shrink-0" />
               <span>{locale === "es" ? "Saldo pendiente" : "Saldo devedor"} · {formatPriceFromCents(pendingDebt, locale, company.currency)}</span>
             </div>
@@ -820,7 +869,7 @@ export function AgendaEditor({
           {!appointment && availableLoyaltyRewards.length > 0 && (
             <div
               role="status"
-              className="space-y-2 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200"
+              className="md:col-span-2 space-y-2 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200"
             >
               <p className="font-semibold">
                 🎁 Cliente possui {availableLoyaltyRewards.length} prêmio
@@ -844,25 +893,17 @@ export function AgendaEditor({
           )}
 
           {!appointment && activeClientSubscription && (
-            <div role="status" className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+            <div role="status" className="md:col-span-2 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
               <Crown aria-hidden="true" size={16} className="shrink-0" />
               <span>
                 Assinante Clube VIP{activeClientSubscription.planName ? ` (${activeClientSubscription.planName})` : ""} — Isento de sinal em qualquer serviço.
               </span>
             </div>
           )}
-          {!appointment && !activeClientSubscription && depositEnabled && (
-            <div role="status" className="flex items-center gap-2 rounded-xl border border-border-subtle bg-canvas/40 p-2.5 text-xs text-ink-secondary">
-              <Info aria-hidden="true" size={15} className="shrink-0 text-accent" />
-              <span>
-                Regra de sinal anti-no-show ativa ({depositPercentage}%). Assinantes do Clube VIP são isentos automaticamente.
-              </span>
-            </div>
-          )}
           {!appointment && (
             <>
 
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="md:col-span-1 grid gap-3 sm:grid-cols-2">
                 <div className="relative space-y-1.5 text-xs font-semibold text-ink-secondary" onBlur={(event) => {
                   if (!event.currentTarget.contains(event.relatedTarget)) setIsClientDropdownOpen(false);
                 }}>
@@ -987,19 +1028,26 @@ export function AgendaEditor({
                 </div>
               </div>
 
-              <label className="block space-y-1.5 text-xs font-semibold text-ink-secondary">
-                {copy.notes}
-                <textarea
-                  className={`${field} min-h-16 resize-y`}
-                  maxLength={1000}
-                  value={notes}
-                  placeholder={copy.notesPlaceholder}
-                  onChange={(event) => setNotes(event.target.value)}
-                />
-              </label>
-
-              {/* Opções de Recorrência e Lembrete WhatsApp */}
-              <div className="space-y-2.5 rounded-xl border border-border-subtle bg-canvas/30 p-3">
+              <details
+                className="md:col-span-2 border-t border-border-subtle pt-2"
+                open={moreOptionsOpen}
+                onToggle={(event) => setMoreOptionsOpen(event.currentTarget.open)}
+              >
+                <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 text-sm font-semibold text-ink marker:hidden focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+                  <ChevronDown aria-hidden="true" size={15} className={`text-ink-secondary transition-transform ${moreOptionsOpen ? "rotate-180" : ""}`} />
+                  Mais opções
+                </summary>
+                <div className="grid gap-3 pt-2 sm:grid-cols-2">
+                  <label className="block space-y-1 text-xs font-semibold text-ink-secondary sm:col-span-2">
+                    {copy.notes}
+                    <textarea
+                      className={`${field} min-h-16 resize-y`}
+                      maxLength={1000}
+                      value={notes}
+                      placeholder={copy.notesPlaceholder}
+                      onChange={(event) => setNotes(event.target.value)}
+                    />
+                  </label>
                 <div className="flex items-center justify-between">
                   <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink">
                     <input
@@ -1054,21 +1102,13 @@ export function AgendaEditor({
                   )}
                 </div>
 
-                <label className="flex cursor-pointer items-center gap-2 text-xs text-ink">
-                  <input
-                    type="checkbox"
-                    className="size-4 cursor-pointer accent-accent"
-                    checked={confirmed}
-                    onChange={(event) => setConfirmed(event.target.checked)}
-                  />
-                  {t.owner.createAsConfirmed}
-                </label>
-              </div>
+                </div>
+              </details>
             </>
           )}
 
           {isStartedAppointment && (
-            <div className="space-y-1.5 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3">
+            <div className="md:col-span-2 space-y-1.5 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3">
               <label
                 htmlFor="agenda-override-reason"
                 className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300"
@@ -1095,21 +1135,13 @@ export function AgendaEditor({
 
           {appointmentError && (
             <p
+              className="md:col-span-2 rounded-xl bg-[var(--status-danger-bg)] p-3 text-xs text-[var(--status-danger-ink)]"
               role="alert"
-              className="rounded-xl bg-[var(--status-danger-bg)] p-3 text-xs text-[var(--status-danger-ink)]"
             >
               {appointmentError}
             </p>
           )}
 
-          <button
-            disabled={savingAppointment || !canSaveAppointment}
-            className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-ink hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-55 transition-colors"
-            type="submit"
-          >
-            {savingAppointment && <LoaderCircle size={16} className="animate-spin" />}
-            {t.common.save}
-          </button>
         </form>
       )}
 

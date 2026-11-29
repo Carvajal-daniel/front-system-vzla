@@ -48,7 +48,7 @@ function parseGridMinute(value?: string | null) {
   return minute < 60 && (hour < 24 || (hour === 24 && minute === 0)) ? hour * 60 + minute : NaN;
 }
 
-export function AgendaMonthGrid({ month, selected, today, company, counts, available, booking = false, onMonth, onSelect, renderDay }: {
+export function AgendaMonthGrid({ month, selected, today, company, counts, available, booking = false, compact = false, onMonth, onSelect, renderDay }: {
   month: string;
   selected?: string;
   today: string;
@@ -56,6 +56,7 @@ export function AgendaMonthGrid({ month, selected, today, company, counts, avail
   counts?: ReadonlyMap<string, number>;
   available?: ReadonlySet<string>;
   booking?: boolean;
+  compact?: boolean;
   onMonth?: (date: string) => void;
   onSelect: (date: string) => void;
   renderDay?: (date: string) => ReactNode;
@@ -86,8 +87,8 @@ export function AgendaMonthGrid({ month, selected, today, company, counts, avail
         )}
       </div>
       <div className="flex shrink-0 items-center gap-0.5">
-        <button type="button" className={arrow} aria-label={copy.previous} onClick={() => onMonth(shiftAgendaMonth(month, -1))}><ChevronLeft size={16} /></button>
-        <button type="button" className={arrow} aria-label={copy.next} onClick={() => onMonth(shiftAgendaMonth(month, 1))}><ChevronRight size={16} /></button>
+        <button type="button" className={compact ? "grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-ink-secondary transition-colors hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-accent" : arrow} aria-label={copy.previous} onClick={() => onMonth(shiftAgendaMonth(month, -1))}><ChevronLeft size={16} /></button>
+        <button type="button" className={compact ? "grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-ink-secondary transition-colors hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-accent" : arrow} aria-label={copy.next} onClick={() => onMonth(shiftAgendaMonth(month, 1))}><ChevronRight size={16} /></button>
       </div>
     </div>}
     <div className={`grid grid-cols-7 ${spacious ? "border-b border-border-subtle bg-subtle/45" : "gap-0.5"}`}>
@@ -95,7 +96,7 @@ export function AgendaMonthGrid({ month, selected, today, company, counts, avail
         const narrow = formatAgendaDay(date, locale, { weekday: "narrow" }).toUpperCase();
         const short = formatAgendaDay(date, locale, { weekday: "short" }).replace(/\.$/, "");
         return (
-          <div key={date} className={`text-center text-xs font-medium text-ink-muted ${sidebar ? "py-1" : "py-2"}`}>
+          <div key={date} className={`text-center text-xs font-medium text-ink-muted ${sidebar || compact ? "py-1" : "py-2"}`}>
             {spacious ? (
               <>
                 <span className="sm:hidden">{narrow}</span>
@@ -142,7 +143,7 @@ export function AgendaMonthGrid({ month, selected, today, company, counts, avail
                     : "text-ink hover:bg-subtle";
         const button = <button key={date} type="button" disabled={disabled} aria-label={label} title={label} data-agenda-date={date} data-closed={closed || undefined}
           aria-pressed={active} aria-current={date === today ? "date" : undefined} onClick={() => onSelect(date)}
-          className={`relative flex min-w-0 cursor-pointer items-center justify-center rounded-lg text-xs tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:cursor-not-allowed ${sidebar ? "h-9 w-full sm:h-10 leading-none" : spacious ? "size-8" : "h-9 w-full sm:h-10"} ${tone}`}>
+          className={`relative flex min-w-0 cursor-pointer items-center justify-center rounded-lg text-xs tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:cursor-not-allowed ${compact ? "h-8 w-full" : sidebar ? "h-9 w-full sm:h-10 leading-none" : spacious ? "size-8" : "h-9 w-full sm:h-10"} ${tone}`}>
           {Number(date.slice(-2))}
           {sidebar ? (
             count > 0 && !closed ? (
