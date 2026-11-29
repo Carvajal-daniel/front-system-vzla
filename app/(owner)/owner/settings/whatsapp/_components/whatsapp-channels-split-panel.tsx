@@ -11,8 +11,6 @@ import {
   EyeOff,
   Loader2,
   QrCode,
-  ShieldCheck,
-  Sparkles,
   Unplug,
   Zap,
 } from "lucide-react";
@@ -137,33 +135,24 @@ export function WhatsAppChannelsSplitPanel({
   return (
     <div className="space-y-4">
       <section className="space-y-3 rounded-2xl border border-border-subtle bg-subtle/40 p-4" aria-labelledby="active-channel-title">
-        <div className="flex items-start gap-2">
-          <ShieldCheck className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true" />
-          <div className="space-y-1">
-            <h2 id="active-channel-title" className="text-sm font-semibold text-ink">Canal receptivo ativo</h2>
-            <p className="text-xs leading-relaxed text-ink-secondary">Apenas um canal responde às mensagens recebidas por vez, evitando respostas duplicadas.</p>
-          </div>
-        </div>
-        <div role="radiogroup" aria-label="Canal que recebe mensagens" className="grid gap-2 sm:grid-cols-2">
-          <button type="button" role="radio" aria-checked={selectedChannel === "EVOLUTION"} onClick={() => setSelectedChannel("EVOLUTION")} className={`flex min-h-11 items-center justify-between gap-2 rounded-xl border px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${selectedChannel === "EVOLUTION" ? "border-accent bg-accent/10 text-ink" : "border-border-subtle bg-surface text-ink-secondary hover:bg-subtle"}`}>
-            Evolution API <span className="text-xs font-normal text-ink-muted">{evoConnected ? "Conectada" : "Não conectada"}</span>
+        <div role="radiogroup" aria-label="Canal que recebe mensagens" className="grid gap-3 sm:grid-cols-2">
+          <button type="button" role="radio" aria-checked={selectedChannel === "EVOLUTION"} onClick={() => setSelectedChannel("EVOLUTION")} className={`flex min-h-24 flex-col items-start justify-center gap-1 rounded-xl border p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${selectedChannel === "EVOLUTION" ? "border-accent bg-accent/10 text-ink" : "border-border-subtle bg-surface text-ink-secondary hover:bg-subtle"}`}>
+            <span className="font-semibold">WhatsApp por QR Code</span><span className="text-xs text-ink-muted">Evolution API · {evoConnected ? "Conectado" : "Não conectado"}</span>
           </button>
-          <button type="button" role="radio" aria-checked={selectedChannel === "META_OFFICIAL"} disabled={!canSelectOfficial} onClick={() => setSelectedChannel("META_OFFICIAL")} className={`flex min-h-11 items-center justify-between gap-2 rounded-xl border px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 ${selectedChannel === "META_OFFICIAL" ? "border-accent bg-accent/10 text-ink" : "border-border-subtle bg-surface text-ink-secondary hover:bg-subtle"}`}>
-            API Oficial <span className="text-xs font-normal text-ink-muted">{canSelectOfficial ? "Configurada" : "Configure para selecionar"}</span>
+          <button type="button" role="radio" aria-checked={selectedChannel === "META_OFFICIAL"} disabled={!canSelectOfficial} onClick={() => setSelectedChannel("META_OFFICIAL")} className={`flex min-h-24 flex-col items-start justify-center gap-1 rounded-xl border p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 ${selectedChannel === "META_OFFICIAL" ? "border-accent bg-accent/10 text-ink" : "border-border-subtle bg-surface text-ink-secondary hover:bg-subtle"}`}>
+            <span className="flex items-center gap-2 font-semibold">API Oficial da Meta <span className="rounded-full bg-subtle px-2 py-0.5 text-[10px] font-semibold">Recomendado</span></span><span className="text-xs text-ink-muted">{canSelectOfficial ? "Configurada" : "Configure primeiro"}</span>
           </button>
         </div>
-        <p className="text-xs text-ink-muted">{selectedChannel === "META_OFFICIAL" ? "A escolha é gravada ao salvar a API Oficial." : "A Evolution recebe as mensagens enquanto a API Oficial não estiver definida como receptiva."}</p>
       </section>
 
-      {/* Dois Módulos Lado a Lado */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="space-y-4">
         {/* CARD ESQUERDO — API Não Oficial (Evolution API) */}
-        <section className={`flex flex-col justify-between space-y-4 rounded-2xl border bg-surface p-5 shadow-xs ${selectedChannel === "EVOLUTION" ? "border-accent/50 ring-1 ring-accent/20" : "border-border-subtle"}`}>
+        {selectedChannel === "EVOLUTION" && <section className="space-y-4 rounded-2xl border border-border-subtle bg-surface p-5">
           <div className="space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <h2 className="text-base font-bold text-ink">
-                  API Não Oficial (Evolution API)
+                  WhatsApp por QR Code
                 </h2>
                 <p className="mt-0.5 text-xs text-ink-muted">
                   Conexão rápida via QR Code / Código de pareamento
@@ -184,24 +173,6 @@ export function WhatsAppChannelsSplitPanel({
             </div>
 
             {/* Recursos liberados */}
-            <div className="space-y-2 rounded-xl border border-border-subtle bg-canvas/40 p-3.5 text-xs">
-              <p className="font-semibold text-ink">Recursos liberados:</p>
-              <ul className="space-y-1.5 text-ink-secondary">
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="size-3.5 shrink-0 text-emerald-500" />
-                  Atendimento receptivo 24/7 com Recepcionista IA
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="size-3.5 shrink-0 text-emerald-500" />
-                  Lembretes automáticos (24h / 2h) e pesquisa pós-atendimento (+10 min)
-                </li>
-                <li className="flex items-center gap-2">
-                  <CheckCircle2 className="size-3.5 shrink-0 text-emerald-500" />
-                  Inbox interna e envios individuais manuais (máx. 20/h e 80/dia)
-                </li>
-              </ul>
-            </div>
-
             {/* Box de Aviso de Risco */}
             <details className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3.5 text-xs text-amber-900 dark:text-amber-200">
               <summary className="flex min-h-8 cursor-pointer list-none items-center gap-2 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
@@ -251,15 +222,14 @@ export function WhatsAppChannelsSplitPanel({
               </Button>
             )}
           </div>
-        </section>
+        </section>}
 
         {/* CARD DIREITO — API Oficial da Meta (Datafy / YCloud) */}
-        <section className={`flex flex-col justify-between space-y-4 rounded-2xl border bg-surface p-5 shadow-xs ${selectedChannel === "META_OFFICIAL" ? "border-accent/50 ring-1 ring-accent/20" : "border-border-subtle"}`}>
+        {selectedChannel === "META_OFFICIAL" && <section className="space-y-4 rounded-2xl border border-border-subtle bg-surface p-5">
           <div className="space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <div className="inline-flex items-center gap-1.5 rounded-full bg-accent/12 px-2.5 py-0.5 text-[11px] font-semibold text-accent mb-1.5">
-                  <Sparkles className="size-3" />
                   Estabilidade Máxima • Recomendado para Escala
                 </div>
                 <h2 className="text-base font-bold text-ink">
@@ -405,7 +375,7 @@ export function WhatsAppChannelsSplitPanel({
               </form>
             )}
           </div>
-        </section>
+        </section>}
       </div>
     </div>
   );
