@@ -266,19 +266,46 @@ export function OwnerDashboard() {
 
     <div data-motion="stagger" className="grid gap-3 sm:grid-cols-3">
       {[
-        { label: period === "month" ? t.dashboard.revenue : t.dashboard.periodRevenue, value: fmt(revenue), delta: percentChange(revenue, previousRevenue), href: "/owner/finance", spark: days.map((day) => day.revenue) },
-        { label: t.dashboard.completed, value: new Intl.NumberFormat(locale).format(completed), delta: percentChange(completed, previousCompleted), href: "/owner/appointments", spark: days.map((day) => day.completed) },
-        { label: t.dashboard.averageTicket, value: fmt(average), delta: percentChange(average, previousAverage), href: "/owner/finance", spark: days.map((day) => day.completed ? day.revenue / day.completed : 0) },
+        {
+          label: period === "month" ? t.dashboard.revenue : t.dashboard.periodRevenue,
+          value: fmt(revenue),
+          delta: percentChange(revenue, previousRevenue),
+          href: "/owner/finance",
+          spark: days.map((day) => day.revenue),
+          toneCard: "border-emerald-500/25 bg-emerald-500/[0.06] dark:border-emerald-500/30 dark:bg-emerald-500/[0.12]",
+          toneLabel: "text-emerald-700 dark:text-emerald-300",
+          toneFooter: "border-emerald-500/15 dark:border-emerald-500/20",
+        },
+        {
+          label: t.dashboard.completed,
+          value: new Intl.NumberFormat(locale).format(completed),
+          delta: percentChange(completed, previousCompleted),
+          href: "/owner/appointments",
+          spark: days.map((day) => day.completed),
+          toneCard: "border-blue-500/25 bg-blue-500/[0.06] dark:border-blue-500/30 dark:bg-blue-500/[0.12]",
+          toneLabel: "text-blue-700 dark:text-blue-300",
+          toneFooter: "border-blue-500/15 dark:border-blue-500/20",
+        },
+        {
+          label: t.dashboard.averageTicket,
+          value: fmt(average),
+          delta: percentChange(average, previousAverage),
+          href: "/owner/finance",
+          spark: days.map((day) => day.completed ? day.revenue / day.completed : 0),
+          toneCard: "border-violet-500/25 bg-violet-500/[0.06] dark:border-violet-500/30 dark:bg-violet-500/[0.12]",
+          toneLabel: "text-violet-700 dark:text-violet-300",
+          toneFooter: "border-violet-500/15 dark:border-violet-500/20",
+        },
       ].map((kpi) => {
         const trend = kpiTrends[kpi.delta > 0 ? "growth" : kpi.delta < 0 ? "decline" : "stable"];
         const TrendIcon = trend.icon;
         const changeFormat = Math.abs(kpi.delta) < 0.1 ? smallDeltaFormat : deltaFormat;
 
         return (
-          <article key={kpi.label} className="motion-card-hover flex min-w-0 flex-col rounded-2xl border border-border-subtle bg-surface shadow-[0_1px_3px_0_rgb(15_23_42/0.06),0_1px_2px_-1px_rgb(15_23_42/0.04)]">
+          <article key={kpi.label} className={`motion-card-hover flex min-w-0 flex-col rounded-2xl border shadow-xs ${kpi.toneCard}`}>
             <div className="flex flex-1 flex-col px-4 pt-4 sm:px-3 xl:px-5">
               <div className="flex items-start justify-between gap-2">
-                <h3 className="text-xs leading-5 font-medium text-ink-secondary sm:text-xs xl:text-sm">{kpi.label}</h3>
+                <h3 className={`text-xs leading-5 font-semibold sm:text-xs xl:text-sm ${kpi.toneLabel}`}>{kpi.label}</h3>
                 <span data-motion="kpi-delta" className="inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs leading-4 font-semibold tabular-nums" title={periodLabels.change}
                   style={{ backgroundColor: trend.bg, color: trend.ink }}>
                   {TrendIcon && <TrendIcon aria-hidden="true" className="size-3" />}
@@ -289,7 +316,7 @@ export function OwnerDashboard() {
               <strong data-motion="count" className="mt-1 mb-2 text-2xl leading-tight font-bold tracking-tight break-words text-ink tabular-nums xl:text-3xl">{kpi.value}</strong>
               <div className="mt-auto"><Sparkline values={kpi.spark} /></div>
             </div>
-            <div className="border-t border-border-subtle px-4 py-3 sm:px-3 xl:px-5">
+            <div className={`border-t px-4 py-3 sm:px-3 xl:px-5 ${kpi.toneFooter}`}>
               <Link href={kpi.href} aria-label={`${t.dashboard.viewMoreDetails} · ${kpi.label}`} className="inline-flex items-center gap-1 rounded-sm text-xs font-semibold text-ink hover:text-accent">
                 {t.dashboard.viewMoreDetails}
                 <ChevronRight aria-hidden="true" className="size-3.5" />
@@ -302,7 +329,7 @@ export function OwnerDashboard() {
 
     <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_300px]">
       <div className="min-w-0 space-y-4">
-        <section className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-sm sm:p-5">
+        <section className="rounded-2xl border border-indigo-500/20 bg-gradient-to-br from-surface via-surface to-indigo-500/[0.04] p-4 shadow-sm dark:border-indigo-400/25 dark:to-indigo-500/[0.09] sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h3 className="font-bold text-ink">{t.dashboard.revenueComparison}</h3>
@@ -333,7 +360,7 @@ export function OwnerDashboard() {
         </section>
 
         <div className="grid gap-4 md:grid-cols-2">
-          <section className="flex min-w-0 flex-col rounded-2xl border border-border-subtle bg-surface p-4 shadow-sm sm:p-5">
+          <section className="flex min-w-0 flex-col rounded-2xl border border-amber-500/20 bg-gradient-to-br from-surface via-surface to-amber-500/[0.04] p-4 shadow-sm dark:border-amber-400/25 dark:to-amber-500/[0.09] sm:p-5">
             <h3 className="font-bold text-ink">{t.dashboard.monthlyGoal}</h3>
             <p className="mt-1 text-xs text-ink-secondary">{t.dashboard.goalProgress}</p>
             <div className="flex flex-1 items-center py-4">
@@ -353,7 +380,7 @@ export function OwnerDashboard() {
               </div>
             </dl>
           </section>
-          <section className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-4 shadow-sm sm:p-5">
+          <section className="min-w-0 rounded-2xl border border-emerald-500/20 bg-gradient-to-br from-surface via-surface to-emerald-500/[0.04] p-4 shadow-sm dark:border-emerald-400/25 dark:to-emerald-500/[0.09] sm:p-5">
             <h3 className="font-bold text-ink">{t.dashboard.monthlyRevenue}</h3>
             <p className="mt-1 text-xs text-ink-secondary">{t.dashboard.lastSixMonths}</p>
             <RevenueColumns columns={data.months.map(({ period, summary }) => ({

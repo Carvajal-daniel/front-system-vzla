@@ -555,39 +555,42 @@ export function ServicesPanel() {
   return (
     <div className="space-y-6">
       <section data-motion="stagger" className="grid gap-3 sm:grid-cols-3">
-        <div className="card-interactive rounded-2xl border border-border-subtle bg-surface p-4 sm:p-5">
+        <div className="card-interactive rounded-2xl border border-indigo-500/20 bg-indigo-500/[0.06] p-4 shadow-xs sm:p-5 dark:bg-indigo-500/10">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-ink-muted">
+            <span className="text-xs font-semibold text-indigo-700 dark:text-indigo-300">
               {t.nav.ownerServices}
             </span>
-            <Wrench className="h-4 w-4 text-accent" aria-hidden="true" />
+            <span className="grid size-8 place-items-center rounded-lg border border-indigo-500/25 bg-indigo-500/15 text-indigo-600 dark:text-indigo-300">
+              <Wrench className="h-4 w-4" aria-hidden="true" />
+            </span>
           </div>
           <p className="mt-2 font-mono text-2xl font-bold text-ink tabular-nums">
             {kpis.total}
           </p>
         </div>
 
-        <div className="card-interactive rounded-2xl border border-border-subtle bg-surface p-4 sm:p-5">
+        <div className="card-interactive rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.06] p-4 shadow-xs sm:p-5 dark:bg-emerald-500/10">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-ink-muted">
+            <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
               {t.common.active}
             </span>
-            <Power
-              className="h-4 w-4 text-[var(--status-success-ink)]"
-              aria-hidden="true"
-            />
+            <span className="grid size-8 place-items-center rounded-lg border border-emerald-500/25 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
+              <Power className="h-4 w-4" aria-hidden="true" />
+            </span>
           </div>
           <p className="mt-2 font-mono text-2xl font-bold text-ink tabular-nums">
             {kpis.activeCount}
           </p>
         </div>
 
-        <div className="card-interactive rounded-2xl border border-border-subtle bg-surface p-4 sm:p-5">
+        <div className="card-interactive rounded-2xl border border-violet-500/20 bg-violet-500/[0.06] p-4 shadow-xs sm:p-5 dark:bg-violet-500/10">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-ink-muted">
+            <span className="text-xs font-semibold text-violet-700 dark:text-violet-300">
               {t.owner.workSchedules}
             </span>
-            <Clock className="h-4 w-4 text-accent" aria-hidden="true" />
+            <span className="grid size-8 place-items-center rounded-lg border border-violet-500/25 bg-violet-500/15 text-violet-600 dark:text-violet-300">
+              <Clock className="h-4 w-4" aria-hidden="true" />
+            </span>
           </div>
           <p className="mt-2 font-mono text-2xl font-bold text-ink tabular-nums">
             {kpis.teamCount}
@@ -687,7 +690,11 @@ export function ServicesPanel() {
           {filteredServices.map((service) => (
             <article
               key={service.id}
-              className="card-interactive flex flex-col justify-between gap-3.5 overflow-hidden rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs"
+              className={`card-interactive flex flex-col justify-between gap-3.5 overflow-hidden rounded-2xl border p-4 shadow-xs transition-colors ${
+                service.active
+                  ? "border-indigo-500/20 bg-gradient-to-br from-surface via-surface to-indigo-500/[0.04] dark:border-indigo-400/25 dark:to-indigo-500/[0.09]"
+                  : "border-border-subtle bg-surface/80 opacity-85"
+              }`}
             >
               <div className="space-y-3 min-w-0">
                 <div className="flex items-start justify-between gap-3">

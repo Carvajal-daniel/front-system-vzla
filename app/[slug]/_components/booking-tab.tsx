@@ -1111,14 +1111,25 @@ export function BookingTab({
                 </span>
               </div>
             ) : depositApplies ? (
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="text-ink-secondary">
-                  Sinal via Pix ({depositPolicy.depositPercentage}%)
-                </span>
-                <span className="font-semibold tabular-nums text-accent">
-                  {formatPriceFromCents(depositAmountCents, "pt-BR", currency)}
-                </span>
-              </div>
+              <>
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="text-ink-secondary">
+                    Sinal via Pix ({depositPolicy.depositPercentage}%)
+                  </span>
+                  <span className="font-semibold tabular-nums text-accent">
+                    {formatPriceFromCents(depositAmountCents, "pt-BR", currency)}
+                  </span>
+                </div>
+                {depositPolicy.noShowPolicy && (
+                  <div className="mt-2 rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-[11px] text-ink-secondary space-y-1">
+                    <p className="font-semibold text-ink flex items-center gap-1.5">
+                      <ShieldCheck className="size-3.5 text-amber-600 shrink-0" aria-hidden="true" />
+                      Política Anti-Falta e Reembolso ({depositPolicy.autoRefundHours}h)
+                    </p>
+                    <p className="leading-relaxed">{depositPolicy.noShowPolicy}</p>
+                  </div>
+                )}
+              </>
             ) : null}
           </div>
 

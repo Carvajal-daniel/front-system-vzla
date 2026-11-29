@@ -4,6 +4,7 @@ import { useMemo, useRef, useState, useEffect } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
+  AlertTriangle,
   DollarSign,
   Download,
   ExternalLink,
@@ -16,6 +17,7 @@ import {
   Search,
   ShieldAlert,
   Trash2,
+  UserCheck,
   Users,
   X,
 } from "lucide-react";
@@ -439,26 +441,41 @@ export default function ClientsPage() {
 
       {/* 3 KPIs */}
       <div data-motion="stagger" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="flex min-h-24 flex-col justify-between gap-2 rounded-2xl border border-border-subtle bg-surface px-4 py-3 shadow-xs">
-          <span className="text-xs font-semibold text-ink-muted">
-            Total de clientes
-          </span>
+        <div className="flex min-h-24 flex-col justify-between gap-2 rounded-2xl border border-blue-500/20 bg-blue-500/[0.06] px-4 py-3 shadow-xs dark:bg-blue-500/10">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-blue-700 dark:text-blue-300">
+              Total de clientes
+            </span>
+            <span className="grid size-7 place-items-center rounded-lg bg-blue-500/15 text-blue-600 dark:text-blue-300">
+              <Users size={14} aria-hidden="true" />
+            </span>
+          </div>
           <div className="text-2xl font-bold tabular-nums text-ink">{kpis.totalClients}</div>
         </div>
 
-        <div className="flex min-h-24 flex-col justify-between gap-2 rounded-2xl border border-border-subtle bg-surface px-4 py-3 shadow-xs">
-          <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-            Clientes ativos nos últimos 30 dias
-          </span>
+        <div className="flex min-h-24 flex-col justify-between gap-2 rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.06] px-4 py-3 shadow-xs dark:bg-emerald-500/10">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+              Clientes ativos nos últimos 30 dias
+            </span>
+            <span className="grid size-7 place-items-center rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
+              <UserCheck size={14} aria-hidden="true" />
+            </span>
+          </div>
           <div className="text-2xl font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
             {activeClientIds.size}
           </div>
         </div>
 
-        <div className="flex min-h-24 flex-col justify-between gap-2 rounded-2xl border border-border-subtle bg-surface px-4 py-3 shadow-xs">
-          <span className="text-xs font-semibold text-rose-600 dark:text-rose-400">
-            Total em débitos (fiado)
-          </span>
+        <div className="flex min-h-24 flex-col justify-between gap-2 rounded-2xl border border-rose-500/20 bg-rose-500/[0.06] px-4 py-3 shadow-xs dark:bg-rose-500/10">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+              Total em débitos (fiado)
+            </span>
+            <span className="grid size-7 place-items-center rounded-lg bg-rose-500/15 text-rose-600 dark:text-rose-300">
+              <AlertTriangle size={14} aria-hidden="true" />
+            </span>
+          </div>
           <div className="text-2xl font-bold tabular-nums text-rose-600 dark:text-rose-400">
             <SensitiveValue>
               {formatPriceFromCents(kpis.totalDebtCents, locale, currency)}
@@ -638,7 +655,7 @@ export default function ClientsPage() {
                               aria-label={`Enviar WhatsApp para ${client.name}`}
                               title="Enviar WhatsApp"
                             >
-                              <WhatsAppIcon className="size-4" color="#25D366" />
+                              <WhatsAppIcon className="size-4 text-emerald-600" color="#15803d" />
                             </button>
                           )}
                           {hasPhone && birthday && (
@@ -1052,7 +1069,7 @@ function ClientPaymentDialog({ client, timezone, currency, onClose, onChanged, o
               onClick={() => onSendWhatsAppReminder(client)}
               className="border-emerald-500/40 text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300"
             >
-              <WhatsAppIcon className="size-4" color="#25D366" />
+              <WhatsAppIcon className="size-4 text-emerald-600" color="#15803d" />
               Enviar cobrança via WhatsApp
             </Button>
           ) : <span />}

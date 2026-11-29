@@ -18,6 +18,7 @@ import {
 import { toast } from "sonner";
 import { sendInternalWhatsApp } from "@/lib/internal-whatsapp";
 import { useSession } from "@/components/ui/auth-guard";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useSuppliers, type Supplier } from "@/lib/use-suppliers";
 
 export default function SuppliersPage() {
@@ -28,6 +29,7 @@ export default function SuppliersPage() {
   const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<Supplier | null>(null);
 
   const [formName, setFormName] = useState("");
   const [formDocument, setFormDocument] = useState("");
@@ -269,12 +271,7 @@ export default function SuppliersPage() {
 
                         <button
                           type="button"
-                          onClick={() => {
-                            if (confirm(`Excluir o fornecedor "${sup.name}"?`)) {
-                              deleteSupplier(sup.id);
-                              toast.success("Fornecedor excluído!");
-                            }
-                          }}
+                          onClick={() => setPendingDelete(sup)}
                           className="rounded-lg border border-border-subtle bg-surface p-1.5 text-rose-500 hover:bg-rose-500/10 transition-colors"
                           title="Excluir"
                         >
@@ -416,6 +413,21 @@ export default function SuppliersPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title="Excluir fornecedor"
+        description={pendingDelete ? `Tem certeza que deseja excluir o fornecedor "${pendingDelete.name}"?` : undefined}
+        confirmLabel="Excluir"
+        variant="danger"
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (!pendingDelete) return;
+          deleteSupplier(pendingDelete.id);
+          toast.success("Fornecedor excluído!");
+          setPendingDelete(null);
+        }}
+      />
     </div>
   );
 }

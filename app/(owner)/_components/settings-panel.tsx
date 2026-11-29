@@ -4,7 +4,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncE
 import type { FormEvent, InputHTMLAttributes, ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Building2, CalendarClock, Users, KeyRound, Palette, Copy, QrCode, Bell, Package, Link2, Check, Eye, EyeOff } from "lucide-react";
+import { Building2, CalendarClock, Users, KeyRound, Palette, Copy, QrCode, Bell, Package, Link2, Check, ChevronDown, Eye, EyeOff } from "lucide-react";
 import { ApiError, apiRequest } from "@/lib/api-client";
 import { countryDefaults, addressFields, bookingIntervals, formatCompanyAddress, leadTimes, type BrazilianAddress, type VenezuelanAddress, type CompanyAddress, type CompanyCountry, type CompanyDocuments, type CompanySettings, type OwnerAppearance } from "@/lib/company-settings";
 import { formatPhoneToE164, isValidInternationalPhone, stripNonDigits } from "@/lib/format";
@@ -18,6 +18,7 @@ import type { Currency } from "@/lib/types/finance";
 import { useSession } from "@/components/ui/auth-guard";
 import { AvatarPicker } from "@/components/ui/avatar-picker";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { PasswordRecovery, validNewPassword } from "@/components/ui/password-recovery";
 import { CompanyRating } from "@/components/ui/company-rating";
@@ -81,13 +82,11 @@ export function SettingsPanel() {
     });
   }, []);
   const saveContext = useMemo(() => ({ register: registerSave }), [registerSave]);
+  const [pendingLeaveAction, setPendingLeaveAction] = useState<(() => void) | null>(null);
   const resetPanel = useCallback(() => {
     setSaveEntries(new Map());
     setPanelRevision((revision) => revision + 1);
   }, []);
-  const leaveWithPrompt = () => !dirty || window.confirm(es
-    ? "Tienes cambios sin guardar. ¿Quieres descartarlos?"
-    : "Há alterações não salvas. Deseja descartá-las?");
 
   useEffect(() => {
     if (!dirty) return;
@@ -99,9 +98,14 @@ export function SettingsPanel() {
       const link = target.closest<HTMLAnchorElement>("a[href]");
       if (!link || link.target === "_blank" || link.hasAttribute("download")) return;
       const destination = new URL(link.href, window.location.href);
-      if (destination.origin === window.location.origin && destination.pathname !== window.location.pathname && !leaveWithPrompt()) {
+      if (destination.origin === window.location.origin && destination.pathname !== window.location.pathname) {
         event.preventDefault();
         event.stopImmediatePropagation();
+        const targetHref = `${destination.pathname}${destination.search}${destination.hash}`;
+        setPendingLeaveAction(() => () => {
+          resetPanel();
+          router.push(targetHref);
+        });
       }
     };
     window.addEventListener("beforeunload", warn);
@@ -110,13 +114,19 @@ export function SettingsPanel() {
       window.removeEventListener("beforeunload", warn);
       window.removeEventListener("click", protectInternalNavigation, true);
     };
-  }, [dirty, es]);
+  }, [dirty, resetPanel, router]);
 
   function selectTab(next: SettingsTab, legacyKey: string) {
-    if (!leaveWithPrompt()) return;
-    resetPanel();
-    setStoredActiveTab(next);
-    router.push(`/owner/settings?tab=${legacyKey}`, { scroll: false });
+    const navigateToTab = () => {
+      resetPanel();
+      setStoredActiveTab(next);
+      router.push(`/owner/settings?tab=${legacyKey}`, { scroll: false });
+    };
+    if (dirty) {
+      setPendingLeaveAction(() => navigateToTab);
+      return;
+    }
+    navigateToTab();
   }
 
   let areaContent: ReactNode;
@@ -159,6 +169,20 @@ export function SettingsPanel() {
             </div>
           </main>
         <SaveBar entries={saveEntries} dirty={dirty} onDiscard={resetPanel} es={es} />
+        <ConfirmDialog
+          open={Boolean(pendingLeaveAction)}
+          title={es ? "Descartar cambios sin guardar" : "Descartar alterações não salvas"}
+          description={es ? "Tienes cambios sin guardar en esta sección. ¿Quieres descartarlos y continuar?" : "Há alterações não salvas nesta seção. Deseja descartá-las e continuar?"}
+          confirmLabel={es ? "Descartar" : "Descartar"}
+          cancelLabel={es ? "Seguir editando" : "Continuar editando"}
+          variant="warning"
+          onCancel={() => setPendingLeaveAction(null)}
+          onConfirm={() => {
+            const action = pendingLeaveAction;
+            setPendingLeaveAction(null);
+            action?.();
+          }}
+        />
       </div>
     </SettingsSaveContext.Provider>
   );
@@ -181,18 +205,34 @@ function SettingsTabs<T extends string>({ active, onSelect, labels, values }: { 
 }
 
 function SaveBar({ entries, dirty, onDiscard, es }: { entries: Map<HTMLFormElement, SaveEntry>; dirty: boolean; onDiscard: () => void; es: boolean }) {
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
   if (!dirty) return null;
   const pending = [...entries.entries()].filter(([, entry]) => entry.dirty);
   const saving = pending.some(([, entry]) => entry.saving);
-  return <div className="fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-50 border-t border-border-subtle bg-surface/95 px-3 py-3 shadow-lg backdrop-blur-md lg:bottom-0">
-    <div className="mx-auto flex max-w-[760px] flex-wrap items-center justify-between gap-3">
-      <span className="text-sm font-medium text-ink-secondary">{es ? "Cambios sin guardar" : "Alterações não salvas"}</span>
-      <div className="flex items-center gap-2">
-        <button type="button" onClick={() => { if (window.confirm(es ? "¿Descartar los cambios?" : "Descartar as alterações?")) onDiscard(); }} className="min-h-11 cursor-pointer px-3 text-sm font-medium text-ink-secondary hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">{es ? "Descartar" : "Descartar"}</button>
-        <button type="button" disabled={saving || pending.length === 0} onClick={() => pending.forEach(([form]) => form.requestSubmit())} className="min-h-11 cursor-pointer rounded-lg bg-accent px-4 text-sm font-semibold text-accent-ink hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50">{saving ? (es ? "Guardando…" : "Salvando…") : es ? "Guardar" : "Salvar"}</button>
+  return <>
+    <div className="fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-50 border-t border-border-subtle bg-surface/95 px-3 py-3 shadow-lg backdrop-blur-md lg:bottom-0">
+      <div className="mx-auto flex max-w-[760px] flex-wrap items-center justify-between gap-3">
+        <span className="text-sm font-medium text-ink-secondary">{es ? "Cambios sin guardar" : "Alterações não salvas"}</span>
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => setConfirmDiscardOpen(true)} className="min-h-11 cursor-pointer px-3 text-sm font-medium text-ink-secondary hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">{es ? "Descartar" : "Descartar"}</button>
+          <button type="button" disabled={saving || pending.length === 0} onClick={() => pending.forEach(([form]) => form.requestSubmit())} className="min-h-11 cursor-pointer rounded-lg bg-accent px-4 text-sm font-semibold text-accent-ink hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50">{saving ? (es ? "Guardando…" : "Salvando…") : es ? "Guardar" : "Salvar"}</button>
+        </div>
       </div>
     </div>
-  </div>;
+    <ConfirmDialog
+      open={confirmDiscardOpen}
+      title={es ? "¿Descartar los cambios?" : "Descartar as alterações?"}
+      description={es ? "Las modificaciones no guardadas se perderán." : "As modificações não salvas serão perdidas."}
+      confirmLabel={es ? "Descartar" : "Descartar"}
+      cancelLabel={es ? "Cancelar" : "Cancelar"}
+      variant="warning"
+      onCancel={() => setConfirmDiscardOpen(false)}
+      onConfirm={() => {
+        setConfirmDiscardOpen(false);
+        onDiscard();
+      }}
+    />
+  </>;
 }
 
 function SettingRow({ label, description, children }: { label: string; description?: string; children: ReactNode }) {
@@ -445,6 +485,104 @@ function CompanyAddressCard({ countryCode, settings, disabled }: {
   </Card>;
 }
 
+interface RulesSelectOption {
+  value: string;
+  label: string;
+}
+
+// Seletor customizado controlado para substituir os <select> nativos problemáticos
+// na aba Agendamento online > Regras, com suporte completo a Light Mode e Dark Mode.
+function RulesSelect({
+  value,
+  options,
+  disabled = false,
+  onChange,
+  ariaLabel,
+}: {
+  value: string;
+  options: RulesSelectOption[];
+  disabled?: boolean;
+  onChange: (nextValue: string) => void;
+  ariaLabel: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const selectedOption = options.find((option) => option.value === value) ?? options[0];
+
+  useEffect(() => {
+    if (!open) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [open]);
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        role="combobox"
+        aria-expanded={open}
+        aria-label={ariaLabel}
+        disabled={disabled}
+        onClick={() => {
+          if (!disabled) setOpen((current) => !current);
+        }}
+        className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-border-strong bg-surface px-3.5 py-2 text-left text-sm font-medium text-ink shadow-xs transition-colors hover:border-accent/60 focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:bg-subtle disabled:opacity-50 dark:bg-slate-900/80 ${
+          open ? "border-accent ring-2 ring-accent/20" : ""
+        }`}
+      >
+        <span className="truncate">{selectedOption?.label ?? ""}</span>
+        <ChevronDown className={`size-4 shrink-0 text-ink-muted transition-transform ${open ? "rotate-180 text-accent" : ""}`} aria-hidden="true" />
+      </button>
+
+      {open && !disabled && (
+        <div
+          role="listbox"
+          aria-label={ariaLabel}
+          className="absolute left-0 right-0 top-[calc(100%+6px)] z-40 max-h-60 overflow-y-auto rounded-xl border border-border-strong bg-surface p-1 shadow-xl dark:border-slate-700 dark:bg-slate-900"
+        >
+          {options.map((option) => {
+            const isSelected = option.value === value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                onClick={() => {
+                  onChange(option.value);
+                  setOpen(false);
+                }}
+                className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors ${
+                  isSelected
+                    ? "bg-accent/12 font-semibold text-accent dark:bg-accent/20"
+                    : "text-ink hover:bg-subtle dark:hover:bg-slate-800"
+                }`}
+              >
+                <span className="truncate">{option.label}</span>
+                {isSelected && <Check className="size-4 shrink-0 text-accent" aria-hidden="true" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function AgendaPanel({ publicLink = false, tab = "link" }: { publicLink?: boolean; tab?: "link" | "rules" }) {
   const { session } = useSession();
   const { settings } = useCompanySettings(session.company.id, undefined, true, true);
@@ -479,18 +617,24 @@ function AgendaPanel({ publicLink = false, tab = "link" }: { publicLink?: boolea
   function toggle(key: "allowClientCancel" | "allowClientConfirm" | "allowClientReschedule" | "newBookingCancelsPrevious", label: string) {
     return <SettingRow label={label}>
       <input type="checkbox" role="switch" aria-label={label} className="settings-switch shrink-0"
-        checked={values[key]} onChange={(event) => setDraft({ ...draft, [key]: event.target.checked })} />
+        checked={values[key]} onChange={(event) => setDraft((previous) => ({ ...previous, [key]: event.target.checked }))} />
     </SettingRow>;
   }
 
   function limit(key: "maxAdvanceBookingDays" | "maxActiveBookingsPerClient", label: string, options: number[]) {
     const current = values[key];
     const choices = current === null || options.includes(current) ? options : [...options, current].sort((a, b) => a - b);
+    const selectOptions: RulesSelectOption[] = [
+      { value: "", label: es ? "Sin límite" : "Sem limite" },
+      ...choices.map((value) => ({ value: String(value), label: String(value) })),
+    ];
     return <Field label={label}>
-      <select className={selectClass} value={current ?? ""} onChange={(event) => setDraft({ ...draft, [key]: event.target.value ? Number(event.target.value) : null })}>
-        <option value="">{es ? "Sin límite" : "Sem limite"}</option>
-        {choices.map((value) => <option key={value} value={value}>{value}</option>)}
-      </select>
+      <RulesSelect
+        ariaLabel={label}
+        value={current === null ? "" : String(current)}
+        options={selectOptions}
+        onChange={(next) => setDraft((previous) => ({ ...previous, [key]: next ? Number(next) : null }))}
+      />
     </Field>;
   }
 
@@ -548,15 +692,27 @@ function AgendaPanel({ publicLink = false, tab = "link" }: { publicLink?: boolea
       <Card title={es ? "Disponibilidad de reservas" : "Disponibilidade do agendamento"}>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={es ? "Intervalo entre horarios" : "Intervalo entre horários"}>
-            <select value={values.bookingInterval} className={selectClass} onChange={(event) => setDraft({ ...draft, bookingInterval: Number(event.target.value) as CompanySettings["bookingInterval"] })}>
-              {bookingIntervals.map((value) => <option key={value} value={value}>{value ? minutes(value) : es ? "Seguir la agenda" : "Seguir a Agenda"}</option>)}
-            </select>
+            <RulesSelect
+              ariaLabel={es ? "Intervalo entre horarios" : "Intervalo entre horários"}
+              value={String(values.bookingInterval)}
+              options={bookingIntervals.map((value) => ({
+                value: String(value),
+                label: value ? minutes(value) : es ? "Seguir la agenda" : "Seguir a Agenda",
+              }))}
+              onChange={(next) => setDraft((previous) => ({ ...previous, bookingInterval: Number(next) as CompanySettings["bookingInterval"] }))}
+            />
           </Field>
           {limit("maxAdvanceBookingDays", es ? "Días de antelación máximos" : "Dias de antecedência máxima", [7, 14, 30, 60, 90, 180, 365])}
           <Field label={es ? "Anticipación mínima para reservar" : "Antecedência mínima para agendar"}>
-            <select value={values.leadTime} className={selectClass} onChange={(event) => setDraft({ ...draft, leadTime: Number(event.target.value) as CompanySettings["leadTime"] })}>
-              {leadTimes.map((value) => <option key={value} value={value}>{value ? duration(value) : noRestriction}</option>)}
-            </select>
+            <RulesSelect
+              ariaLabel={es ? "Anticipación mínima para reservar" : "Antecedência mínima para agendar"}
+              value={String(values.leadTime)}
+              options={leadTimes.map((value) => ({
+                value: String(value),
+                label: value ? duration(value) : noRestriction,
+              }))}
+              onChange={(next) => setDraft((previous) => ({ ...previous, leadTime: Number(next) as CompanySettings["leadTime"] }))}
+            />
           </Field>
         </div>
       </Card>
@@ -564,10 +720,16 @@ function AgendaPanel({ publicLink = false, tab = "link" }: { publicLink?: boolea
         {toggle("allowClientCancel", es ? "Permitir cancelar la reserva" : "Permitir cancelar agendamento")}
         <div className="sm:max-w-sm">
           <Field label={es ? "Plazo para cancelar" : "Prazo para cancelar"}>
-            <select value={cancelLeadTime} className={selectClass} disabled={!values.allowClientCancel}
-              onChange={(event) => setDraft({ ...draft, cancelLeadTime: Number(event.target.value) })}>
-              {cancelOptions.map((value) => <option key={value} value={value}>{value ? duration(value) : noRestriction}</option>)}
-            </select>
+            <RulesSelect
+              ariaLabel={es ? "Plazo para cancelar" : "Prazo para cancelar"}
+              value={String(cancelLeadTime)}
+              disabled={!values.allowClientCancel}
+              options={cancelOptions.map((value) => ({
+                value: String(value),
+                label: value ? duration(value) : noRestriction,
+              }))}
+              onChange={(next) => setDraft((previous) => ({ ...previous, cancelLeadTime: Number(next) }))}
+            />
           </Field>
         </div>
         {toggle("allowClientConfirm", es ? "Permitir confirmar la reserva" : "Permitir confirmar agendamento")}

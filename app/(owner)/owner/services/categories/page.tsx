@@ -15,7 +15,9 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { AiDescriptionButton } from "@/components/ui/ai-description-button";
 import { useSession } from "@/components/ui/auth-guard";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useServiceCatalogMeta, type ServiceCategory } from "@/lib/use-service-catalog-meta";
 
 export default function ServiceCategoriesPage() {
@@ -26,6 +28,7 @@ export default function ServiceCategoriesPage() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<ServiceCategory | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<ServiceCategory | null>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
 
@@ -167,12 +170,7 @@ export default function ServiceCategoriesPage() {
 
                       <button
                         type="button"
-                        onClick={() => {
-                          if (confirm(`Excluir a categoria "${cat.name}"?`)) {
-                            deleteCategory(cat.id);
-                            toast.success("Categoria excluída!");
-                          }
-                        }}
+                        onClick={() => setPendingDelete(cat)}
                         className="rounded-lg border border-border-subtle bg-surface p-1.5 text-rose-500 hover:bg-rose-500/10 transition-colors"
                         title="Excluir"
                       >
@@ -221,9 +219,16 @@ export default function ServiceCategoriesPage() {
               </div>
 
               <div>
-                <label className="block font-semibold text-ink-secondary mb-1">
-                  Descrição (Opcional)
-                </label>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label className="block font-semibold text-ink-secondary">
+                    Descrição (Opcional)
+                  </label>
+                  <AiDescriptionButton
+                    title={name}
+                    context="service"
+                    onGenerated={setDescription}
+                  />
+                </div>
                 <textarea
                   rows={3}
                   placeholder="Breve resumo dos tipos de serviço desta especialidade..."
@@ -252,6 +257,21 @@ export default function ServiceCategoriesPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title="Excluir categoria"
+        description={pendingDelete ? `Tem certeza que deseja excluir a categoria "${pendingDelete.name}"?` : undefined}
+        confirmLabel="Excluir"
+        variant="danger"
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (!pendingDelete) return;
+          deleteCategory(pendingDelete.id);
+          toast.success("Categoria excluída!");
+          setPendingDelete(null);
+        }}
+      />
     </div>
   );
 }

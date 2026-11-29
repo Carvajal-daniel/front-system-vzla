@@ -303,18 +303,37 @@ export function IntelligencePage({ section = "overview" }: { section?: Intellige
     const displayName = item.contactName?.trim() || formatPhoneBr(item.phone);
     const formattedPhone = formatPhoneBr(item.phone);
     const isHot = item.leadTemperature === "HOT";
+    const isWarm = item.leadTemperature === "WARM";
     const snippet =
       item.summary?.trim() ||
       item.lastMessagePreview?.trim() ||
       "Sem resumo disponível";
 
+    const cardTone = isHot
+      ? "border-red-500/70 bg-surface dark:border-red-500/60 dark:bg-zinc-900"
+      : isWarm
+        ? "border-amber-500/30 bg-amber-500/[0.05] dark:border-amber-500/35 dark:bg-amber-500/10"
+        : "border-sky-500/25 bg-sky-500/[0.04] dark:border-sky-500/30 dark:bg-sky-500/10";
+
+    const avatarTone = isHot
+      ? "border-red-500/50 bg-surface text-red-600 dark:border-red-500/50 dark:bg-zinc-900 dark:text-red-400"
+      : isWarm
+        ? "border-amber-500/35 bg-amber-500/15 text-amber-700 dark:text-amber-200"
+        : "border-sky-500/35 bg-sky-500/15 text-sky-700 dark:text-sky-200";
+
+    const badgeTone = isHot
+      ? "border-red-500/40 bg-transparent text-red-600 dark:border-red-500/45 dark:text-red-400"
+      : isWarm
+        ? "border-amber-500/35 bg-amber-500/15 text-amber-800 dark:bg-amber-500/25 dark:text-amber-200"
+        : "border-sky-500/35 bg-sky-500/15 text-sky-700 dark:bg-sky-500/25 dark:text-sky-200";
+
     return (
       <div
         key={item.conversationId}
-        className="flex flex-col gap-3 rounded-xl border border-border-subtle bg-surface p-4 sm:flex-row sm:items-center sm:justify-between"
+        className={`flex flex-col gap-3 rounded-xl border p-4 shadow-xs transition-colors sm:flex-row sm:items-center sm:justify-between ${cardTone}`}
       >
         <div className="flex min-w-0 items-start gap-3">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border-subtle bg-subtle text-xs font-semibold text-ink">
+          <span className={`flex size-10 shrink-0 items-center justify-center rounded-full border text-xs font-bold ${avatarTone}`}>
             {getInitials(displayName)}
           </span>
           <div className="min-w-0 flex-1 space-y-1">
@@ -325,10 +344,14 @@ export function IntelligencePage({ section = "overview" }: { section?: Intellige
               <span className="text-xs text-ink-muted tabular-nums">
                 {formattedPhone}
               </span>
-              <StatusDot
-                tone={isHot ? "danger" : "neutral"}
-                label={isHot ? "Quente" : "Morno"}
-              />
+              <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${badgeTone}`}>
+                {isHot ? (
+                  <span className="inline-block motion-safe:animate-bounce" aria-hidden="true">🔥</span>
+                ) : (
+                  <span className={`size-1.5 rounded-full ${isWarm ? "bg-amber-500" : "bg-sky-500"}`} />
+                )}
+                <span>{isHot ? "Quente · Alta chance" : isWarm ? "Morno · Boa chance" : "Frio"}</span>
+              </span>
             </div>
             <p className="truncate text-xs text-ink-secondary">{snippet}</p>
             <p className="text-xs text-ink-muted">
@@ -413,10 +436,12 @@ export function IntelligencePage({ section = "overview" }: { section?: Intellige
       {section === "overview" && <>
       {/* KPIs do atendimento automático */}
       <section data-motion="stagger" aria-label="Indicadores de inteligência" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border border-border-subtle bg-surface p-5 shadow-xs">
-          <div className="flex items-center justify-between gap-2 text-xs font-medium text-ink-secondary">
+        <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.06] p-5 shadow-xs dark:bg-emerald-500/10">
+          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
             <span>Receita do atendimento automático</span>
-            <CheckCircle2 className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-emerald-500/25 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
+              <CheckCircle2 className="size-4" aria-hidden="true" />
+            </span>
           </div>
           <p className="mt-2.5 text-2xl font-bold tracking-tight text-ink tabular-nums">
             {loading
@@ -430,10 +455,12 @@ export function IntelligencePage({ section = "overview" }: { section?: Intellige
           </p>
         </div>
 
-        <div className="rounded-xl border border-border-subtle bg-surface p-5 shadow-xs">
-          <div className="flex items-center justify-between gap-2 text-xs font-medium text-ink-secondary">
+        <div className="rounded-2xl border border-blue-500/20 bg-blue-500/[0.06] p-5 shadow-xs dark:bg-blue-500/10">
+          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-blue-700 dark:text-blue-300">
             <span>Agendamentos automáticos</span>
-            <CalendarCheck2 className="size-4 shrink-0 text-accent" aria-hidden="true" />
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-blue-500/25 bg-blue-500/15 text-blue-600 dark:text-blue-300">
+              <CalendarCheck2 className="size-4" aria-hidden="true" />
+            </span>
           </div>
           <p className="mt-2.5 text-2xl font-bold tracking-tight text-ink tabular-nums">
             {loading
@@ -447,10 +474,12 @@ export function IntelligencePage({ section = "overview" }: { section?: Intellige
           </p>
         </div>
 
-        <div className="rounded-xl border border-border-subtle bg-surface p-5 shadow-xs">
-          <div className="flex items-center justify-between gap-2 text-xs font-medium text-ink-secondary">
+        <div className="rounded-2xl border border-violet-500/20 bg-violet-500/[0.06] p-5 shadow-xs dark:bg-violet-500/10">
+          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-violet-700 dark:text-violet-300">
             <span>Taxa de conversão</span>
-            <TrendingUp className="size-4 shrink-0 text-accent" aria-hidden="true" />
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-violet-500/25 bg-violet-500/15 text-violet-600 dark:text-violet-300">
+              <TrendingUp className="size-4" aria-hidden="true" />
+            </span>
           </div>
           <p className="mt-2.5 text-2xl font-bold tracking-tight text-ink tabular-nums">
             {loading
@@ -464,10 +493,12 @@ export function IntelligencePage({ section = "overview" }: { section?: Intellige
           </p>
         </div>
 
-        <div className="rounded-xl border border-border-subtle bg-surface p-5 shadow-xs">
-          <div className="flex items-center justify-between gap-2 text-xs font-medium text-ink-secondary">
+        <div className="rounded-2xl border border-amber-500/20 bg-amber-500/[0.06] p-5 shadow-xs dark:bg-amber-500/10">
+          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-amber-700 dark:text-amber-300">
             <span>Tempo economizado</span>
-            <Clock className="size-4 shrink-0 text-accent" aria-hidden="true" />
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-amber-500/25 bg-amber-500/15 text-amber-600 dark:text-amber-300">
+              <Clock className="size-4" aria-hidden="true" />
+            </span>
           </div>
           <p className="mt-2.5 text-2xl font-bold tracking-tight text-ink tabular-nums">
             {loading
@@ -638,19 +669,51 @@ export function IntelligencePage({ section = "overview" }: { section?: Intellige
                               ? CheckCircle2
                               : MessageSquare;
 
+                      const eventTone =
+                        entry.category === "APPOINTMENTS"
+                          ? {
+                              card: "border-emerald-500/25 border-l-4 border-l-emerald-500 bg-emerald-500/[0.05] dark:border-emerald-500/30 dark:bg-emerald-500/10",
+                              icon: "border-emerald-500/30 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
+                              badge: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+                              badgeLabel: "Agendamento",
+                            }
+                          : entry.category === "TRANSFERRED"
+                            ? {
+                                card: "border-amber-500/30 border-l-4 border-l-amber-500 bg-amber-500/[0.05] dark:border-amber-500/35 dark:bg-amber-500/10",
+                                icon: "border-amber-500/30 bg-amber-500/15 text-amber-600 dark:text-amber-300",
+                                badge: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
+                                badgeLabel: "Humano",
+                              }
+                            : entry.category === "INSIGHTS"
+                              ? {
+                                  card: "border-indigo-500/25 border-l-4 border-l-indigo-500 bg-indigo-500/[0.05] dark:border-indigo-500/30 dark:bg-indigo-500/10",
+                                  icon: "border-indigo-500/30 bg-indigo-500/15 text-indigo-600 dark:text-indigo-300",
+                                  badge: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300",
+                                  badgeLabel: "Ação IA",
+                                }
+                              : {
+                                  card: "border-violet-500/25 border-l-4 border-l-violet-500 bg-violet-500/[0.05] dark:border-violet-500/30 dark:bg-violet-500/10",
+                                  icon: "border-violet-500/30 bg-violet-500/15 text-violet-600 dark:text-violet-300",
+                                  badge: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
+                                  badgeLabel: "Automático",
+                                };
+
                       return (
                         <div
                           key={entry.id}
-                          className="flex flex-col gap-2 rounded-xl border border-border-subtle bg-canvas/40 p-3 sm:flex-row sm:items-center sm:justify-between"
+                          className={`flex flex-col gap-2 rounded-xl border p-3 transition-colors sm:flex-row sm:items-center sm:justify-between ${eventTone.card}`}
                         >
                           <div className="flex min-w-0 items-start gap-2.5">
-                            <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg border border-border-subtle bg-surface text-ink-secondary">
+                            <span className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg border ${eventTone.icon}`}>
                               <Icon className="size-4" aria-hidden="true" />
                             </span>
                             <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
                                 <span className="text-xs font-medium text-ink-muted tabular-nums">
                                   {formatTimeHm(entry.timestamp)}
+                                </span>
+                                <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${eventTone.badge}`}>
+                                  {eventTone.badgeLabel}
                                 </span>
                                 <p className="truncate text-xs font-semibold text-ink">
                                   {entry.description}
@@ -683,9 +746,9 @@ export function IntelligencePage({ section = "overview" }: { section?: Intellige
 
       {section === "attendance" && <>
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Indicadores de atendimento">
-        <IntelligenceKpi label="Conversas" value={kpis?.totalConversations ?? 0} icon={<MessageSquareText size={16} />} />
-        <IntelligenceKpi label="Resolvidas sem atendimento humano" value={summary?.conversations.filter((item) => item.status === "CONVERTED" && item.assignedMode === "AI_AUTOPILOT").length ?? 0} icon={<CheckCircle2 size={16} />} />
-        <IntelligenceKpi label="Transferidas para atendimento humano" value={summary?.conversations.filter((item) => item.assignedMode === "HUMAN").length ?? 0} icon={<Users size={16} />} />
+        <IntelligenceKpi tone="violet" label="Conversas" value={kpis?.totalConversations ?? 0} icon={<MessageSquareText size={16} />} />
+        <IntelligenceKpi tone="emerald" label="Resolvidas sem atendimento humano" value={summary?.conversations.filter((item) => item.status === "CONVERTED" && item.assignedMode === "AI_AUTOPILOT").length ?? 0} icon={<CheckCircle2 size={16} />} />
+        <IntelligenceKpi tone="amber" label="Transferidas para atendimento humano" value={summary?.conversations.filter((item) => item.assignedMode === "HUMAN").length ?? 0} icon={<Users size={16} />} />
       </section>
       <MarketingAttributionPanel data={marketingData} view="peak" companySlug={settings.slug} companyId={session.company.id} />
       </>}
@@ -723,13 +786,13 @@ export function IntelligencePage({ section = "overview" }: { section?: Intellige
                 return (
                   <div
                     key={conv.conversationId}
-                    className="space-y-2 rounded-xl border border-border-subtle bg-canvas/40 p-3.5"
+                    className="space-y-2 rounded-xl border border-orange-500/30 border-l-4 border-l-orange-500 bg-orange-500/[0.05] p-3.5 dark:border-orange-500/35 dark:bg-orange-500/10"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <p className="truncate text-sm font-semibold text-ink">
                         {name}
                       </p>
-                      <span className="shrink-0 text-xs text-ink-muted tabular-nums">
+                      <span className="shrink-0 rounded-full border border-rose-500/30 bg-rose-500/15 px-2 py-0.5 text-[11px] font-semibold text-rose-700 tabular-nums dark:text-rose-300">
                         {formatRelativeHours(conv.hoursSinceLastMessage)}
                       </span>
                     </div>
@@ -756,6 +819,43 @@ export function IntelligencePage({ section = "overview" }: { section?: Intellige
   );
 }
 
-function IntelligenceKpi({ label, value, icon }: { label: string; value: number; icon: ReactNode }) {
-  return <article className="rounded-xl border border-border-subtle bg-surface p-4"><div className="flex items-center gap-2 text-xs font-medium text-ink-muted">{icon}{label}</div><p className="mt-2 text-xl font-bold tabular-nums text-ink">{value}</p></article>;
+function IntelligenceKpi({
+  label,
+  value,
+  icon,
+  tone = "violet",
+}: {
+  label: string;
+  value: number;
+  icon: ReactNode;
+  tone?: "violet" | "emerald" | "amber";
+}) {
+  const styles =
+    tone === "emerald"
+      ? {
+          card: "border-emerald-500/25 bg-emerald-500/[0.06] dark:border-emerald-500/30 dark:bg-emerald-500/12",
+          icon: "border-emerald-500/30 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
+          label: "text-emerald-700 dark:text-emerald-300",
+        }
+      : tone === "amber"
+        ? {
+            card: "border-amber-500/25 bg-amber-500/[0.06] dark:border-amber-500/30 dark:bg-amber-500/12",
+            icon: "border-amber-500/30 bg-amber-500/15 text-amber-600 dark:text-amber-300",
+            label: "text-amber-700 dark:text-amber-300",
+          }
+        : {
+            card: "border-violet-500/25 bg-violet-500/[0.06] dark:border-violet-500/30 dark:bg-violet-500/12",
+            icon: "border-violet-500/30 bg-violet-500/15 text-violet-600 dark:text-violet-300",
+            label: "text-violet-700 dark:text-violet-300",
+          };
+
+  return (
+    <article className={`rounded-2xl border p-4 shadow-xs ${styles.card}`}>
+      <div className={`flex items-center justify-between gap-2 text-xs font-semibold ${styles.label}`}>
+        <span>{label}</span>
+        <span className={`grid size-8 shrink-0 place-items-center rounded-lg border ${styles.icon}`}>{icon}</span>
+      </div>
+      <p className="mt-2.5 text-2xl font-bold tabular-nums text-ink">{value}</p>
+    </article>
+  );
 }

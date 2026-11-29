@@ -4,7 +4,10 @@ import { useMemo, useState } from "react";
 import {
   Clock,
   Copy,
+  Gift,
+  Globe,
   Link2,
+  MapPin,
   Scissors,
   TrendingUp,
 } from "lucide-react";
@@ -24,6 +27,66 @@ const CHANNEL_LABELS: Record<MarketingChannelKey, string> = {
   referral: "Indicação",
   organic: "Orgânico / Direto",
 };
+
+// Ícones oficiais e coloridos por canal/rede social (compatíveis com Light Mode e Dark Mode)
+function ChannelIcon({ channel }: { channel: MarketingChannelKey }) {
+  switch (channel) {
+    case "instagram_ads":
+    case "instagram_bio":
+      return (
+        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-gradient-to-tr from-amber-500 via-pink-500 to-purple-600 text-white shadow-xs">
+          <svg viewBox="0 0 24 24" className="size-4 fill-none stroke-current" strokeWidth="2" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="5" />
+            <circle cx="12" cy="12" r="4" />
+            <circle cx="17.5" cy="6.5" r="1" className="fill-current stroke-none" />
+          </svg>
+        </span>
+      );
+    case "facebook_ads":
+      return (
+        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-[#1877F2] text-white shadow-xs">
+          <svg viewBox="0 0 24 24" className="size-4 fill-current" aria-hidden="true">
+            <path d="M13.5 21v-8.2h2.8l.4-3.2h-3.2V7.6c0-.9.3-1.6 1.6-1.6h1.7V3.1c-.3 0-1.3-.1-2.5-.1-2.5 0-4.1 1.5-4.1 4.2v2.4H7.5v3.2h2.7V21h3.3z" />
+          </svg>
+        </span>
+      );
+    case "tiktok_ads":
+      return (
+        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-slate-900 text-white shadow-xs ring-1 ring-cyan-400/40 dark:bg-slate-950">
+          <svg viewBox="0 0 24 24" className="size-4 fill-current" aria-hidden="true">
+            <path d="M16.6 5.82A4.28 4.28 0 0 1 15.54 3h-3.09v12.4a2.59 2.59 0 0 1-2.59 2.5c-1.42 0-2.6-1.16-2.6-2.6a2.6 2.6 0 0 1 2.6-2.6c.27 0 .52.04.76.12V9.66a5.7 5.7 0 0 0-.76-.05A5.72 5.72 0 0 0 4.14 15.3 5.72 5.72 0 0 0 9.86 21a5.72 5.72 0 0 0 5.68-5.7V9.01a7.35 7.35 0 0 0 4.3 1.38V7.3a4.3 4.3 0 0 1-3.24-1.48z" />
+          </svg>
+        </span>
+      );
+    case "google":
+      return (
+        <span className="grid size-7 shrink-0 place-items-center rounded-lg border border-emerald-500/30 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
+          <MapPin className="size-4" aria-hidden="true" />
+        </span>
+      );
+    case "referral":
+      return (
+        <span className="grid size-7 shrink-0 place-items-center rounded-lg border border-teal-500/30 bg-teal-500/15 text-teal-600 dark:text-teal-300">
+          <Gift className="size-4" aria-hidden="true" />
+        </span>
+      );
+    default:
+      return (
+        <span className="grid size-7 shrink-0 place-items-center rounded-lg border border-indigo-500/30 bg-indigo-500/15 text-indigo-600 dark:text-indigo-300">
+          <Globe className="size-4" aria-hidden="true" />
+        </span>
+      );
+  }
+}
+
+const UTM_CHANNEL_OPTIONS: MarketingChannelKey[] = [
+  "instagram_ads",
+  "facebook_ads",
+  "tiktok_ads",
+  "instagram_bio",
+  "google",
+  "referral",
+];
 
 function formatBrl(cents: number): string {
   return new Intl.NumberFormat("pt-BR", {
@@ -148,7 +211,10 @@ export function MarketingAttributionPanel({
                 return (
                 <tr key={row.channel}>
                   <td className="py-2.5 pr-4 font-semibold text-ink">
-                    {CHANNEL_LABELS[row.channel]}
+                    <div className="flex items-center gap-2.5">
+                      <ChannelIcon channel={row.channel} />
+                      <span>{CHANNEL_LABELS[row.channel]}</span>
+                    </div>
                   </td>
                   <td className="py-2.5 pr-4 text-right tabular-nums text-ink-muted">
                     {row.leads}
@@ -187,22 +253,32 @@ export function MarketingAttributionPanel({
           Crie links para Bio do Instagram, anúncios no Meta Ads e TikTok Ads para rastrear automaticamente quais campanhas geram clientes pagantes.
         </p>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-xs">
-          <label className="space-y-1">
-            <span className="font-semibold text-ink">Origem (utm_source)</span>
-            <select
-              value={utmSource}
-              onChange={(e) => setUtmSource(e.target.value)}
-              className="h-10 w-full rounded-xl border border-border-subtle bg-canvas/50 px-3 text-xs text-ink"
-            >
-              <option value="instagram_ads">Instagram Ads</option>
-              <option value="facebook_ads">Facebook Ads</option>
-              <option value="tiktok_ads">TikTok Ads</option>
-              <option value="instagram_bio">Bio do Instagram</option>
-              <option value="google">Google / Maps</option>
-              <option value="referral">Indicação</option>
-            </select>
-          </label>
+        <div className="space-y-2 text-xs">
+          <span className="font-semibold text-ink">Origem (utm_source)</span>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+            {UTM_CHANNEL_OPTIONS.map((channelKey) => {
+              const selected = utmSource === channelKey;
+              return (
+                <button
+                  key={channelKey}
+                  type="button"
+                  onClick={() => setUtmSource(channelKey)}
+                  aria-pressed={selected}
+                  className={`flex cursor-pointer items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-xs font-semibold transition-all ${
+                    selected
+                      ? "border-accent bg-accent/10 text-ink ring-2 ring-accent/20 dark:bg-accent/20"
+                      : "border-border-subtle bg-canvas/50 text-ink-secondary hover:border-border-strong hover:text-ink"
+                  }`}
+                >
+                  <ChannelIcon channel={channelKey} />
+                  <span className="truncate">{CHANNEL_LABELS[channelKey]}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">
           <label className="space-y-1">
             <span className="font-semibold text-ink">Campanha (utm_campaign)</span>
             <input

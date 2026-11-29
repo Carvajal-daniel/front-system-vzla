@@ -23,6 +23,8 @@ import { apiRequest } from "@/lib/api-client";
 import { formatDateTimeInTimezone, formatPriceFromCents } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { useSession } from "@/components/ui/auth-guard";
+import { AiDescriptionButton } from "@/components/ui/ai-description-button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { SensitiveValue } from "@/components/ui/sensitive-value";
 import type { Service } from "@/lib/types/service";
 import { useClients } from "@/lib/use-clients";
@@ -59,6 +61,7 @@ export default function ServicePackagesPage() {
   // Modal Novo Pacote
   const [modalOpen, setModalOpen] = useState(false);
   const [editingPackage, setEditingPackage] = useState<ServicePackage | null>(null);
+  const [pendingDeletePackage, setPendingDeletePackage] = useState<ServicePackage | null>(null);
   const [pkgName, setPkgName] = useState("");
   const [pkgDesc, setPkgDesc] = useState("");
   const [pkgSessions, setPkgSessions] = useState(4);
@@ -306,12 +309,7 @@ export default function ServicePackagesPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          if (confirm(`Excluir o pacote "${pkg.name}"?`)) {
-                            deletePackage(pkg.id);
-                            toast.success("Pacote excluído!");
-                          }
-                        }}
+                        onClick={() => setPendingDeletePackage(pkg)}
                         className="rounded-lg border border-border-subtle bg-surface p-1.5 text-rose-500 hover:bg-rose-500/10 transition-colors"
                         title="Excluir"
                       >
@@ -443,7 +441,14 @@ export default function ServicePackagesPage() {
               </div>
 
               <div>
-                <label className="block font-semibold text-ink-secondary mb-1">Descrição</label>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label className="block font-semibold text-ink-secondary">Descrição</label>
+                  <AiDescriptionButton
+                    title={pkgName}
+                    context="package"
+                    onGenerated={setPkgDesc}
+                  />
+                </div>
                 <textarea
                   rows={2}
                   placeholder="Detalhes ou condições do pacote..."
@@ -586,6 +591,21 @@ export default function ServicePackagesPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingDeletePackage)}
+        title="Excluir pacote"
+        description={pendingDeletePackage ? `Tem certeza que deseja excluir o pacote "${pendingDeletePackage.name}"?` : undefined}
+        confirmLabel="Excluir"
+        variant="danger"
+        onCancel={() => setPendingDeletePackage(null)}
+        onConfirm={() => {
+          if (!pendingDeletePackage) return;
+          deletePackage(pendingDeletePackage.id);
+          toast.success("Pacote excluído!");
+          setPendingDeletePackage(null);
+        }}
+      />
     </div>
   );
 }

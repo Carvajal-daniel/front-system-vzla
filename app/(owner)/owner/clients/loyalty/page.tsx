@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { AiDescriptionButton } from "@/components/ui/ai-description-button";
 import { formatDateTimeInTimezone } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { useSession } from "@/components/ui/auth-guard";
@@ -547,9 +548,18 @@ export default function LoyaltyProgramPage() {
               </div>
 
               <div>
-                <label className="block font-semibold text-ink-secondary mb-1">
-                  Descrição da Premiação / Recompensa
-                </label>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label className="block font-semibold text-ink-secondary">
+                    Descrição da Premiação / Recompensa
+                  </label>
+                  <AiDescriptionButton
+                    title={programForm.name}
+                    context="promotion"
+                    onGenerated={(desc) =>
+                      setProgramForm((prev) => ({ ...prev, rewardDescription: desc }))
+                    }
+                  />
+                </div>
                 <input
                   type="text"
                   required

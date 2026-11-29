@@ -23,12 +23,12 @@ import { Toaster } from "sonner";
 import { useEffect, useRef, useState } from "react";
 import {
   Ban,
+  BrainCircuit,
   CalendarDays,
   ChartNoAxesCombined,
   ChevronDown,
   LogOut,
   Menu,
-  MessageCircle,
   Package,
   PanelLeftClose,
   PanelLeftOpen,
@@ -37,7 +37,7 @@ import {
   Settings,
   Sun,
   Moon,
-  MessageSquareText,
+  Sparkles,
   UserPlus,
   Users,
   Wallet,
@@ -534,7 +534,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
           kind: "group",
           key: "intelligence",
           label: navLabels.intelligence,
-          icon: MessageCircle,
+          icon: BrainCircuit,
           items: [
             { href: "/owner/inteligencia", label: locale === "es" ? "Visión general" : "Visão geral" },
             { href: "/owner/inteligencia/atendimento", label: locale === "es" ? "Atención" : "Atendimento" },
@@ -553,6 +553,10 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
             { href: "/owner/reports", label: product.mainReport },
             { href: "/owner/reports/agenda", label: product.agendaReport },
             { href: "/owner/reports/finance", label: product.financeReport },
+            {
+              href: "/owner/reports/expenses",
+              label: locale === "es" ? "Salidas y Costos IA" : "Saídas & Custos IA",
+            },
           ],
         },
       ],
@@ -572,7 +576,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
             { href: "/owner/settings?tab=online", label: "Agendamento online" },
             { href: "/owner/settings?tab=clients", label: "Clientes e avaliações" },
             { href: "/owner/settings?tab=communication", label: "Comunicação" },
-            { href: "/owner/services/packages", label: "Pacotes" },
+            { href: "/owner/services/packages?from=settings", label: "Pacotes" },
             { href: "/owner/settings/whatsapp", label: "WhatsApp" },
             { href: "/owner/settings?tab=security", label: "Segurança" },
             { href: "/owner/settings?tab=appearance", label: "Aparência" },
@@ -593,6 +597,12 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
   const isActive = (href: string) => {
     if (href.startsWith("/owner/settings?")) {
       return pathname === "/owner/settings" && (searchParams.get("tab") ?? "company") === new URLSearchParams(href.split("?")[1]).get("tab");
+    }
+    if (href === "/owner/services/packages?from=settings") {
+      return pathname === "/owner/services/packages" && searchParams.get("from") === "settings";
+    }
+    if (href === "/owner/services/packages") {
+      return pathname === "/owner/services/packages" && searchParams.get("from") !== "settings";
     }
     if (href === "/owner/inteligencia") return pathname === href;
     // Garante que o calendário principal não fique ativo nas sub-páginas /list e /restore
@@ -794,7 +804,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                 }`}
               >
                 <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-border-subtle bg-subtle text-accent">
-                  <MessageSquareText className="size-5" aria-hidden="true" />
+                  <Sparkles className="size-5" aria-hidden="true" />
                 </span>
                 <span className="min-w-0 flex-1 truncate">{navLabels.assistant}</span>
               </Link>
@@ -870,7 +880,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                       const isSelected = entry.items.some(
                         (item) => item.href && isActive(item.href),
                       );
-                      const settingsRoute = pathname === "/owner/settings" || pathname.startsWith("/owner/settings/whatsapp") || pathname === "/owner/meu-plano";
+                      const settingsRoute = pathname === "/owner/settings" || pathname.startsWith("/owner/settings/whatsapp") || pathname === "/owner/meu-plano" || (pathname === "/owner/services/packages" && searchParams.get("from") === "settings");
                       const expanded = activeGroup === entry.key || (entry.key === "settings" && settingsRoute && activeGroup !== "settings-collapsed");
                       return (
                         <div key={entry.key}>
@@ -1027,7 +1037,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                     : "size-7 border border-border-subtle bg-subtle"
                 }`}
               >
-                <MessageSquareText className="size-4" aria-hidden="true" />
+                <Sparkles className="size-4" aria-hidden="true" />
               </span>
               {!collapsed && (
                 <span className="min-w-0 flex-1 truncate">{navLabels.assistant}</span>
@@ -1147,7 +1157,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                     const isSelected = entry.items.some(
                       (item) => item.href && isActive(item.href),
                     );
-                    const settingsRoute = pathname === "/owner/settings" || pathname.startsWith("/owner/settings/whatsapp") || pathname === "/owner/meu-plano";
+                    const settingsRoute = pathname === "/owner/settings" || pathname.startsWith("/owner/settings/whatsapp") || pathname === "/owner/meu-plano" || (pathname === "/owner/services/packages" && searchParams.get("from") === "settings");
                     const expanded = activeGroup === entry.key || (entry.key === "settings" && settingsRoute && activeGroup !== "settings-collapsed");
                     const flyoutOpen =
                       flyout?.group === entry.key && flyout.pathname === pathname;

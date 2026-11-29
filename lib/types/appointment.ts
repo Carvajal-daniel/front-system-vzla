@@ -43,6 +43,7 @@ export interface AppointmentFilters {
 
 export interface CreateAppointmentPayload {
   serviceId: string;
+  additionalServiceIds?: string[];
   collaboratorId: string;
   startsAt: string;
   clientName: string;

@@ -3,6 +3,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { AiDescriptionButton } from "@/components/ui/ai-description-button";
 import { ApiError, apiRequest } from "@/lib/api-client";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { integerValue, moneyCents } from "@/lib/owner-spreadsheet";
@@ -206,8 +207,23 @@ export function InventoryOperationDialog({ operation, today, onClose, onSaved }:
               <input type="checkbox" checked={postExpense} onChange={(e) => setPostExpense(e.target.checked)} className="accent-accent" />
               {x.postPurchaseExpense}
             </label>}
-            <label className={ownerField + " sm:col-span-2"}>{f.financeNotes}<textarea className={ownerControl + " h-auto py-2"}
-              rows={2} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
+            <div className={ownerField + " sm:col-span-2"}>
+              <div className="flex items-center justify-between gap-2">
+                <span>{f.financeNotes}</span>
+                <AiDescriptionButton
+                  title={product?.name ?? picked?.name ?? name}
+                  context="product"
+                  onGenerated={setNotes}
+                />
+              </div>
+              <textarea
+                className={ownerControl + " h-auto py-2"}
+                rows={2}
+                maxLength={1000}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+              />
+            </div>
           </>}
         </fieldset>}
         {error && <p role="alert" className="text-sm text-[var(--status-danger-ink)]">{error}</p>}

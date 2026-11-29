@@ -712,7 +712,7 @@ body {
   animation: motion-typing-pulse 1.1s ease-in-out infinite;
 }
 
-/* Foco visível acessível (WCAG 2.2 AA) */
+/* Foco visível acessível (WCAG 2.2 AA) sem bordas duplas em campos de formulário */
 :focus-visible {
   outline: 2px solid var(--accent-primary);
   outline-offset: 2px;
@@ -721,6 +721,13 @@ body {
 .dashboard-shell :focus-visible {
   outline: 2px solid var(--accent-primary);
   outline-offset: 2px;
+}
+
+:is(input, textarea, select, [data-slot="select-trigger"]):focus-visible,
+.dashboard-shell :is(input, textarea, select, [data-slot="select-trigger"]):focus-visible {
+  outline: none;
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-primary) 35%, transparent);
 }
 
 /* Composer do Assistente: remove contorno interno do textarea para exibir foco único no contêiner */

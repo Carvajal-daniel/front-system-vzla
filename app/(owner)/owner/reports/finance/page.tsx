@@ -57,6 +57,40 @@ interface PaymentSummaryItem {
   openInCents: number;
 }
 
+interface RevenueBreakdownResponse {
+  currency: string;
+  period: { from: string; to: string };
+  totalRevenueCents: number;
+  byPaymentMethod: Array<{
+    key: "PIX" | "CREDIT_CARD" | "DEBIT_CARD" | "TRANSFER" | "CASH";
+    amountCents: number;
+    percentage: number;
+    count: number;
+  }>;
+  byOrigin: Array<{
+    key: "AI_WHATSAPP" | "PORTAL_OR_MANUAL" | "SUBSCRIPTIONS" | "PACKAGES" | "PRODUCTS";
+    amountCents: number;
+    percentage: number;
+    count: number;
+  }>;
+}
+
+const PAYMENT_METHOD_LABELS: Record<string, string> = {
+  PIX: "Pix",
+  CREDIT_CARD: "Cartão de Crédito",
+  DEBIT_CARD: "Cartão de Débito",
+  TRANSFER: "Transferência",
+  CASH: "Dinheiro",
+};
+
+const ORIGIN_LABELS: Record<string, string> = {
+  AI_WHATSAPP: "Agendamentos via IA",
+  PORTAL_OR_MANUAL: "Portal / Manual",
+  SUBSCRIPTIONS: "Clube de Assinaturas",
+  PACKAGES: "Pacotes",
+  PRODUCTS: "Venda de Produtos",
+};
+
 export default function FinanceReportAnalyticsPage() {
   const { session } = useSession();
   const { locale, t } = useLocale();
@@ -73,6 +107,7 @@ export default function FinanceReportAnalyticsPage() {
   const [pendingTab, setPendingTab] = useState<"payables" | "debt">("payables");
 
   const [summary, setSummary] = useState<FinanceSummaryResponse | null>(null);
+  const [revenueBreakdown, setRevenueBreakdown] = useState<RevenueBreakdownResponse | null>(null);
   const [commissionReport, setCommissionReport] = useState<CommissionReport | null>(null);
   const [expenses, setExpenses] = useState<FinanceExpense[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
@@ -92,8 +127,11 @@ export default function FinanceReportAnalyticsPage() {
       const fromIso = `${fromDate}T00:00:00.000Z`;
       const toIso = `${toDate}T23:59:59.999Z`;
 
-      const [summaryRes, commsRes, expensesRes, appsRes, collabsRes] = await Promise.all([
+      const [summaryRes, revenueRes, commsRes, expensesRes, appsRes, collabsRes] = await Promise.all([
         apiRequest<FinanceSummaryResponse>("/finance/summary", {
+          query: { from: fromDate, to: toDate },
+        }).catch(() => null),
+        apiRequest<RevenueBreakdownResponse>("/analytics/revenue-breakdown", {
           query: { from: fromDate, to: toDate },
         }).catch(() => null),
         apiRequest<CommissionReport>("/finance/commissions", {
@@ -111,6 +149,7 @@ export default function FinanceReportAnalyticsPage() {
       ]);
 
       setSummary(summaryRes);
+      setRevenueBreakdown(revenueRes);
       setCommissionReport(commsRes);
       setExpenses(Array.isArray(expensesRes) ? expensesRes : expensesRes.items ?? []);
       setAppointments(appsRes);
@@ -304,6 +343,72 @@ export default function FinanceReportAnalyticsPage() {
         <KpiCard icon={<TrendingUp size={17} />} label="Saídas / sangrias" value={<span className={analyticsKpis.totalOutflowsCents > 0 ? "text-destructive" : "text-ink"}><SensitiveValue>{formatPriceFromCents(analyticsKpis.totalOutflowsCents, locale, currency)}</SensitiveValue></span>} detail="Despesas pagas + vales" />
         <KpiCard icon={<CreditCard size={17} />} label="Fiado em aberto" value={<span className={debtTotalCents > 0 ? "text-destructive" : "text-ink"}><SensitiveValue>{formatPriceFromCents(debtTotalCents, locale, currency)}</SensitiveValue></span>} detail={`${debitClients.length} comandas`} />
         {resultValue !== null && <KpiCard icon={<Wallet size={17} />} label="Resultado" value={<SensitiveValue>{formatPriceFromCents(resultValue, locale, currency)}</SensitiveValue>} detail={t.finance.netFormula} />}
+      </section>
+
+      {/* Entradas por Meio de Pagamento e por Origem */}
+      <section className="grid grid-cols-1 gap-5 lg:grid-cols-2" aria-label="Detalhamento de entradas">
+        <div className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs sm:p-5">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-ink">Entradas por meio de pagamento</h3>
+              <p className="mt-0.5 text-xs text-ink-muted">Participação por forma de recebimento no período</p>
+            </div>
+            <Link href="/owner/reports/expenses" className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline">
+              Saídas & Custos IA <ExternalLink size={12} />
+            </Link>
+          </div>
+          {loading && !revenueBreakdown ? (
+            <p className="py-4 text-center text-xs text-ink-muted"><Loader2 className="mr-2 inline size-4 animate-spin" />Carregando detalhamento...</p>
+          ) : (
+            <ul className="space-y-3">
+              {(revenueBreakdown?.byPaymentMethod ?? []).map((item) => (
+                <li key={item.key} className="space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-ink">{PAYMENT_METHOD_LABELS[item.key] ?? item.key}</span>
+                    <span className="tabular-nums text-ink-secondary">
+                      <strong className="font-semibold text-ink">
+                        <SensitiveValue>{formatPriceFromCents(item.amountCents, locale, currency)}</SensitiveValue>
+                      </strong>
+                      {" · "}{item.percentage.toFixed(1)}%
+                    </span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-border-subtle">
+                    <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${Math.min(100, item.percentage)}%` }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs sm:p-5">
+          <div className="mb-4">
+            <h3 className="text-sm font-bold text-ink">Entradas por origem</h3>
+            <p className="mt-0.5 text-xs text-ink-muted">Canais de receita: IA, Portal/Manual, Clube, Pacotes e Produtos</p>
+          </div>
+          {loading && !revenueBreakdown ? (
+            <p className="py-4 text-center text-xs text-ink-muted"><Loader2 className="mr-2 inline size-4 animate-spin" />Carregando origens...</p>
+          ) : (
+            <ul className="space-y-3">
+              {(revenueBreakdown?.byOrigin ?? []).map((item) => (
+                <li key={item.key} className="space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-ink">{ORIGIN_LABELS[item.key] ?? item.key}</span>
+                    <span className="tabular-nums text-ink-secondary">
+                      <strong className="font-semibold text-ink">
+                        <SensitiveValue>{formatPriceFromCents(item.amountCents, locale, currency)}</SensitiveValue>
+                      </strong>
+                      {" · "}{item.percentage.toFixed(1)}%
+                    </span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-border-subtle">
+                    <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${Math.min(100, item.percentage)}%` }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       </section>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,0.8fr)]">

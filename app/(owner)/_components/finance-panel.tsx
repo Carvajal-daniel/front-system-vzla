@@ -165,6 +165,7 @@ export function FinancePanel() {
 
   const searchParams = useSearchParams();
   const actionParam = searchParams.get("action");
+  const receiptParam = searchParams.get("receiptId");
 
   useEffect(() => {
     if (actionParam === "new-sale") {
@@ -172,6 +173,12 @@ export function FinancePanel() {
       window.history.replaceState(null, "", "/owner/finance");
     }
   }, [actionParam]);
+
+  useEffect(() => {
+    if (!receiptParam) return;
+    setReceiptId(receiptParam);
+    window.history.replaceState(null, "", "/owner/finance");
+  }, [receiptParam]);
 
   const collaboratorMap = useMemo(() => {
     const map = new Map<string, Collaborator>();
@@ -336,13 +343,15 @@ export function FinancePanel() {
       .sort((a, b) => new Date(b.startsAt).getTime() - new Date(a.startsAt).getTime());
   }, [appointments, collaboratorMap, locale, paymentsMap, resolveClientProfileId, savedOrders, search, statusFilter]);
 
-  // Totais das comandas filtradas
+  // Totais das comandas filtradas + métricas consolidadas (ticket médio e faturamento do dia)
   const comandasTotals = useMemo(() => {
     let totalCents = 0;
     let paidCents = 0;
     let debtCents = 0;
     let openCount = 0;
     let closedCount = 0;
+    let todayCents = 0;
+    let todayCount = 0;
 
     for (const c of comandas) {
       totalCents += c.totalInCents;
@@ -350,10 +359,26 @@ export function FinancePanel() {
       debtCents += c.openDebtInCents;
       if (c.hasDebt) openCount += 1;
       if (c.isClosed) closedCount += 1;
+      const localDay = formatIsoInTimezone(new Date(c.startsAt), timezone);
+      if (localDay === todayIso) {
+        todayCents += c.totalInCents;
+        todayCount += 1;
+      }
     }
 
-    return { totalCents, paidCents, debtCents, openCount, closedCount };
-  }, [comandas]);
+    const avgTicketCents = comandas.length > 0 ? Math.round(totalCents / comandas.length) : 0;
+
+    return {
+      totalCents,
+      paidCents,
+      debtCents,
+      openCount,
+      closedCount,
+      avgTicketCents,
+      todayCents,
+      todayCount,
+    };
+  }, [comandas, timezone, todayIso]);
 
   const donutData = useMemo(() => {
     const paidBy = summary?.collections?.paidByMethod ?? {};
@@ -443,10 +468,124 @@ export function FinancePanel() {
         </div>
       </div>
 
+      {/* Cards Superiores Interativos de Comandas (clicáveis para filtrar a listagem abaixo) */}
+      <div data-motion="stagger" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <button
+          type="button"
+          onClick={() => setStatusFilter("ALL")}
+          aria-pressed={statusFilter === "ALL" && !(fromDate === todayIso && toDate === todayIso)}
+          className={`group cursor-pointer rounded-2xl border p-4 text-left shadow-xs transition-all ${
+            statusFilter === "ALL" && !(fromDate === todayIso && toDate === todayIso)
+              ? "border-blue-500/45 bg-blue-500/[0.10] ring-2 ring-blue-500/20 dark:border-blue-400/50 dark:bg-blue-500/15"
+              : "border-blue-500/25 bg-blue-500/[0.06] hover:border-blue-500/40 dark:border-blue-500/30 dark:bg-blue-500/10"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-blue-700 dark:text-blue-300">
+              {es ? "Todas las comandas" : "Todas as Comandas"}
+            </span>
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-blue-500/30 bg-blue-500/15 text-blue-600 dark:text-blue-300">
+              <Receipt className="size-4" aria-hidden="true" />
+            </span>
+          </div>
+          <p className="mt-2 text-2xl font-bold text-ink tabular-nums">
+            <SensitiveValue>{formatPriceFromCents(comandasTotals.totalCents, locale, currency)}</SensitiveValue>
+          </p>
+          <p className="mt-1 text-xs text-ink-muted tabular-nums">
+            {comandas.length} {comandas.length === 1 ? "comanda" : "comandas"} · Ticket médio:{" "}
+            <strong className="text-ink">
+              <SensitiveValue>{formatPriceFromCents(comandasTotals.avgTicketCents, locale, currency)}</SensitiveValue>
+            </strong>
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStatusFilter("OPEN_DEBT")}
+          aria-pressed={statusFilter === "OPEN_DEBT"}
+          className={`group cursor-pointer rounded-2xl border p-4 text-left shadow-xs transition-all ${
+            statusFilter === "OPEN_DEBT"
+              ? "border-rose-500/50 bg-rose-500/[0.11] ring-2 ring-rose-500/25 dark:border-rose-400/55 dark:bg-rose-500/20"
+              : "border-rose-500/25 bg-rose-500/[0.06] hover:border-rose-500/40 dark:border-rose-500/30 dark:bg-rose-500/10"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-rose-700 dark:text-rose-300">
+              {es ? "En abierto / Fiado" : "Em Aberto / Fiado"}
+            </span>
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-rose-500/30 bg-rose-500/15 text-rose-600 dark:text-rose-300">
+              <Clock3 className="size-4" aria-hidden="true" />
+            </span>
+          </div>
+          <p className="mt-2 text-2xl font-bold text-rose-700 tabular-nums dark:text-rose-300">
+            <SensitiveValue>{formatPriceFromCents(comandasTotals.debtCents, locale, currency)}</SensitiveValue>
+          </p>
+          <p className="mt-1 text-xs text-ink-muted tabular-nums">
+            {comandasTotals.openCount} {comandasTotals.openCount === 1 ? "pendente" : "pendentes"} · Clique para filtrar
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStatusFilter("CLOSED")}
+          aria-pressed={statusFilter === "CLOSED"}
+          className={`group cursor-pointer rounded-2xl border p-4 text-left shadow-xs transition-all ${
+            statusFilter === "CLOSED"
+              ? "border-emerald-500/50 bg-emerald-500/[0.11] ring-2 ring-emerald-500/25 dark:border-emerald-400/55 dark:bg-emerald-500/20"
+              : "border-emerald-500/25 bg-emerald-500/[0.06] hover:border-emerald-500/40 dark:border-emerald-500/30 dark:bg-emerald-500/10"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+              {es ? "Cerradas / Pagadas" : "Fechadas / Pagas"}
+            </span>
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-emerald-500/30 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
+              <CheckCircle2 className="size-4" aria-hidden="true" />
+            </span>
+          </div>
+          <p className="mt-2 text-2xl font-bold text-emerald-700 tabular-nums dark:text-emerald-300">
+            <SensitiveValue>{formatPriceFromCents(comandasTotals.paidCents, locale, currency)}</SensitiveValue>
+          </p>
+          <p className="mt-1 text-xs text-ink-muted tabular-nums">
+            {comandasTotals.closedCount} {comandasTotals.closedCount === 1 ? "comanda paga" : "comandas pagas"} · Clique para filtrar
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setFromDate(todayIso);
+            setToDate(todayIso);
+            setStatusFilter("ALL");
+          }}
+          aria-pressed={fromDate === todayIso && toDate === todayIso}
+          className={`group cursor-pointer rounded-2xl border p-4 text-left shadow-xs transition-all ${
+            fromDate === todayIso && toDate === todayIso
+              ? "border-violet-500/50 bg-violet-500/[0.11] ring-2 ring-violet-500/25 dark:border-violet-400/55 dark:bg-violet-500/20"
+              : "border-violet-500/25 bg-violet-500/[0.06] hover:border-violet-500/40 dark:border-violet-500/30 dark:bg-violet-500/10"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-violet-700 dark:text-violet-300">
+              {es ? "Facturación de hoy" : "Faturamento do Dia"}
+            </span>
+            <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-violet-500/30 bg-violet-500/15 text-violet-600 dark:text-violet-300">
+              <TrendingUp className="size-4" aria-hidden="true" />
+            </span>
+          </div>
+          <p className="mt-2 text-2xl font-bold text-ink tabular-nums">
+            <SensitiveValue>{formatPriceFromCents(comandasTotals.todayCents, locale, currency)}</SensitiveValue>
+          </p>
+          <p className="mt-1 text-xs text-ink-muted tabular-nums">
+            {comandasTotals.todayCount} {comandasTotals.todayCount === 1 ? "atendimento hoje" : "atendimentos hoje"} · Filtrar hoje
+          </p>
+        </button>
+      </div>
+
       {/* Grid de 3 Cards: Caixa (com Nova Venda), Gráfico Diário e Donut de Pagamentos */}
       <div data-motion="stagger" className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         {/* Card 1: Caixa com Ação Rápida de Nova Venda */}
-        <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs flex flex-col justify-between">
+        <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.04] p-4 shadow-xs flex flex-col justify-between dark:border-emerald-500/25 dark:bg-emerald-500/[0.08]">
           <div>
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-ink-muted uppercase tracking-wide flex items-center gap-1.5">
@@ -503,7 +642,7 @@ export function FinancePanel() {
         </div>
 
         {/* Card 2: Mini-Gráfico Diário de Receitas x Despesas */}
-        <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs flex flex-col justify-between">
+        <div className="rounded-2xl border border-blue-500/20 bg-blue-500/[0.04] p-4 shadow-xs flex flex-col justify-between dark:border-blue-500/25 dark:bg-blue-500/[0.08]">
           <div>
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-ink-muted uppercase tracking-wide">
@@ -562,7 +701,7 @@ export function FinancePanel() {
         </div>
 
         {/* Card 3: Recebimentos por meio de pagamento com Gráfico Donut SVG */}
-        <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs flex flex-col justify-between">
+        <div className="rounded-2xl border border-violet-500/20 bg-violet-500/[0.04] p-4 shadow-xs flex flex-col justify-between dark:border-violet-500/25 dark:bg-violet-500/[0.08]">
           <div>
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-ink-muted uppercase tracking-wide">
@@ -775,170 +914,329 @@ export function FinancePanel() {
             Nenhuma comanda encontrada para os filtros selecionados.
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-canvas/50 border-b border-border-subtle text-ink-muted font-semibold">
-                <tr>
-                  <th className="py-3 px-4">Comanda / Horário</th>
-                  <th className="py-3 px-4">Cliente</th>
-                  <th className="py-3 px-4">Profissional</th>
-                  <th className="py-3 px-4">Serviço / Itens</th>
-                  <th className="py-3 px-4">Total</th>
-                  <th className="py-3 px-4">Pago</th>
-                  <th className="py-3 px-4">Saldo Devedor</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4 text-right">Ação</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border-subtle/50">
-                {comandas.map((cmd) => {
-                  const dateStr = formatDateTimeInTimezone(cmd.startsAt, timezone, locale);
-                  const isAppointment = cmd.source === "APPOINTMENT";
+          <>
+            {/* Cards responsivos para mobile, tablets e notebooks compactos (< lg) */}
+            <div className="divide-y divide-border-subtle/60 lg:hidden">
+              {comandas.map((cmd) => {
+                const dateStr = formatDateTimeInTimezone(cmd.startsAt, timezone, locale);
+                const isAppointment = cmd.source === "APPOINTMENT";
 
-                  return (
-                    <tr
-                      key={cmd.id}
-                      onClick={() => {
-                        // Bloqueia clique na linha/serviço quando a comanda já está fechada/paga
-                        if (cmd.isClosed) return;
-                        if (isAppointment) setReceiptId(cmd.id);
-                        else if (cmd.order) router.push(`/owner/finance/orders/new?orderId=${encodeURIComponent(cmd.order.id)}`);
-                      }}
-                      className={`${cmd.isClosed ? "cursor-default" : "cursor-pointer hover:bg-canvas/40"} transition-colors group`}
-                    >
-                      <td className="py-3 px-4 font-mono font-medium text-ink whitespace-nowrap">
-                        <span className="block font-semibold">{cmd.codeLabel}</span>
-                        <span className="text-xs text-ink-muted">{dateStr}</span>
-                      </td>
-
-                      <td className="py-3 px-4 min-w-[130px]">
-                        {cmd.clientProfileId ? (
-                          <Link
-                            href={`/owner/clients/${encodeURIComponent(cmd.clientProfileId)}`}
-                            onClick={(e) => e.stopPropagation()}
-                            className="inline-flex cursor-pointer items-center gap-1 font-semibold text-ink hover:text-accent hover:underline transition-colors"
-                          >
-                            <span>{cmd.clientName}</span>
-                            <ExternalLink size={11} className="opacity-60" aria-hidden="true" />
-                          </Link>
-                        ) : (
-                          <p className="font-semibold text-ink">{cmd.clientName}</p>
-                        )}
-                        <p className="text-xs text-ink-muted font-mono">{cmd.clientPhone}</p>
-                      </td>
-
-                      <td className="py-3 px-4 whitespace-nowrap text-ink-secondary">
-                        {cmd.collaboratorLabel}
-                      </td>
-
-                      <td className="py-3 px-4 max-w-[180px] truncate text-ink font-medium" title={cmd.serviceNameSnapshot}>
-                        {cmd.serviceNameSnapshot}
-                      </td>
-
-                      <td className="py-3 px-4 whitespace-nowrap font-medium text-ink tabular-nums">
-                        <SensitiveValue>
-                          {formatPriceFromCents(cmd.totalInCents, locale, currency)}
-                        </SensitiveValue>
-                      </td>
-
-                      <td className="py-3 px-4 whitespace-nowrap text-ink font-medium tabular-nums">
-                        <SensitiveValue>
-                          {formatPriceFromCents(cmd.paidInCents, locale, currency)}
-                        </SensitiveValue>
-                      </td>
-
-                      <td className="py-3 px-4 whitespace-nowrap font-bold tabular-nums">
-                        {cmd.hasDebt ? (
-                          <span className="text-[var(--status-danger-ink)]">
-                            <SensitiveValue>
-                              {formatPriceFromCents(cmd.openDebtInCents, locale, currency)}
-                            </SensitiveValue>
+                return (
+                  <div
+                    key={cmd.id}
+                    className="p-4 space-y-3 hover:bg-canvas/30 transition-colors"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs font-bold text-ink">
+                            {cmd.codeLabel}
                           </span>
-                        ) : (
-                          <span className="text-ink-muted text-xs">
-                            {formatPriceFromCents(0, locale, currency)}
-                          </span>
-                        )}
-                      </td>
+                          <span className="text-[11px] text-ink-muted">{dateStr}</span>
+                        </div>
+                        <div className="mt-1">
+                          {cmd.clientProfileId ? (
+                            <Link
+                              href={`/owner/clients/${encodeURIComponent(cmd.clientProfileId)}`}
+                              className="inline-flex cursor-pointer items-center gap-1 text-sm font-semibold text-ink hover:text-accent hover:underline"
+                            >
+                              <span className="truncate">{cmd.clientName}</span>
+                              <ExternalLink size={12} className="shrink-0 opacity-60" aria-hidden="true" />
+                            </Link>
+                          ) : (
+                            <p className="text-sm font-semibold text-ink truncate">{cmd.clientName}</p>
+                          )}
+                          {cmd.clientPhone && (
+                            <p className="text-[11px] text-ink-muted font-mono">{cmd.clientPhone}</p>
+                          )}
+                        </div>
+                      </div>
 
-                      <td className="py-3 px-4 whitespace-nowrap">
+                      <div className="shrink-0">
                         {cmd.hasDebt ? (
                           <StatusBadge tone="danger" label="Em aberto (Fiado)" />
                         ) : (
                           <StatusBadge tone="success" label="Fechada / Paga" />
                         )}
-                      </td>
+                      </div>
+                    </div>
 
-                      <td className="py-3 px-4 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          {isAppointment ? (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-secondary">
+                      <span className="font-medium text-ink">{cmd.serviceNameSnapshot}</span>
+                      <span className="text-ink-muted">•</span>
+                      <span>{cmd.collaboratorLabel}</span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 rounded-xl border border-border-subtle/70 bg-canvas/40 p-2.5 text-xs">
+                      <div>
+                        <span className="block text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
+                          Total
+                        </span>
+                        <span className="font-semibold text-ink tabular-nums">
+                          <SensitiveValue>
+                            {formatPriceFromCents(cmd.totalInCents, locale, currency)}
+                          </SensitiveValue>
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
+                          Pago
+                        </span>
+                        <span className="font-semibold text-ink tabular-nums">
+                          <SensitiveValue>
+                            {formatPriceFromCents(cmd.paidInCents, locale, currency)}
+                          </SensitiveValue>
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
+                          Saldo Devedor
+                        </span>
+                        <span
+                          className={`font-bold tabular-nums ${
+                            cmd.hasDebt ? "text-[var(--status-danger-ink)]" : "text-ink-muted"
+                          }`}
+                        >
+                          <SensitiveValue>
+                            {formatPriceFromCents(cmd.hasDebt ? cmd.openDebtInCents : 0, locale, currency)}
+                          </SensitiveValue>
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                      {isAppointment ? (
+                        <button
+                          type="button"
+                          onClick={() => setReceiptId(cmd.id)}
+                          className={`min-h-9 cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors shadow-2xs ${
+                            cmd.hasDebt
+                              ? "bg-accent text-accent-ink hover:bg-accent-hover"
+                              : "bg-surface border border-border-subtle text-ink hover:border-accent hover:text-accent"
+                          }`}
+                        >
+                          {cmd.hasDebt ? "Cobrar" : "Ver Recibo"}
+                        </button>
+                      ) : (
+                        <>
+                          {!cmd.isClosed && cmd.order && (
                             <button
                               type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setReceiptId(cmd.id);
-                              }}
-                              className="cursor-pointer rounded-lg bg-surface border border-border-subtle px-2.5 py-1 text-xs font-semibold text-ink hover:border-accent hover:text-accent transition-colors shadow-2xs"
+                              onClick={() =>
+                                router.push(
+                                  `/owner/finance/orders/new?orderId=${encodeURIComponent(cmd.order!.id)}`,
+                                )
+                              }
+                              className="min-h-9 cursor-pointer rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:bg-accent-hover transition-colors shadow-2xs"
                             >
-                              {cmd.hasDebt
-                                ? "Cobrar"
-                                : "Ver Recibo"}
+                              {locale === "es" ? "Editar / Cobrar" : "Editar / Cobrar"}
                             </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (cmd.order) setReceiptOrder(cmd.order);
+                            }}
+                            className="min-h-9 cursor-pointer rounded-lg bg-surface border border-border-subtle px-3 py-1.5 text-xs font-semibold text-ink hover:border-accent hover:text-accent transition-colors shadow-2xs"
+                          >
+                            Ver Recibo
+                          </button>
+                          {cmd.isClosed && cmd.order && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setReopenPin("");
+                                setReopenReason("");
+                                setReopenError("");
+                                setReopenTarget(cmd.order);
+                              }}
+                              className="inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-lg border border-border-subtle bg-canvas/50 px-2.5 py-1.5 text-xs font-medium text-ink-secondary hover:border-[var(--status-warning)] hover:text-ink transition-colors"
+                            >
+                              <Lock size={11} aria-hidden="true" />
+                              <span>{locale === "es" ? "Reabrir (PIN)" : "Reabrir (PIN)"}</span>
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Tabela otimizada para desktop (>= lg) sem cortar Saldo Devedor, Status ou Ações */}
+            <div className="hidden lg:block overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-canvas/50 border-b border-border-subtle text-ink-muted font-semibold">
+                  <tr>
+                    <th className="py-3 px-3">Comanda / Horário</th>
+                    <th className="py-3 px-3">Cliente</th>
+                    <th className="py-3 px-3 hidden xl:table-cell">Profissional</th>
+                    <th className="py-3 px-3">Serviço / Itens</th>
+                    <th className="py-3 px-3">Total</th>
+                    <th className="py-3 px-3 hidden xl:table-cell">Pago</th>
+                    <th className="py-3 px-3">Saldo Devedor</th>
+                    <th className="py-3 px-3">Status</th>
+                    <th className="py-3 px-3 text-right">Ação</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border-subtle/50">
+                  {comandas.map((cmd) => {
+                    const dateStr = formatDateTimeInTimezone(cmd.startsAt, timezone, locale);
+                    const isAppointment = cmd.source === "APPOINTMENT";
+
+                    return (
+                      <tr
+                        key={cmd.id}
+                        onClick={() => {
+                          // Bloqueia clique na linha/serviço quando a comanda já está fechada/paga
+                          if (cmd.isClosed) return;
+                          if (isAppointment) setReceiptId(cmd.id);
+                          else if (cmd.order) router.push(`/owner/finance/orders/new?orderId=${encodeURIComponent(cmd.order.id)}`);
+                        }}
+                        className={`${cmd.isClosed ? "cursor-default" : "cursor-pointer hover:bg-canvas/40"} transition-colors group`}
+                      >
+                        <td className="py-3 px-3 font-mono font-medium text-ink whitespace-nowrap">
+                          <span className="block font-semibold">{cmd.codeLabel}</span>
+                          <span className="text-[11px] text-ink-muted">{dateStr}</span>
+                        </td>
+
+                        <td className="py-3 px-3 max-w-[160px]">
+                          {cmd.clientProfileId ? (
+                            <Link
+                              href={`/owner/clients/${encodeURIComponent(cmd.clientProfileId)}`}
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex max-w-full cursor-pointer items-center gap-1 font-semibold text-ink hover:text-accent hover:underline transition-colors"
+                            >
+                              <span className="truncate">{cmd.clientName}</span>
+                              <ExternalLink size={11} className="shrink-0 opacity-60" aria-hidden="true" />
+                            </Link>
                           ) : (
-                            <>
-                              {!cmd.isClosed && cmd.order && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    router.push(`/owner/finance/orders/new?orderId=${encodeURIComponent(cmd.order!.id)}`);
-                                  }}
-                                  className="cursor-pointer rounded-lg bg-accent px-2.5 py-1 text-xs font-semibold text-accent-ink hover:bg-accent-hover transition-colors shadow-2xs"
-                                >
-                                  {locale === "es" ? "Editar / Cobrar" : "Editar / Cobrar"}
-                                </button>
-                              )}
+                            <p className="font-semibold text-ink truncate">{cmd.clientName}</p>
+                          )}
+                          <p className="text-[11px] text-ink-muted font-mono truncate">{cmd.clientPhone}</p>
+                        </td>
+
+                        <td className="py-3 px-3 hidden xl:table-cell max-w-[130px] truncate text-ink-secondary">
+                          {cmd.collaboratorLabel}
+                        </td>
+
+                        <td className="py-3 px-3 max-w-[170px]" title={cmd.serviceNameSnapshot}>
+                          <p className="truncate text-ink font-medium">{cmd.serviceNameSnapshot}</p>
+                          <p className="xl:hidden text-[11px] text-ink-muted truncate">{cmd.collaboratorLabel}</p>
+                        </td>
+
+                        <td className="py-3 px-3 whitespace-nowrap font-medium text-ink tabular-nums">
+                          <SensitiveValue>
+                            {formatPriceFromCents(cmd.totalInCents, locale, currency)}
+                          </SensitiveValue>
+                          <span className="block xl:hidden text-[11px] text-ink-muted">
+                            Pago:{" "}
+                            <SensitiveValue>
+                              {formatPriceFromCents(cmd.paidInCents, locale, currency)}
+                            </SensitiveValue>
+                          </span>
+                        </td>
+
+                        <td className="py-3 px-3 hidden xl:table-cell whitespace-nowrap text-ink font-medium tabular-nums">
+                          <SensitiveValue>
+                            {formatPriceFromCents(cmd.paidInCents, locale, currency)}
+                          </SensitiveValue>
+                        </td>
+
+                        <td className="py-3 px-3 whitespace-nowrap font-bold tabular-nums">
+                          {cmd.hasDebt ? (
+                            <span className="text-[var(--status-danger-ink)]">
+                              <SensitiveValue>
+                                {formatPriceFromCents(cmd.openDebtInCents, locale, currency)}
+                              </SensitiveValue>
+                            </span>
+                          ) : (
+                            <span className="text-ink-muted text-xs">
+                              {formatPriceFromCents(0, locale, currency)}
+                            </span>
+                          )}
+                        </td>
+
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          {cmd.hasDebt ? (
+                            <StatusBadge tone="danger" label="Em aberto (Fiado)" />
+                          ) : (
+                            <StatusBadge tone="success" label="Fechada / Paga" />
+                          )}
+                        </td>
+
+                        <td className="py-3 px-3 text-right whitespace-nowrap">
+                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                            {isAppointment ? (
                               <button
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  if (cmd.order) setReceiptOrder(cmd.order);
+                                  setReceiptId(cmd.id);
                                 }}
                                 className="cursor-pointer rounded-lg bg-surface border border-border-subtle px-2.5 py-1 text-xs font-semibold text-ink hover:border-accent hover:text-accent transition-colors shadow-2xs"
                               >
-                                Ver Recibo
+                                {cmd.hasDebt
+                                  ? "Cobrar"
+                                  : "Ver Recibo"}
                               </button>
-                              {cmd.isClosed && cmd.order && (
+                            ) : (
+                              <>
+                                {!cmd.isClosed && cmd.order && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      router.push(`/owner/finance/orders/new?orderId=${encodeURIComponent(cmd.order!.id)}`);
+                                    }}
+                                    className="cursor-pointer rounded-lg bg-accent px-2.5 py-1 text-xs font-semibold text-accent-ink hover:bg-accent-hover transition-colors shadow-2xs"
+                                  >
+                                    {locale === "es" ? "Editar / Cobrar" : "Editar / Cobrar"}
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    setReopenPin("");
-                                    setReopenReason("");
-                                    setReopenError("");
-                                    setReopenTarget(cmd.order);
+                                    if (cmd.order) setReceiptOrder(cmd.order);
                                   }}
-                                  title={
-                                    locale === "es"
-                                      ? "Reabrir / Editar con PIN del Dueño"
-                                      : "Reabrir / Editar com PIN do Dono"
-                                  }
-                                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-border-subtle bg-canvas/50 px-2 py-1 text-xs font-medium text-ink-secondary hover:border-[var(--status-warning)] hover:text-ink transition-colors"
+                                  className="cursor-pointer rounded-lg bg-surface border border-border-subtle px-2.5 py-1 text-xs font-semibold text-ink hover:border-accent hover:text-accent transition-colors shadow-2xs"
                                 >
-                                  <Lock size={11} aria-hidden="true" />
-                                  <span>{locale === "es" ? "Reabrir (PIN)" : "Reabrir (PIN)"}</span>
+                                  Ver Recibo
                                 </button>
-                              )}
-                            </>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                                {cmd.isClosed && cmd.order && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setReopenPin("");
+                                      setReopenReason("");
+                                      setReopenError("");
+                                      setReopenTarget(cmd.order);
+                                    }}
+                                    title={
+                                      locale === "es"
+                                        ? "Reabrir / Editar con PIN del Dueño"
+                                        : "Reabrir / Editar com PIN do Dono"
+                                    }
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-border-subtle bg-canvas/50 px-2 py-1 text-xs font-medium text-ink-secondary hover:border-[var(--status-warning)] hover:text-ink transition-colors"
+                                  >
+                                    <Lock size={11} aria-hidden="true" />
+                                    <span>{locale === "es" ? "Reabrir (PIN)" : "Reabrir (PIN)"}</span>
+                                  </button>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
 

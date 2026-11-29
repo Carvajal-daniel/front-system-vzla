@@ -314,12 +314,12 @@ export function TeamPanel() {
 
       {/* 4 Cards de KPIs Consolidados */}
       <div data-motion="stagger" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="rounded-2xl border border-border-subtle bg-surface p-4 flex items-center gap-3.5 transition-colors">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-subtle text-ink-secondary">
+        <div className="rounded-2xl border border-blue-500/20 bg-blue-500/[0.06] p-4 shadow-xs flex items-center gap-3.5 transition-colors dark:bg-blue-500/10">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-blue-500/25 bg-blue-500/15 text-blue-600 dark:text-blue-300">
             <Users className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <p className="text-xs font-medium text-ink-muted truncate">
+            <p className="text-xs font-semibold text-blue-700 dark:text-blue-300 truncate">
               {td.kpiActiveTeam}
             </p>
             <p className="text-xl font-semibold text-ink mt-0.5 tabular-nums">
@@ -332,12 +332,12 @@ export function TeamPanel() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-border-subtle bg-surface p-4 flex items-center gap-3.5 transition-colors">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-subtle text-ink-secondary">
+        <div className="rounded-2xl border border-violet-500/20 bg-violet-500/[0.06] p-4 shadow-xs flex items-center gap-3.5 transition-colors dark:bg-violet-500/10">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-violet-500/25 bg-violet-500/15 text-violet-600 dark:text-violet-300">
             <CalendarCheck className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <p className="text-xs font-medium text-ink-muted truncate">
+            <p className="text-xs font-semibold text-violet-700 dark:text-violet-300 truncate">
               {td.kpiMonthlyAppointments}
             </p>
             <p className="text-xl font-semibold text-ink mt-0.5 tabular-nums">
@@ -346,12 +346,12 @@ export function TeamPanel() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-border-subtle bg-surface p-4 flex items-center gap-3.5 transition-colors">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-subtle text-ink-secondary">
+        <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.06] p-4 shadow-xs flex items-center gap-3.5 transition-colors dark:bg-emerald-500/10">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-emerald-500/25 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
             <TrendingUp className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <p className="text-xs font-medium text-ink-muted truncate">
+            <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 truncate">
               {td.kpiMonthlyRevenue}
             </p>
             <p className="text-xl font-semibold text-ink mt-0.5 tabular-nums truncate">
@@ -364,12 +364,12 @@ export function TeamPanel() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-border-subtle bg-surface p-4 flex items-center gap-3.5 transition-colors">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-500">
+        <div className="rounded-2xl border border-amber-500/20 bg-amber-500/[0.06] p-4 shadow-xs flex items-center gap-3.5 transition-colors dark:bg-amber-500/10">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-amber-500/25 bg-amber-500/15 text-amber-500">
             <Star className="h-5 w-5 fill-amber-500" />
           </div>
           <div className="min-w-0">
-            <p className="text-xs font-medium text-ink-muted truncate">
+            <p className="text-xs font-semibold text-amber-700 dark:text-amber-300 truncate">
               {td.kpiAverageRating}
             </p>
             <p className="text-xl font-semibold text-ink mt-0.5 tabular-nums flex items-center gap-1">

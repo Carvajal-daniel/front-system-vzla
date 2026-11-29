@@ -11,7 +11,7 @@ export type SettingsSaveContextValue = { register: (form: HTMLFormElement, entry
 export const SettingsSaveContext = createContext<SettingsSaveContextValue | null>(null);
 
 export function Card({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
-  return <section className="min-w-0 space-y-4 rounded-2xl border border-border-subtle bg-surface p-5 sm:p-6">
+  return <section className="min-w-0 space-y-4 rounded-2xl border border-indigo-500/20 bg-gradient-to-br from-surface via-surface to-indigo-500/[0.04] p-5 shadow-xs dark:border-indigo-400/25 dark:from-surface dark:via-surface dark:to-indigo-500/[0.10] sm:p-6">
     <header className="flex items-center justify-between gap-3">
       <h2 className="text-title-sm font-bold text-ink">{title}</h2>
       {aside}

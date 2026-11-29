@@ -47,6 +47,7 @@ import type { ClubSubscription } from "@/lib/online-payments";
 import { AgendaBlockForm } from "./agenda-block-form";
 import { AgendaMonthGrid } from "./agenda-calendar";
 import { AgendaDialog, AgendaSelect, ProfessionalAvatar } from "./agenda-controls";
+import { ConfirmDialog } from "./confirm-dialog";
 
 const field =
   "min-h-10 w-full rounded-xl border border-border-subtle bg-surface px-3 py-2 text-sm text-ink outline-none focus-visible:border-accent";
@@ -168,6 +169,8 @@ export function AgendaEditor({
 
   const [savingAppointment, setSavingAppointment] = useState(false);
   const [appointmentError, setAppointmentError] = useState("");
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
+  const [clubPlans, setClubPlans] = useState<Array<{ id: string; allowedDaysOfWeek?: number[] | null; includedServiceIds?: string[] }>>([]);
   const [overrideReason, setOverrideReason] = useState("");
   const [availableLoyaltyRewards, setAvailableLoyaltyRewards] = useState<LoyaltyRewardDTO[]>([]);
   const [selectedLoyaltyRewardId, setSelectedLoyaltyRewardId] = useState<string>("");
@@ -203,6 +206,7 @@ export function AgendaEditor({
   const [links, setLinks] = useState<Result<string[]>>({ key: "" });
   const [availability, setAvailability] = useState<Result<string[]>>({ key: "" });
   const [slots, setSlots] = useState<Result<PublicAvailabilityResponse>>({ key: "" });
+  const [step1PreviewSlots, setStep1PreviewSlots] = useState<Result<PublicAvailabilityResponse>>({ key: "" });
 
   // ==========================================
   // ESTADOS DA ABA 2: BLOQUEAR AGENDA
@@ -347,6 +351,34 @@ export function AgendaEditor({
     return () => controller.abort();
   }, [appointmentId, date, effectiveDurationMinutes, personId, serviceId, slotKey]);
 
+  const step1PreviewDate = date || (focusDate >= today ? focusDate : today);
+  const step1PreviewKey = `${serviceId}/${personId}/${step1PreviewDate}/${effectiveDurationMinutes ?? 0}/${refreshAvailability}`;
+
+  useEffect(() => {
+    if (appointment || !serviceId || !personId || !step1PreviewDate) return;
+    const controller = new AbortController();
+    void apiRequest<PublicAvailabilityResponse>("/appointments/availability", {
+      query: {
+        serviceId,
+        collaboratorId: personId,
+        date: step1PreviewDate,
+        durationMinutes: effectiveDurationMinutes,
+      },
+      signal: controller.signal,
+    })
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setStep1PreviewSlots({ key: step1PreviewKey, value: data });
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setStep1PreviewSlots({ key: step1PreviewKey, failed: true });
+        }
+      });
+    return () => controller.abort();
+  }, [appointment, effectiveDurationMinutes, personId, serviceId, step1PreviewDate, step1PreviewKey]);
+
   const availableDays =
     availability.key === availabilityKey && availability.value
       ? new Set(availability.value)
@@ -400,6 +432,42 @@ export function AgendaEditor({
       ) ?? null
     );
   }, [clubSubscriptions, matchedClientIds]);
+
+  useEffect(() => {
+    if (appointment || !activeClientSubscription || clubPlans.length > 0) return;
+    const controller = new AbortController();
+    void apiRequest<{ plans?: Array<{ id: string; allowedDaysOfWeek?: number[] | null; includedServiceIds?: string[] }> }>(
+      "/club/plans",
+      { signal: controller.signal },
+    )
+      .then((res) => {
+        if (!controller.signal.aborted && Array.isArray(res.plans)) {
+          setClubPlans(res.plans);
+        }
+      })
+      .catch(() => {
+        // Fallback silencioso: nunca bloqueia o fluxo de agendamento se /club/plans não responder.
+      });
+    return () => controller.abort();
+  }, [activeClientSubscription, appointment, clubPlans.length]);
+
+  // Verifica se o dia/serviço escolhido está fora da cobertura do plano VIP apenas para aviso informativo
+  // (nunca bloqueia o botão Salvar; cobrança segue avulsa mantendo isenção de sinal).
+  const vipOutOfCoverageNotice = useMemo(() => {
+    if (!activeClientSubscription || !date) return null;
+    const plan = clubPlans.find((item) => item.id === activeClientSubscription.planId);
+    if (!plan) return null;
+    const [y, m, d] = date.split("-").map(Number);
+    const dayOfWeek = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+    const outOfDay = Array.isArray(plan.allowedDaysOfWeek) && plan.allowedDaysOfWeek.length > 0 && !plan.allowedDaysOfWeek.includes(dayOfWeek);
+    const outOfService =
+      Boolean(serviceId) &&
+      Array.isArray(plan.includedServiceIds) &&
+      plan.includedServiceIds.length > 0 &&
+      !plan.includedServiceIds.includes(serviceId);
+    if (!outOfDay && !outOfService) return null;
+    return "Benefício VIP não cobre este dia/serviço — será cobrado o valor avulso no atendimento, sem exigência de sinal.";
+  }, [activeClientSubscription, clubPlans, date, serviceId]);
 
   const existingFutureAppointment = useMemo(() => {
     if (appointment) return null;
@@ -521,7 +589,13 @@ export function AgendaEditor({
         };
 
     try {
-      const saved = await apiRequest<Appointment>(
+      const saved = await apiRequest<
+        Appointment & {
+          replacedAppointment?: { id: string } | null;
+          coverageStatus?: "COVERED" | "OUT_OF_PLAN_COVERAGE";
+          coverageNotice?: string | null;
+        }
+      >(
         appointment ? `/appointments/${appointment.id}/reschedule` : "/appointments",
         {
           method: appointment ? "PATCH" : "POST",
@@ -538,7 +612,11 @@ export function AgendaEditor({
       toast.success(
         appointment
           ? "Agendamento reprogramado com sucesso!"
-          : "Agendamento confirmado com sucesso!",
+          : saved.replacedAppointment
+            ? "Agendamento confirmado! O horário anterior do cliente foi cancelado automaticamente."
+            : saved.coverageStatus === "OUT_OF_PLAN_COVERAGE"
+              ? saved.coverageNotice || "Agendamento confirmado no valor avulso (sem exigência de sinal VIP)."
+              : "Agendamento confirmado com sucesso!",
       );
       onSaved(saved);
     } catch (failure) {
@@ -654,11 +732,15 @@ export function AgendaEditor({
       : canSaveAppointment;
   const requestClose = () => {
     const hasEnteredData = Boolean(serviceId || personId || date || name || phone || additionalServiceIds.length);
-    if (activeTab === "appointment" && !appointment && hasEnteredData && !window.confirm("Descartar os dados deste agendamento?")) return;
+    if (activeTab === "appointment" && !appointment && hasEnteredData) {
+      setConfirmDiscardOpen(true);
+      return;
+    }
     onClose();
   };
 
   return (
+    <>
     <AgendaDialog
       title={dialogTitle}
       closeDisabled={savingAppointment || savingBlock || savingWaitlist}
@@ -798,7 +880,32 @@ export function AgendaEditor({
               </div>
             )}
 
-            <div className="space-y-1.5"><p className="text-xs font-semibold text-ink-secondary">{copy.professional}</p><div role="radiogroup" aria-label={copy.professional} className="flex min-h-10 items-center gap-2 overflow-x-auto pb-1">{people.map((person) => <button key={person.id} type="button" role="radio" aria-checked={personId === person.id} onClick={() => { if (time) toast.info("O horário será recalculado para o profissional escolhido."); setTime(""); setPersonId(person.id); }} disabled={savingAppointment || !serviceId || links.key !== serviceId} className={`flex shrink-0 items-center gap-2 rounded-full border px-2.5 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50 ${personId === person.id ? "border-accent bg-accent-soft text-accent" : "border-border-subtle bg-surface text-ink-secondary hover:bg-subtle"}`}><ProfessionalAvatar person={person} className="size-6" />{person.name}</button>)}</div></div>
+            <div className="space-y-1.5">
+              <p className="text-xs font-semibold text-ink-secondary">{copy.professional}</p>
+              <div role="radiogroup" aria-label={copy.professional} className="flex min-h-10 items-center gap-2 overflow-x-auto pb-1">{people.map((person) => <button key={person.id} type="button" role="radio" aria-checked={personId === person.id} onClick={() => { if (time) toast.info("O horário será recalculado para o profissional escolhido."); setTime(""); setPersonId(person.id); }} disabled={savingAppointment || !serviceId || links.key !== serviceId} className={`flex shrink-0 items-center gap-2 rounded-full border px-2.5 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50 ${personId === person.id ? "border-accent bg-accent-soft text-accent" : "border-border-subtle bg-surface text-ink-secondary hover:bg-subtle"}`}><ProfessionalAvatar person={person} className="size-6" />{person.name}</button>)}</div>
+              {!appointment && serviceId && personId && (
+                <div role="status" aria-live="polite" className="pt-0.5">
+                  {step1PreviewSlots.key !== step1PreviewKey ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-border-subtle bg-subtle/60 px-2.5 py-1 text-xs text-ink-muted">
+                      <LoaderCircle size={12} className="animate-spin" aria-hidden="true" />
+                      Verificando horários livres para {step1PreviewDate === today ? "hoje" : `${step1PreviewDate.slice(8, 10)}/${step1PreviewDate.slice(5, 7)}`}…
+                    </span>
+                  ) : step1PreviewSlots.failed ? null : (step1PreviewSlots.value?.slots.length ?? 0) > 0 ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                      ✅ {step1PreviewSlots.value!.slots.length}{" "}
+                      {step1PreviewSlots.value!.slots.length === 1 ? "horário livre" : "horários livres"}{" "}
+                      {step1PreviewDate === today
+                        ? "hoje"
+                        : `em ${step1PreviewDate.slice(8, 10)}/${step1PreviewDate.slice(5, 7)}`}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-800 dark:text-amber-300">
+                      ⚠️ Sem horários livres nesta data — escolha outro profissional ou data
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
 
           {links.key === serviceId && links.failed && appointmentStep === 1 && (
@@ -919,9 +1026,20 @@ export function AgendaEditor({
           )}
 
           {!appointment && activeClientSubscription && (
-            <div role="status" className="inline-flex items-center gap-1.5 rounded-full border border-accent/30 bg-accent-soft px-2.5 py-1 text-xs font-medium text-accent">
-              <Crown aria-hidden="true" size={16} className="shrink-0" />
-              <span>Clube VIP{activeClientSubscription.planName ? ` · ${activeClientSubscription.planName}` : ""} · sem sinal</span>
+            <div className="space-y-2">
+              <div role="status" className="inline-flex items-center gap-1.5 rounded-full border border-accent/30 bg-accent-soft px-2.5 py-1 text-xs font-medium text-accent">
+                <Crown aria-hidden="true" size={16} className="shrink-0" />
+                <span>Clube VIP{activeClientSubscription.planName ? ` · ${activeClientSubscription.planName}` : ""} · sem sinal</span>
+              </div>
+              {vipOutOfCoverageNotice && (
+                <div
+                  role="status"
+                  className="flex items-start gap-2 rounded-xl border border-sky-500/30 bg-sky-500/10 p-3 text-xs font-medium text-sky-800 dark:border-sky-400/30 dark:bg-sky-500/15 dark:text-sky-200"
+                >
+                  <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-sky-600 dark:text-sky-300" />
+                  <span>{vipOutOfCoverageNotice}</span>
+                </div>
+              )}
             </div>
           )}
           {!appointment && (
@@ -1377,5 +1495,19 @@ export function AgendaEditor({
         </form>
       )}
     </AgendaDialog>
+    <ConfirmDialog
+      open={confirmDiscardOpen}
+      title="Descartar agendamento"
+      description="Descartar os dados preenchidos deste agendamento?"
+      confirmLabel="Descartar"
+      cancelLabel="Continuar editando"
+      variant="warning"
+      onCancel={() => setConfirmDiscardOpen(false)}
+      onConfirm={() => {
+        setConfirmDiscardOpen(false);
+        onClose();
+      }}
+    />
+  </>
   );
 }

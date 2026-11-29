@@ -3,6 +3,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { CalendarDays, Check, Clock, Crown, Scissors } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AiDescriptionButton } from "@/components/ui/ai-description-button";
 import {
   Dialog,
   DialogContent,
@@ -326,9 +327,17 @@ export function ClubPlanDialog({
             </div>
 
             {/* Descrição */}
-            <label className="block space-y-1.5 text-sm font-medium text-ink">
-              <span>{text("Descrição")}</span>
+            <div className="space-y-1.5 text-sm font-medium text-ink">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="club-plan-desc">{text("Descrição")}</label>
+                <AiDescriptionButton
+                  title={name}
+                  context="club_plan"
+                  onGenerated={setDescription}
+                />
+              </div>
               <textarea
+                id="club-plan-desc"
                 rows={2}
                 maxLength={2000}
                 placeholder="Descreva os diferenciais e benefícios do plano para seus clientes..."
@@ -336,7 +345,7 @@ export function ClubPlanDialog({
                 onChange={(e) => setDescription(e.target.value)}
                 className={clubField}
               />
-            </label>
+            </div>
 
             {/* Serviços inclusos */}
             <fieldset className="space-y-2.5">

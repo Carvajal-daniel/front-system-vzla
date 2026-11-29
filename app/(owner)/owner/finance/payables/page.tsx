@@ -23,6 +23,7 @@ import { apiRequest } from "@/lib/api-client";
 import { formatPriceFromCents } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { useSession } from "@/components/ui/auth-guard";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { SensitiveValue } from "@/components/ui/sensitive-value";
 import type {
   ExpenseCategory,
@@ -83,6 +84,8 @@ export default function PayablesReceivablesPage() {
   const [expenseAmount, setExpenseAmount] = useState("");
   const [expenseDueDate, setExpenseDueDate] = useState(todayIso);
   const [savingExpense, setSavingExpense] = useState(false);
+  const [pendingDeleteExpenseId, setPendingDeleteExpenseId] = useState<string | null>(null);
+  const [deletingExpense, setDeletingExpense] = useState(false);
 
   const searchParams = useSearchParams();
   const actionParam = searchParams.get("action");
@@ -194,15 +197,23 @@ export default function PayablesReceivablesPage() {
     }
   };
 
-  // Ação rápida: Excluir despesa
-  const handleDeleteExpense = async (id: string) => {
-    if (!confirm("Tem certeza que deseja excluir esta conta a pagar?")) return;
+  // Ação rápida: Excluir despesa (abre confirmação modal customizada)
+  const handleDeleteExpense = (id: string) => {
+    setPendingDeleteExpenseId(id);
+  };
+
+  const confirmDeleteExpense = async () => {
+    if (!pendingDeleteExpenseId) return;
+    setDeletingExpense(true);
     try {
-      await apiRequest(`/finance/expenses/${id}`, { method: "DELETE" });
+      await apiRequest(`/finance/expenses/${pendingDeleteExpenseId}`, { method: "DELETE" });
       toast.success("Conta removida com sucesso!");
+      setPendingDeleteExpenseId(null);
       void loadData();
     } catch {
       toast.error("Erro ao excluir conta.");
+    } finally {
+      setDeletingExpense(false);
     }
   };
 
@@ -567,6 +578,19 @@ export default function PayablesReceivablesPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteExpenseId)}
+        title="Excluir conta a pagar"
+        description="Tem certeza que deseja excluir esta conta a pagar? Esta ação não pode ser desfeita."
+        confirmLabel="Excluir"
+        variant="danger"
+        busy={deletingExpense}
+        onCancel={() => setPendingDeleteExpenseId(null)}
+        onConfirm={() => {
+          void confirmDeleteExpense();
+        }}
+      />
     </div>
   );
 }

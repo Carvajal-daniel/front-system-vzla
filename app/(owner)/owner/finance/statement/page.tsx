@@ -8,12 +8,13 @@ import {
   CreditCard,
   DollarSign,
   Download,
-  Filter,
   History,
   Loader2,
   RefreshCw,
   Search,
   Wallet,
+  ExternalLink,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { apiRequest } from "@/lib/api-client";
@@ -38,8 +39,54 @@ function formatIsoInTimezone(date: Date, timezone: string): string {
   return `${year}-${month}-${day}`;
 }
 
+const PAYMENT_METHOD_LABELS: Record<string, string> = {
+  PIX: "PIX",
+  CASH: "Dinheiro",
+  CREDIT_CARD: "Cartão de Crédito",
+  DEBIT_CARD: "Cartão de Débito",
+  TRANSFER: "Transferência",
+  OTHER: "Outro",
+};
+
+interface CashMovementApiItem {
+  id: string;
+  appointmentId: string | null;
+  clientName: string | null;
+  serviceName: string;
+  clientPhone?: string | null;
+  collaboratorName?: string | null;
+  commissionInCents?: number | null;
+  discountInCents?: number | null;
+  netInCents?: number | null;
+  receiptCode?: string | null;
+  items?: Array<{ name: string; quantity?: number; amountInCents?: number }>;
+  effectiveOn: string;
+  occurredAt?: string;
+  amountInCents: number;
+  method: PaymentMethod;
+  reversal: boolean;
+  category?: string;
+  description?: string;
+}
+
+interface CashMovementApiResponse {
+  items: CashMovementApiItem[];
+  hasMore: boolean;
+  totalDiscountsCents?: number;
+}
+
 interface CashMovement {
   id: string;
+  appointmentId?: string | null;
+  clientName?: string | null;
+  clientPhone?: string | null;
+  serviceName?: string;
+  collaboratorName?: string | null;
+  commissionInCents?: number | null;
+  discountInCents?: number | null;
+  netInCents?: number | null;
+  receiptCode?: string | null;
+  items?: Array<{ name: string; quantity?: number; amountInCents?: number }>;
   type: "INCOME" | "OUTFLOW" | "DEDUCTION";
   description: string;
   amountCents: number;
@@ -66,42 +113,60 @@ export default function FinancialStatementPage() {
 
   const [categoryFilter, setCategoryFilter] = useState<string>("ALL");
   const [movements, setMovements] = useState<CashMovement[]>([]);
+  const [totalDiscountsCents, setTotalDiscountsCents] = useState<number>(0);
   const [loading, setLoading] = useState(true);
+  const [selectedMovement, setSelectedMovement] = useState<CashMovement | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
       const [cashMovementsRes, expensesRes] = await Promise.all([
-        apiRequest<
-          {
-            id: string;
-            type: "INCOME" | "REFUND";
-            amountCents: number;
-            method: PaymentMethod;
-            createdAt: string;
-            description?: string;
-          }[]
-        >("/finance/cash-movements", {
-          query: { from: fromDate, to: toDate },
-        }).catch(() => []),
+        apiRequest<CashMovementApiResponse | CashMovementApiItem[]>("/finance/cash-movements", {
+          query: { from: fromDate, to: toDate, page: 1 },
+        }),
         apiRequest<{ items: FinanceExpense[] } | FinanceExpense[]>("/finance/expenses", {
           query: { from: fromDate, to: toDate, status: "PAID" },
-        }).catch(() => []),
+        }).catch(() => ({ items: [] })),
       ]);
 
       const unified: CashMovement[] = [];
 
-      // Converte movimentações de entrada do caixa
-      const rawMovements = Array.isArray(cashMovementsRes) ? cashMovementsRes : [];
+      // Suporta tanto o contrato paginado atual ({ items, hasMore, totalDiscountsCents }) quanto array legado.
+      const rawMovements = Array.isArray(cashMovementsRes)
+        ? cashMovementsRes
+        : cashMovementsRes?.items ?? [];
+      const discounts = Array.isArray(cashMovementsRes)
+        ? 0
+        : Number(cashMovementsRes?.totalDiscountsCents ?? 0);
+      setTotalDiscountsCents(discounts);
+
       for (const m of rawMovements) {
+        const isOutflow = Boolean(m.reversal);
+        const category = m.category ?? "RECEIPT";
+        const fallbackDescription = isOutflow
+          ? `Estorno / Reembolso · ${m.serviceName}`
+          : m.clientName
+            ? `${m.serviceName} (${m.clientName})`
+            : m.serviceName || "Recebimento de Comanda";
+
         unified.push({
-          id: m.id,
-          type: m.type === "REFUND" ? "OUTFLOW" : "INCOME",
-          description: m.description || (m.type === "REFUND" ? "Estorno / Devolução" : "Recebimento de Comanda"),
-          amountCents: m.amountCents,
-          occurredAt: m.createdAt,
+          id: `${category}-${m.id}-${isOutflow ? "OUT" : "IN"}`,
+          appointmentId: m.appointmentId,
+          clientName: m.clientName,
+          clientPhone: m.clientPhone,
+          serviceName: m.serviceName,
+          collaboratorName: m.collaboratorName,
+          commissionInCents: m.commissionInCents,
+          discountInCents: m.discountInCents,
+          netInCents: m.netInCents,
+          receiptCode: m.receiptCode,
+          items: m.items,
+          type: isOutflow ? "OUTFLOW" : /discount|desconto|sangria|withdrawal/i.test(`${category} ${m.description ?? ""}`) ? "DEDUCTION" : "INCOME",
+          description: m.description || fallbackDescription,
+          amountCents: Math.abs(Number(m.amountInCents ?? 0)),
+          occurredAt: m.occurredAt || `${m.effectiveOn}T12:00:00.000Z`,
           paymentMethod: m.method,
-          category: "RECEIPT",
+          category,
         });
       }
 
@@ -109,10 +174,10 @@ export default function FinancialStatementPage() {
       const rawExpenses = Array.isArray(expensesRes) ? expensesRes : expensesRes.items ?? [];
       for (const exp of rawExpenses) {
         unified.push({
-          id: exp.id,
+          id: `EXPENSE-${exp.id}`,
           type: "OUTFLOW",
           description: exp.description,
-          amountCents: exp.amountCents,
+          amountCents: Math.abs(Number(exp.amountCents ?? 0)),
           occurredAt: exp.paidAt || `${exp.dueDate}T12:00:00.000Z`,
           paymentMethod: exp.paymentMethod,
           category: exp.category,
@@ -138,6 +203,7 @@ export default function FinancialStatementPage() {
     return movements.filter((m) => {
       if (categoryFilter === "INCOME") return m.type === "INCOME";
       if (categoryFilter === "OUTFLOW") return m.type === "OUTFLOW";
+      if (categoryFilter === "DEDUCTION") return /discount|desconto|sangria|withdrawal/i.test(`${m.category ?? ""} ${m.description}`);
       return true;
     });
   }, [movements, categoryFilter]);
@@ -149,14 +215,14 @@ export default function FinancialStatementPage() {
 
     for (const m of movements) {
       if (m.type === "INCOME") incomeCents += m.amountCents;
-      else outflowCents += m.amountCents;
+      else if (m.type === "OUTFLOW") outflowCents += m.amountCents;
     }
 
     const netPeriodCents = incomeCents - outflowCents;
-    const discountCents = 0; // Descontos concedidos
+    const discountCents = totalDiscountsCents;
 
     return { incomeCents, outflowCents, discountCents, netPeriodCents };
-  }, [movements]);
+  }, [movements, totalDiscountsCents]);
 
   // Exportação CSV
   const handleExportCsv = () => {
@@ -232,7 +298,7 @@ export default function FinancialStatementPage() {
 
       {/* 4 KPIs do Extrato */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-4 shadow-xs">
+        <button type="button" onClick={() => setCategoryFilter(categoryFilter === "INCOME" ? "ALL" : "INCOME")} aria-pressed={categoryFilter === "INCOME"} className="cursor-pointer rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-4 text-left shadow-xs hover:bg-emerald-500/10">
           <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wide">
             Receitas do Período
           </span>
@@ -242,9 +308,9 @@ export default function FinancialStatementPage() {
             </SensitiveValue>
           </div>
           <p className="mt-1 text-xs text-ink-muted">Entradas de serviços e vendas</p>
-        </div>
+        </button>
 
-        <div className="rounded-2xl border border-rose-500/20 bg-rose-500/5 p-4 shadow-xs">
+        <button type="button" onClick={() => setCategoryFilter(categoryFilter === "OUTFLOW" ? "ALL" : "OUTFLOW")} aria-pressed={categoryFilter === "OUTFLOW"} className="cursor-pointer rounded-2xl border border-rose-500/20 bg-rose-500/5 p-4 text-left shadow-xs hover:bg-rose-500/10">
           <span className="text-xs font-semibold text-rose-600 dark:text-rose-400 uppercase tracking-wide">
             Despesas Pagas
           </span>
@@ -255,9 +321,9 @@ export default function FinancialStatementPage() {
             </SensitiveValue>
           </div>
           <p className="mt-1 text-xs text-ink-muted">Saídas operacionais liquidadas</p>
-        </div>
+        </button>
 
-        <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs">
+        <button type="button" onClick={() => setCategoryFilter(categoryFilter === "DEDUCTION" ? "ALL" : "DEDUCTION")} aria-pressed={categoryFilter === "DEDUCTION"} className="cursor-pointer rounded-2xl border border-border-subtle bg-surface p-4 text-left shadow-xs hover:bg-subtle">
           <span className="text-xs font-semibold text-ink-muted uppercase tracking-wide">
             Descontos / Sangrias
           </span>
@@ -267,9 +333,9 @@ export default function FinancialStatementPage() {
             </SensitiveValue>
           </div>
           <p className="mt-1 text-xs text-ink-muted">Descontos e retiradas registradas</p>
-        </div>
+        </button>
 
-        <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs">
+        <button type="button" onClick={() => setCategoryFilter("ALL")} aria-pressed={categoryFilter === "ALL"} className="cursor-pointer rounded-2xl border border-border-subtle bg-surface p-4 text-left shadow-xs hover:bg-subtle">
           <span className="text-xs font-semibold text-ink-muted uppercase tracking-wide">
             Saldo Operacional Líquido
           </span>
@@ -285,7 +351,7 @@ export default function FinancialStatementPage() {
             </SensitiveValue>
           </div>
           <p className="mt-1 text-xs text-ink-muted">Resultado financeiro do período</p>
-        </div>
+        </button>
       </div>
 
       {/* Barra de Filtros */}
@@ -318,6 +384,7 @@ export default function FinancialStatementPage() {
               <option value="ALL">Todas as Movimentações</option>
               <option value="INCOME">Apenas Entradas (Receitas)</option>
               <option value="OUTFLOW">Apenas Saídas (Despesas)</option>
+              <option value="DEDUCTION">Descontos e sangrias</option>
             </select>
           </div>
         </div>
@@ -354,7 +421,7 @@ export default function FinancialStatementPage() {
                   const isIncome = m.type === "INCOME";
 
                   return (
-                    <tr key={m.id} className="hover:bg-canvas/30 transition-colors">
+                    <tr key={m.id} tabIndex={0} role="button" onClick={() => setSelectedMovement(m)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedMovement(m); } }} className="cursor-pointer hover:bg-canvas/30 focus-visible:outline-2 focus-visible:outline-accent transition-colors">
                       <td className="py-3 px-4 font-mono font-medium text-ink whitespace-nowrap">
                         {dateStr}
                       </td>
@@ -378,7 +445,7 @@ export default function FinancialStatementPage() {
                       </td>
 
                       <td className="py-3 px-4 whitespace-nowrap text-ink-secondary">
-                        {m.paymentMethod ?? "Caixa Geral"}
+                        {(m.paymentMethod && PAYMENT_METHOD_LABELS[m.paymentMethod]) || m.paymentMethod || "Caixa Geral"}
                       </td>
 
                       <td className="py-3 px-4 text-right whitespace-nowrap font-bold text-sm">
@@ -403,6 +470,32 @@ export default function FinancialStatementPage() {
           </div>
         )}
       </div>
+
+      {selectedMovement && <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-xs sm:items-center sm:p-4" onClick={() => setSelectedMovement(null)}>
+        <section role="dialog" aria-modal="true" aria-labelledby="movement-details-title" onClick={(event) => event.stopPropagation()} className="max-h-[90dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:rounded-2xl">
+          <header className="mb-4 flex items-start justify-between gap-3">
+            <div><h2 id="movement-details-title" className="text-lg font-bold text-ink">Detalhes da transação</h2><p className="text-xs text-ink-muted">{selectedMovement.receiptCode ?? selectedMovement.id}</p></div>
+            <button type="button" onClick={() => setSelectedMovement(null)} aria-label="Fechar detalhes" className="grid size-9 cursor-pointer place-items-center rounded-lg text-ink-secondary hover:bg-subtle"><X size={18} /></button>
+          </header>
+          <dl className="grid gap-3 text-sm sm:grid-cols-2">
+            <div><dt className="text-xs text-ink-muted">Data e hora</dt><dd className="font-medium text-ink">{formatDateTimeInTimezone(selectedMovement.occurredAt, timezone, locale)}</dd></div>
+            <div><dt className="text-xs text-ink-muted">Tipo</dt><dd className="font-medium text-ink">{selectedMovement.type === "INCOME" ? "Entrada" : selectedMovement.type === "DEDUCTION" ? "Desconto / sangria" : "Saída"}</dd></div>
+            <div className="sm:col-span-2"><dt className="text-xs text-ink-muted">Descrição / itens</dt><dd className="font-medium text-ink">{selectedMovement.description}</dd>
+              {selectedMovement.items?.map((item, index) => <p key={`${item.name}-${index}`} className="mt-1 text-xs text-ink-secondary">{item.quantity ?? 1}× {item.name}{typeof item.amountInCents === "number" ? ` · ${formatPriceFromCents(item.amountInCents, locale, currency)}` : ""}</p>)}
+            </div>
+            {selectedMovement.clientName && <div><dt className="text-xs text-ink-muted">Cliente</dt><dd className="font-medium text-ink">{selectedMovement.clientName}</dd></div>}
+            {selectedMovement.clientPhone && <div><dt className="text-xs text-ink-muted">WhatsApp</dt><dd className="font-medium text-ink">{selectedMovement.clientPhone}</dd></div>}
+            {selectedMovement.serviceName && <div><dt className="text-xs text-ink-muted">Serviço</dt><dd className="font-medium text-ink">{selectedMovement.serviceName}</dd></div>}
+            {selectedMovement.collaboratorName && <div><dt className="text-xs text-ink-muted">Profissional</dt><dd className="font-medium text-ink">{selectedMovement.collaboratorName}</dd></div>}
+            <div><dt className="text-xs text-ink-muted">Forma de pagamento</dt><dd className="font-medium text-ink">{(selectedMovement.paymentMethod && PAYMENT_METHOD_LABELS[selectedMovement.paymentMethod]) || selectedMovement.paymentMethod || "Caixa Geral"}</dd></div>
+            <div><dt className="text-xs text-ink-muted">Valor bruto</dt><dd className="font-medium text-ink">{formatPriceFromCents(selectedMovement.amountCents, locale, currency)}</dd></div>
+            {selectedMovement.discountInCents != null && <div><dt className="text-xs text-ink-muted">Descontos</dt><dd className="font-medium text-ink">{formatPriceFromCents(selectedMovement.discountInCents, locale, currency)}</dd></div>}
+            {selectedMovement.netInCents != null && <div><dt className="text-xs text-ink-muted">Valor líquido</dt><dd className="font-medium text-ink">{formatPriceFromCents(selectedMovement.netInCents, locale, currency)}</dd></div>}
+            {selectedMovement.commissionInCents != null && <div><dt className="text-xs text-ink-muted">Comissão</dt><dd className="font-medium text-ink">{formatPriceFromCents(selectedMovement.commissionInCents, locale, currency)}</dd></div>}
+          </dl>
+          {selectedMovement.appointmentId && <a href={`/owner/finance?receiptId=${encodeURIComponent(selectedMovement.appointmentId)}`} className="mt-5 inline-flex min-h-10 items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-accent-ink hover:bg-accent-hover"><ExternalLink size={15} />Abrir comanda / recibo</a>}
+        </section>
+      </div>}
     </div>
   );
 }

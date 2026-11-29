@@ -1,7 +1,7 @@
 "use client";
 
-import { useDeferredValue, useRef, useState } from "react";
-import { ArrowDownToLine, ArrowUpFromLine, Boxes, Download, FileSpreadsheet, MoreHorizontal, Package, Plus, Search, TriangleAlert, Wallet, type LucideIcon } from "lucide-react";
+import { useDeferredValue, useEffect, useRef, useState } from "react";
+import { ArrowDownToLine, ArrowUpFromLine, Boxes, ChevronDown, Download, FileSpreadsheet, MoreHorizontal, Package, Plus, Search, TriangleAlert, Wallet, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { useSession } from "@/components/ui/auth-guard";
 import { Button } from "@/components/ui/button";
@@ -20,28 +20,59 @@ import { useOwnerInventory } from "./use-owner-inventory";
 const tableCell = "px-4 py-3";
 const tableTitle = tableCell + " font-semibold";
 
+type StockCardTone = "blue" | "emerald" | "violet" | "critical";
+
+const stockCardToneStyles: Record<StockCardTone, { card: string; icon: string; value: string; hint: string }> = {
+  blue: {
+    card: "border-blue-500/20 bg-blue-500/[0.06] dark:bg-blue-500/10",
+    icon: "border-blue-500/25 bg-blue-500/15 text-blue-600 dark:text-blue-300",
+    value: "text-ink",
+    hint: "text-ink-muted",
+  },
+  emerald: {
+    card: "border-emerald-500/20 bg-emerald-500/[0.06] dark:bg-emerald-500/10",
+    icon: "border-emerald-500/25 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
+    value: "text-ink",
+    hint: "text-emerald-700 dark:text-emerald-300",
+  },
+  violet: {
+    card: "border-violet-500/20 bg-violet-500/[0.06] dark:bg-violet-500/10",
+    icon: "border-violet-500/25 bg-violet-500/15 text-violet-600 dark:text-violet-300",
+    value: "text-ink",
+    hint: "text-ink-muted",
+  },
+  critical: {
+    card: "animate-pulse border-2 border-red-500/70 bg-red-500/12 shadow-sm shadow-red-500/15 dark:bg-red-500/15",
+    icon: "border-red-500/40 bg-red-500/20 text-red-600 dark:text-red-300",
+    value: "text-red-700 dark:text-red-300",
+    hint: "font-semibold text-red-700 dark:text-red-300",
+  },
+};
+
 function StockCard({
-  title, value, icon: Icon, hint, onClick,
+  title, value, icon: Icon, hint, onClick, tone = "blue",
 }: {
   title: string;
   value: string;
   icon: LucideIcon;
   hint?: string;
   onClick?: () => void;
+  tone?: StockCardTone;
 }) {
-  return <article className={ownerSection + " relative min-w-0 p-3 sm:p-4"}>
+  const styles = stockCardToneStyles[tone];
+  return <article className={`relative min-w-0 rounded-2xl border p-3 shadow-xs transition-colors sm:p-4 ${styles.card}`}>
     {onClick && (
       <button type="button" aria-label={title} onClick={onClick}
         className="absolute inset-0 cursor-pointer rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" />
     )}
     <div className="flex items-center justify-between gap-2">
       <h2 className="text-xs font-semibold text-ink-secondary">{title}</h2>
-      <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-border-subtle bg-subtle text-ink-secondary">
+      <span className={`grid size-8 shrink-0 place-items-center rounded-lg border ${styles.icon}`}>
         <Icon className="size-4" aria-hidden="true" />
       </span>
     </div>
-    <p className="mt-2 break-words text-lg font-semibold tabular-nums text-ink sm:text-2xl">{value}</p>
-    {hint && <p className="mt-1 text-xs text-ink-muted">{hint}</p>}
+    <p className={`mt-2 break-words text-lg font-semibold tabular-nums sm:text-2xl ${styles.value}`}>{value}</p>
+    {hint && <p className={`mt-1 text-xs ${styles.hint}`}>{hint}</p>}
   </article>;
 }
 
@@ -87,7 +118,28 @@ export function InventoryPanel() {
   const [importing, setImporting] = useState(false);
   const [revision, setRevision] = useState(0);
   const [notice, setNotice] = useState("");
+  // Controla os menus do cabeçalho de forma mutuamente exclusiva (abrir um fecha o outro)
+  const [openHeaderMenu, setOpenHeaderMenu] = useState<"movement" | "more" | null>(null);
+  const headerMenusRef = useRef<HTMLDivElement>(null);
   const listSectionRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!openHeaderMenu) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (headerMenusRef.current && !headerMenusRef.current.contains(event.target as Node)) {
+        setOpenHeaderMenu(null);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpenHeaderMenu(null);
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [openHeaderMenu]);
   const deferredSearch = useDeferredValue(search);
   const query = new URLSearchParams({ page: String(itemPage), search: deferredSearch });
   if (category) query.set("category", category);
@@ -183,32 +235,57 @@ export function InventoryPanel() {
   return <div className="space-y-5">
     {operation && <InventoryOperationDialog operation={operation} today={today} onClose={() => setOperation(null)} onSaved={afterSave} />}
     {importing && <SpreadsheetImport kind="inventory" today={today} onClose={() => setImporting(false)} onImported={afterSave} />}
-    <header className={ownerSection + " flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5"}>
+    <header className="relative z-20 flex flex-wrap items-center justify-between gap-3 overflow-visible rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs sm:p-5">
       <div><h1 className="text-xl font-semibold text-ink sm:text-2xl text-balance">{x.stock}</h1><p className="mt-1 text-sm text-ink-secondary">{locale === "es" ? "Productos e insumos" : "Produtos e insumos"}</p></div>
-      <div className="flex flex-wrap items-center gap-2">
-        <details className="group relative"><summary className="flex h-8 cursor-pointer list-none items-center gap-1.5 rounded-lg border border-border px-3 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">{locale === "es" ? "Movimientos" : "Movimentar"}<span aria-hidden="true">⌄</span></summary>
-          <div className="absolute right-0 z-30 mt-1 grid min-w-48 gap-1 rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg">
-            <button type="button" onClick={() => setOperation({ kind: "movement", mode: "in" })} className="flex min-h-9 items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-muted"><ArrowDownToLine size={15} />{x.registerIn}</button>
-            <button type="button" onClick={() => setOperation({ kind: "movement", mode: "out" })} className="flex min-h-9 items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-muted"><ArrowUpFromLine size={15} />{x.registerOut}</button>
-            <button type="button" onClick={() => setOperation({ kind: "movement", mode: "adjust" })} className="flex min-h-9 items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-muted"><MoreHorizontal size={15} />{x.adjustment}</button>
-          </div>
-        </details>
-        <details className="group relative"><summary aria-label={locale === "es" ? "Más opciones" : "Mais opções"} className="grid size-8 cursor-pointer list-none place-items-center rounded-lg border border-border bg-background text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden"><MoreHorizontal size={16} /></summary>
-          <div className="absolute right-0 z-30 mt-1 grid min-w-44 gap-1 rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg">
-            <button type="button" onClick={() => setImporting(true)} className="flex min-h-9 items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-muted"><FileSpreadsheet size={15} />{x.importSheet}</button>
-            <button type="button" onClick={handleExportCsv} className="flex min-h-9 items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-muted"><Download size={15} />{locale === "es" ? "Exportar CSV" : "Salvar em CSV"}</button>
-          </div>
-        </details>
-        <Button type="button" size="sm" onClick={() => setOperation({ kind: "item" })}><Plus aria-hidden="true" />{x.newItem}</Button>
+      <div ref={headerMenusRef} className="flex flex-wrap items-center gap-2">
+        <div className="relative">
+          <button
+            type="button"
+            aria-expanded={openHeaderMenu === "movement"}
+            aria-haspopup="menu"
+            onClick={() => setOpenHeaderMenu((current) => (current === "movement" ? null : "movement"))}
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <span>{locale === "es" ? "Movimientos" : "Movimentar"}</span>
+            <ChevronDown className={`h-4 w-4 shrink-0 text-ink-muted transition-transform ${openHeaderMenu === "movement" ? "rotate-180" : ""}`} aria-hidden="true" />
+          </button>
+          {openHeaderMenu === "movement" && (
+            <div role="menu" className="absolute right-0 top-full z-50 mt-1.5 grid min-w-48 gap-1 rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-xl">
+              <button type="button" role="menuitem" onClick={() => { setOpenHeaderMenu(null); setOperation({ kind: "movement", mode: "in" }); }} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-muted"><ArrowDownToLine size={15} className="text-emerald-600 dark:text-emerald-400" />{x.registerIn}</button>
+              <button type="button" role="menuitem" onClick={() => { setOpenHeaderMenu(null); setOperation({ kind: "movement", mode: "out" }); }} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-muted"><ArrowUpFromLine size={15} className="text-rose-600 dark:text-rose-400" />{x.registerOut}</button>
+              <button type="button" role="menuitem" onClick={() => { setOpenHeaderMenu(null); setOperation({ kind: "movement", mode: "adjust" }); }} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-muted"><MoreHorizontal size={15} className="text-amber-600 dark:text-amber-400" />{x.adjustment}</button>
+            </div>
+          )}
+        </div>
+        <div className="relative">
+          <button
+            type="button"
+            aria-label={locale === "es" ? "Más opciones" : "Mais opções"}
+            aria-expanded={openHeaderMenu === "more"}
+            aria-haspopup="menu"
+            onClick={() => setOpenHeaderMenu((current) => (current === "more" ? null : "more"))}
+            className="grid size-8 cursor-pointer place-items-center rounded-lg border border-border bg-background text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <MoreHorizontal size={16} />
+          </button>
+          {openHeaderMenu === "more" && (
+            <div role="menu" className="absolute right-0 top-full z-50 mt-1.5 grid min-w-44 gap-1 rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-xl">
+              <button type="button" role="menuitem" onClick={() => { setOpenHeaderMenu(null); setImporting(true); }} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-muted"><FileSpreadsheet size={15} className="text-indigo-600 dark:text-indigo-400" />{x.importSheet}</button>
+              <button type="button" role="menuitem" onClick={() => { setOpenHeaderMenu(null); handleExportCsv(); }} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-muted"><Download size={15} className="text-emerald-600 dark:text-emerald-400" />{locale === "es" ? "Exportar CSV" : "Salvar em CSV"}</button>
+            </div>
+          )}
+        </div>
+        <Button type="button" size="sm" onClick={() => { setOpenHeaderMenu(null); setOperation({ kind: "item" }); }}><Plus aria-hidden="true" />{x.newItem}</Button>
       </div>
     </header>
     {notice && <p role="status" className="rounded-lg border border-border-subtle bg-subtle px-4 py-2 text-sm font-medium text-ink">{notice}</p>}
     {summary ? <section data-motion="stagger" className="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-label={f.summaryTitle}>
-      <StockCard title={x.totalItems} icon={Package} value={number.format(summary.totalItems)} onClick={showAllItems} />
-      <StockCard title={x.stockCost} icon={Wallet} value={money(summary.stockCostCents)} />
+      <StockCard title={x.totalItems} icon={Package} value={number.format(summary.totalItems)} tone="blue" onClick={showAllItems} />
+      <StockCard title={x.stockCost} icon={Wallet} value={money(summary.stockCostCents)} tone="emerald" />
       <StockCard title={x.lowItems} icon={TriangleAlert} value={number.format(summary.lowStockItems)}
-        hint={summary.lowStockItems === 0 ? (locale === "es" ? "Todo al día" : "Tudo em dia") : undefined} onClick={showLowStockItems} />
-      <StockCard title={x.monthlyOut} icon={Boxes} value={number.format(summary.outgoingMovements)}
+        tone={summary.lowStockItems > 0 ? "critical" : "emerald"}
+        hint={summary.lowStockItems === 0 ? (locale === "es" ? "Todo al día" : "Tudo em dia") : (locale === "es" ? "Atención: reponer stock" : "Atenção: repor estoque")} onClick={showLowStockItems} />
+      <StockCard title={x.monthlyOut} icon={Boxes} value={number.format(summary.outgoingMovements)} tone="violet"
         hint={x.monthlySales + " · " + money(summary.salesCents)} onClick={showMonthlyMovements} />
     </section> : <div className={ownerSection}><RequestState result={summary} onRetry={refresh} /></div>}
     <section ref={listSectionRef} className={ownerSection}>
