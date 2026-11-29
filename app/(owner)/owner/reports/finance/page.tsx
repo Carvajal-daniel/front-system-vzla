@@ -1,34 +1,22 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
-  AlertCircle,
-  ArrowDownRight,
-  ArrowUpRight,
-  Calendar,
-  CheckCircle2,
-  Clock3,
-  DollarSign,
   ExternalLink,
-  Flame,
+  Check,
+  ChevronDown,
+  CircleDollarSign,
+  CreditCard,
   HandCoins,
-  History,
   Loader2,
   MessageCircle,
-  Package,
-  Receipt,
-  RefreshCw,
-  TrendingDown,
   TrendingUp,
-  User,
-  UserCheck,
-  UserX,
   Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
 import { apiRequest } from "@/lib/api-client";
-import { formatDateTimeInTimezone, formatPriceFromCents, formatTimeInTimezone } from "@/lib/format";
+import { formatDateTimeInTimezone, formatPriceFromCents } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { sendInternalWhatsApp } from "@/lib/internal-whatsapp";
 import { useSession } from "@/components/ui/auth-guard";
@@ -41,7 +29,14 @@ import type {
 } from "@/lib/types/finance";
 import type { Collaborator } from "@/lib/types/team";
 
-const dayInMs = 86_400_000;
+function shiftIsoDate(date: string, amount: number) {
+  const [year, month, day] = date.split("-").map(Number);
+  return formatIsoInTimezone(new Date(Date.UTC(year, month - 1, day + amount)), "UTC");
+}
+
+function formatShortDate(date: string, locale: string) {
+  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${date}T12:00:00.000Z`));
+}
 
 function formatIsoInTimezone(date: Date, timezone: string): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -73,10 +68,9 @@ export default function FinanceReportAnalyticsPage() {
     const [y, m] = todayIso.split("-").map(Number);
     return formatIsoInTimezone(new Date(Date.UTC(y, m - 1, 1)), timezone);
   });
-  const [toDate, setToDate] = useState(() => {
-    const [y, m] = todayIso.split("-").map(Number);
-    return formatIsoInTimezone(new Date(Date.UTC(y, m, 0)), timezone);
-  });
+  const [toDate, setToDate] = useState(todayIso);
+  const [periodPreset, setPeriodPreset] = useState<"today" | "7days" | "month" | "custom">("month");
+  const [pendingTab, setPendingTab] = useState<"payables" | "debt">("payables");
 
   const [summary, setSummary] = useState<FinanceSummaryResponse | null>(null);
   const [commissionReport, setCommissionReport] = useState<CommissionReport | null>(null);
@@ -151,23 +145,20 @@ export default function FinanceReportAnalyticsPage() {
   }, [fromDate, toDate]);
 
   useEffect(() => {
-    void loadData();
+    const timer = window.setTimeout(() => void loadData(), 0);
+    return () => window.clearTimeout(timer);
   }, [loadData]);
 
-  // 4 KPIs Analíticos
   const analyticsKpis = useMemo(() => {
-    // 1) Comissão Acumulada
     const accumulatedCommissionsCents =
       commissionReport?.professionals.reduce((sum, p) => sum + p.payableInCents, 0) ??
       summary?.summary?.realizedCommissionsInCents ??
       0;
 
-    // 2) Total de Saídas / Sangrias (Despesas pagas + Deduções)
     const totalOutflowsCents =
       expenses.filter((e) => e.status === "PAID").reduce((sum, e) => sum + e.amountCents, 0) +
       (commissionReport?.professionals.reduce((sum, p) => sum + p.deductionsInCents, 0) ?? 0);
 
-    // 3 e 4) Comandas Abertas (qtd) e Fechadas (qtd)
     let openOrdersCount = 0;
     let closedOrdersCount = 0;
 
@@ -190,7 +181,6 @@ export default function FinanceReportAnalyticsPage() {
     };
   }, [commissionReport, summary, expenses, appointments, paymentsMap]);
 
-  // Bloco 1: Serviços Faturados por Profissional
   const revenueByCollaborator = useMemo(() => {
     const map = new Map<string, { count: number; revenueCents: number }>();
 
@@ -201,8 +191,6 @@ export default function FinanceReportAnalyticsPage() {
       entry.revenueCents += a.servicePriceInCentsSnapshot;
       map.set(a.collaboratorId, entry);
     }
-
-    const totalRev = Array.from(map.values()).reduce((sum, x) => sum + x.revenueCents, 0);
 
     return Array.from(map.entries())
       .map(([collabId, data]) => {
@@ -215,13 +203,11 @@ export default function FinanceReportAnalyticsPage() {
           count: data.count,
           revenueCents: data.revenueCents,
           ticketAverageCents: data.count > 0 ? Math.round(data.revenueCents / data.count) : 0,
-          share: totalRev > 0 ? (data.revenueCents / totalRev) * 100 : 0,
         };
       })
       .sort((a, b) => b.revenueCents - a.revenueCents);
   }, [appointments, collaboratorMap]);
 
-  // Bloco 2: Lista de Contas a Pagar no Período
   const pendingBills = useMemo(() => {
     return expenses
       .filter((e) => e.status !== "PAID")
@@ -229,12 +215,6 @@ export default function FinanceReportAnalyticsPage() {
       .slice(0, 5);
   }, [expenses]);
 
-  // Bloco 3: Quantidade de Serviços por Profissional
-  const servicesVolumeByCollab = useMemo(() => {
-    return [...revenueByCollaborator].sort((a, b) => b.count - a.count);
-  }, [revenueByCollaborator]);
-
-  // Bloco 4 (Prioritário): Clientes com Débitos (Fiado)
   const debitClients = useMemo(() => {
     const list: {
       appointmentId: string;
@@ -265,374 +245,108 @@ export default function FinanceReportAnalyticsPage() {
     return list.sort((a, b) => b.openDebtCents - a.openDebtCents);
   }, [appointments, paymentsMap]);
 
+  const debtTotalCents = debitClients.reduce((sum, client) => sum + client.openDebtCents, 0);
+  const commissionsValue = commissionReport
+    ? commissionReport.professionals.reduce((sum, person) => sum + person.payableInCents, 0)
+    : summary?.summary.realizedCommissionsInCents ?? null;
+  const resultValue = summary?.summary.realNetProfitInCents ?? null;
+  const revenueValue = summary?.summary.realizedRevenueInCents ?? null;
+  const maxRevenue = Math.max(0, ...revenueByCollaborator.map((person) => person.revenueCents));
+  const periodLabel = `${formatShortDate(fromDate, locale)} – ${formatShortDate(toDate, locale)}`;
+  const setPreset = (preset: "today" | "7days" | "month") => {
+    setPeriodPreset(preset);
+    setToDate(todayIso);
+    if (preset === "today") setFromDate(todayIso);
+    if (preset === "7days") setFromDate(shiftIsoDate(todayIso, -6));
+    if (preset === "month") {
+      const [year, month] = todayIso.split("-").map(Number);
+      setFromDate(formatIsoInTimezone(new Date(Date.UTC(year, month - 1, 1)), "UTC"));
+    }
+  };
+
   return (
-    <div className="space-y-6">
-      {/* Cabeçalho */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="w-full space-y-5">
+      <header className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
         <div>
-          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-ink flex items-center gap-2">
-            <TrendingUp className="size-6 text-accent" />
-            Painel Financeiro Analítico
+          <h2 className="flex items-center gap-2 text-xl font-bold tracking-tight text-ink sm:text-2xl">
+            <TrendingUp className="size-6 text-accent" /> Painel Financeiro
           </h2>
-          <p className="mt-1 text-xs sm:text-sm text-ink-muted">
-            Visão consolidada de rentabilidade, produtividade da equipe e clientes com saldo devedor.
-          </p>
+          <p className="mt-1 text-sm text-ink-muted">Faturamento, equipe e pendências no período.</p>
         </div>
-
-        <div className="flex items-center gap-2">
-          <Link
-            href="/owner/finance"
-            className="flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 py-2 text-xs font-semibold text-ink hover:border-accent transition-colors"
-          >
-            Ir para Comandas
-            <ExternalLink size={13} />
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex rounded-xl border border-border-subtle bg-surface p-1" aria-label="Selecionar período">
+            {([["today", "Hoje"], ["7days", "7 dias"], ["month", "Este mês"]] as const).map(([preset, label]) => (
+              <button key={preset} type="button" onClick={() => setPreset(preset)} aria-pressed={periodPreset === preset}
+                className={`rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${periodPreset === preset ? "bg-primary text-primary-foreground" : "text-ink-muted hover:bg-canvas hover:text-ink"}`}>
+                {label}
+              </button>
+            ))}
+            <details className="group relative">
+              <summary onClick={() => setPeriodPreset("custom")} className={`flex cursor-pointer list-none items-center gap-1 rounded-lg px-3 py-2 text-xs font-semibold ${periodPreset === "custom" ? "bg-primary text-primary-foreground" : "text-ink-muted hover:bg-canvas hover:text-ink"}`}>
+                Personalizado <ChevronDown size={13} />
+              </summary>
+              <div className="absolute right-0 z-20 mt-2 grid min-w-64 gap-3 rounded-xl border border-border-subtle bg-surface p-4 shadow-lg">
+                <label className="grid gap-1 text-xs text-ink-muted">De<input type="date" value={fromDate} onChange={(event) => { setPeriodPreset("custom"); setFromDate(event.target.value); }} className="rounded-lg border border-border-subtle bg-canvas px-2 py-1.5 text-ink" /></label>
+                <label className="grid gap-1 text-xs text-ink-muted">Até<input type="date" value={toDate} onChange={(event) => { setPeriodPreset("custom"); setToDate(event.target.value); }} className="rounded-lg border border-border-subtle bg-canvas px-2 py-1.5 text-ink" /></label>
+              </div>
+            </details>
+          </div>
+          <Link href="/owner/finance" className="inline-flex items-center gap-2 rounded-xl border border-border-subtle bg-surface px-4 py-2.5 text-xs font-semibold text-ink transition-colors hover:border-accent">
+            Ir para Comandas <ExternalLink size={13} />
           </Link>
-
-          <button
-            type="button"
-            onClick={() => void loadData()}
-            disabled={loading}
-            className="grid size-9 place-items-center rounded-xl border border-border-subtle bg-surface text-ink-secondary hover:text-ink disabled:opacity-50 transition-colors"
-            title="Atualizar relatório"
-          >
-            <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
-          </button>
         </div>
-      </div>
+      </header>
+      <p className="text-xs text-ink-muted">Período: {periodLabel}</p>
 
-      {/* Filtro de Período */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs">
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-semibold text-ink-secondary">Período de Análise:</span>
-          <input
-            type="date"
-            value={fromDate}
-            onChange={(e) => setFromDate(e.target.value)}
-            className="rounded-lg border border-border-subtle bg-canvas/40 px-2.5 py-1.5 text-xs text-ink"
-          />
-          <span className="text-ink-muted">até</span>
-          <input
-            type="date"
-            value={toDate}
-            onChange={(e) => setToDate(e.target.value)}
-            className="rounded-lg border border-border-subtle bg-canvas/40 px-2.5 py-1.5 text-xs text-ink"
-          />
-        </div>
+      <section className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${resultValue !== null ? "xl:grid-cols-5" : "xl:grid-cols-4"}`} aria-label="Indicadores financeiros">
+        <KpiCard icon={<CircleDollarSign size={17} />} label="Faturamento" value={revenueValue === null ? "—" : <SensitiveValue>{formatPriceFromCents(revenueValue, locale, currency)}</SensitiveValue>} detail={`${analyticsKpis.closedOrdersCount} comandas fechadas`} />
+        <KpiCard icon={<HandCoins size={17} />} label="Comissões" value={commissionsValue === null ? "—" : <SensitiveValue>{formatPriceFromCents(commissionsValue, locale, currency)}</SensitiveValue>} detail="Comissões no período" />
+        <KpiCard icon={<TrendingUp size={17} />} label="Saídas / sangrias" value={<span className={analyticsKpis.totalOutflowsCents > 0 ? "text-destructive" : "text-ink"}><SensitiveValue>{formatPriceFromCents(analyticsKpis.totalOutflowsCents, locale, currency)}</SensitiveValue></span>} detail="Despesas pagas + vales" />
+        <KpiCard icon={<CreditCard size={17} />} label="Fiado em aberto" value={<span className={debtTotalCents > 0 ? "text-destructive" : "text-ink"}><SensitiveValue>{formatPriceFromCents(debtTotalCents, locale, currency)}</SensitiveValue></span>} detail={`${debitClients.length} comandas`} />
+        {resultValue !== null && <KpiCard icon={<Wallet size={17} />} label="Resultado" value={<SensitiveValue>{formatPriceFromCents(resultValue, locale, currency)}</SensitiveValue>} detail={t.finance.netFormula} />}
+      </section>
 
-        <div className="flex rounded-xl border border-border-subtle bg-canvas/40 p-1 text-xs">
-          <button
-            type="button"
-            onClick={() => {
-              setFromDate(formatIsoInTimezone(new Date(Date.now() - 7 * dayInMs), timezone));
-              setToDate(todayIso);
-            }}
-            className="rounded-lg px-2.5 py-1 text-[11px] font-medium text-ink-secondary hover:text-ink hover:bg-surface transition-colors"
-          >
-            7 dias
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              const [y, m] = todayIso.split("-").map(Number);
-              const first = new Date(Date.UTC(y, m - 1, 1));
-              const last = new Date(Date.UTC(y, m, 0));
-              setFromDate(formatIsoInTimezone(first, timezone));
-              setToDate(formatIsoInTimezone(last, timezone));
-            }}
-            className="rounded-lg px-2.5 py-1 text-[11px] font-medium text-ink-secondary hover:text-ink hover:bg-surface transition-colors"
-          >
-            Este mês
-          </button>
-        </div>
-      </div>
-
-      {/* 4 KPIs Analíticos */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-ink-muted uppercase tracking-wide">
-              Comissão Acumulada
-            </span>
-            <span className="grid size-8 place-items-center rounded-lg bg-blue-500/10 text-blue-500">
-              <HandCoins size={16} />
-            </span>
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,0.8fr)]">
+        <section className="min-w-0 rounded-2xl border border-border-subtle bg-surface shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-4 py-4 sm:px-5">
+            <div><h3 className="text-sm font-bold text-ink">Desempenho por profissional</h3><p className="mt-1 text-xs text-ink-muted">Atendimentos, faturamento, ticket médio e comissão</p></div>
+            <Link href="/owner/finance/commissions" className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline">Ver comissões <ExternalLink size={12} /></Link>
           </div>
-          <div className="mt-3 text-2xl font-bold text-ink">
-            <SensitiveValue>
-              {formatPriceFromCents(analyticsKpis.accumulatedCommissionsCents, locale, currency)}
-            </SensitiveValue>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[700px] text-left text-xs">
+              <thead className="text-[10px] uppercase tracking-wide text-ink-muted"><tr><th className="px-4 py-3 font-semibold sm:px-5">Profissional</th><th className="px-3 py-3 text-right font-semibold">Atend.</th><th className="px-3 py-3 text-right font-semibold">Faturado</th><th className="px-3 py-3 text-right font-semibold">Ticket médio</th><th className="px-3 py-3 text-right font-semibold">Comissão</th><th className="w-28 px-4 py-3 sm:px-5" aria-label="Proporção do faturamento" /></tr></thead>
+              <tbody className="divide-y divide-border-subtle">
+                {loading ? <tr><td colSpan={6} className="px-5 py-6 text-center text-ink-muted"><Loader2 className="mr-2 inline size-4 animate-spin" />Carregando dados</td></tr> : revenueByCollaborator.length === 0 ? <tr><td colSpan={6} className="px-5 py-6 text-center text-ink-muted">Nenhum atendimento no período.</td></tr> : revenueByCollaborator.map((person, index) => {
+                  const commission = commissionReport?.professionals.find((item) => item.collaboratorId === person.id);
+                  const width = maxRevenue > 0 ? (person.revenueCents / maxRevenue) * 100 : 0;
+                  return <tr key={person.id} className="hover:bg-canvas/50"><td className="px-4 py-3 font-semibold text-ink sm:px-5"><span className="mr-2 text-ink-muted">{index + 1}.</span>{person.name}</td><td className="px-3 py-3 text-right tabular-nums text-ink-secondary">{person.count}</td><td className="px-3 py-3 text-right font-semibold tabular-nums text-ink"><SensitiveValue>{formatPriceFromCents(person.revenueCents, locale, currency)}</SensitiveValue></td><td className="px-3 py-3 text-right tabular-nums text-ink-secondary"><SensitiveValue>{formatPriceFromCents(person.ticketAverageCents, locale, currency)}</SensitiveValue></td><td className="px-3 py-3 text-right tabular-nums text-ink-secondary">{commission ? <SensitiveValue>{formatPriceFromCents(commission.payableInCents, locale, currency)}</SensitiveValue> : "—"}</td><td className="px-4 py-3 sm:px-5"><div className="h-1.5 w-full overflow-hidden rounded-full bg-border-subtle"><div className="h-full rounded-full bg-accent" style={{ width: `${width}%` }} /></div></td></tr>;
+                })}
+              </tbody>
+            </table>
           </div>
-          <p className="mt-1 text-xs text-ink-muted">Gerado para profissionais no período</p>
-        </div>
+        </section>
 
-        <div className="rounded-2xl border border-rose-500/20 bg-rose-500/5 p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-rose-600 dark:text-rose-400 uppercase tracking-wide">
-              Total de Saídas / Sangrias
-            </span>
-            <span className="grid size-8 place-items-center rounded-lg bg-rose-500/10 text-rose-500">
-              <TrendingDown size={16} />
-            </span>
+        <section className="min-w-0 rounded-2xl border border-border-subtle bg-surface shadow-xs">
+          <div className="flex border-b border-border-subtle p-2" role="tablist" aria-label="Pendências financeiras">
+            <button type="button" role="tab" aria-selected={pendingTab === "payables"} onClick={() => setPendingTab("payables")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${pendingTab === "payables" ? "bg-primary text-primary-foreground" : "text-ink-muted hover:bg-canvas"}`}>A pagar</button>
+            <button type="button" role="tab" aria-selected={pendingTab === "debt"} onClick={() => setPendingTab("debt")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${pendingTab === "debt" ? "bg-primary text-primary-foreground" : "text-ink-muted hover:bg-canvas"}`}>Fiado a receber</button>
           </div>
-          <div className="mt-3 text-2xl font-bold text-rose-600 dark:text-rose-400">
-            <SensitiveValue>
-              {formatPriceFromCents(analyticsKpis.totalOutflowsCents, locale, currency)}
-            </SensitiveValue>
-          </div>
-          <p className="mt-1 text-xs text-ink-muted">Contas pagas + vales de colaboradores</p>
-        </div>
-
-        <div className="rounded-2xl border border-amber-500/20 bg-amber-500/5 p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-amber-600 dark:text-amber-400 uppercase tracking-wide">
-              Comandas Abertas (Fiado)
-            </span>
-            <span className="grid size-8 place-items-center rounded-lg bg-amber-500/10 text-amber-500">
-              <Clock3 size={16} />
-            </span>
-          </div>
-          <div className="mt-3 text-2xl font-bold text-amber-600 dark:text-amber-400">
-            {analyticsKpis.openOrdersCount}
-          </div>
-          <p className="mt-1 text-xs text-ink-muted">Atendimentos aguardando quitação total</p>
-        </div>
-
-        <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wide">
-              Comandas Fechadas
-            </span>
-            <span className="grid size-8 place-items-center rounded-lg bg-emerald-500/10 text-emerald-500">
-              <CheckCircle2 size={16} />
-            </span>
-          </div>
-          <div className="mt-3 text-2xl font-bold text-emerald-600 dark:text-emerald-400">
-            {analyticsKpis.closedOrdersCount}
-          </div>
-          <p className="mt-1 text-xs text-ink-muted">Comandas 100% liquidadas no caixa</p>
-        </div>
-      </div>
-
-      {/* Grid com 4 Blocos de Análise */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Bloco 1: Serviços Faturados por Profissional */}
-        <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs space-y-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-sm font-bold text-ink flex items-center gap-2">
-                <UserCheck size={16} className="text-accent" />
-                Serviços Faturados por Profissional
-              </h3>
-              <p className="text-[11px] text-ink-muted">
-                Ranking de faturamento bruto gerado na bancada
-              </p>
-            </div>
-            <Link
-              href="/owner/finance/commissions"
-              className="text-xs font-semibold text-accent hover:underline inline-flex items-center gap-1"
-            >
-              Comissões
-              <ExternalLink size={12} />
-            </Link>
-          </div>
-
-          <div className="space-y-2 pt-2">
-            {revenueByCollaborator.length === 0 ? (
-              <p className="py-6 text-center text-xs text-ink-muted">Sem faturamento no período.</p>
-            ) : (
-              revenueByCollaborator.slice(0, 5).map((collab, index) => (
-                <div
-                  key={collab.id}
-                  className="rounded-xl border border-border-subtle/60 bg-canvas/40 p-3 space-y-1.5"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="grid size-5 place-items-center rounded-full border border-border-subtle bg-subtle text-xs font-semibold text-ink tabular-nums shrink-0">
-                        {index + 1}
-                      </span>
-                      <p className="text-xs font-semibold text-ink truncate">{collab.name}</p>
-                    </div>
-
-                    <div className="text-right shrink-0">
-                      <span className="text-xs font-bold text-ink">
-                        <SensitiveValue>
-                          {formatPriceFromCents(collab.revenueCents, locale, currency)}
-                        </SensitiveValue>
-                      </span>
-                      <span className="block text-[10px] text-ink-muted">
-                        Ticket médio:{" "}
-                        <SensitiveValue>
-                          {formatPriceFromCents(collab.ticketAverageCents, locale, currency)}
-                        </SensitiveValue>
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="h-1.5 w-full rounded-full bg-border-subtle overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-accent transition-all duration-300"
-                      style={{ width: `${Math.min(100, Math.max(5, collab.share))}%` }}
-                    />
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-
-        {/* Bloco 2: Lista de Contas a Pagar no Período */}
-        <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs space-y-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-sm font-bold text-ink flex items-center gap-2">
-                <Receipt size={16} className="text-rose-500" />
-                Próximas Contas a Pagar no Período
-              </h3>
-              <p className="text-[11px] text-ink-muted">
-                Compromissos pendentes com vencimento próximo
-              </p>
-            </div>
-            <Link
-              href="/owner/finance/payables"
-              className="text-xs font-semibold text-accent hover:underline inline-flex items-center gap-1"
-            >
-              Ver todas
-              <ExternalLink size={12} />
-            </Link>
-          </div>
-
-          <div className="space-y-2 pt-2">
-            {pendingBills.length === 0 ? (
-              <p className="py-6 text-center text-xs text-ink-muted">
-                Nenhuma conta pendente para este período!
-              </p>
-            ) : (
-              pendingBills.map((bill) => (
-                <div
-                  key={bill.id}
-                  className="flex items-center justify-between rounded-xl border border-border-subtle/60 bg-canvas/40 p-3"
-                >
-                  <div>
-                    <p className="text-xs font-semibold text-ink">{bill.description}</p>
-                    <p className="text-[11px] text-ink-muted">Vence em: {bill.dueDate}</p>
-                  </div>
-                  <span className="text-xs font-bold text-rose-500">
-                    <SensitiveValue>
-                      {formatPriceFromCents(bill.amountCents, locale, currency)}
-                    </SensitiveValue>
-                  </span>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-
-        {/* Bloco 3: Quantidade de Serviços por Profissional */}
-        <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs space-y-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-sm font-bold text-ink flex items-center gap-2">
-                <Flame size={16} className="text-amber-500" />
-                Volume de Serviços por Profissional
-              </h3>
-              <p className="text-[11px] text-ink-muted">Quantidade de atendimentos finalizados</p>
-            </div>
-          </div>
-
-          <div className="space-y-2 pt-2">
-            {servicesVolumeByCollab.length === 0 ? (
-              <p className="py-6 text-center text-xs text-ink-muted">Nenhum serviço registrado.</p>
-            ) : (
-              servicesVolumeByCollab.slice(0, 5).map((collab) => (
-                <div
-                  key={collab.id}
-                  className="flex items-center justify-between rounded-xl border border-border-subtle/60 bg-canvas/40 p-3"
-                >
-                  <p className="text-xs font-semibold text-ink">{collab.name}</p>
-                  <span className="text-xs font-bold text-ink">
-                    {collab.count} {collab.count === 1 ? "atendimento" : "atendimentos"}
-                  </span>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-
-        {/* Bloco 4 (PRIORITÁRIO): Clientes com Débitos (Fiado) */}
-        <div className="rounded-2xl border border-rose-500/30 bg-rose-500/5 p-5 shadow-xs space-y-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-sm font-bold text-rose-600 dark:text-rose-400 flex items-center gap-2">
-                <AlertCircle size={16} className="text-rose-500" />
-                Clientes com Débitos (Fiado)
-              </h3>
-              <p className="text-[11px] text-ink-muted">
-                Cobranças pendentes de clientes com saldo devedor
-              </p>
-            </div>
-            <Link
-              href="/owner/finance"
-              className="text-xs font-bold text-rose-600 dark:text-rose-400 hover:underline inline-flex items-center gap-1"
-            >
-              Cobrar Comandas
-              <ExternalLink size={12} />
-            </Link>
-          </div>
-
-          <div className="space-y-2 pt-2 max-h-64 overflow-y-auto pr-1">
-            {debitClients.length === 0 ? (
-              <p className="py-6 text-center text-xs text-ink-muted">
-                Parabéns! Não há débitos de fiado pendentes no período.
-              </p>
-            ) : (
-              debitClients.map((client) => {
-                const dateStr = formatDateTimeInTimezone(client.date, timezone, locale);
-                const digits = client.clientPhone.replace(/\D/g, "");
-
-                return (
-                  <div
-                    key={client.appointmentId}
-                    className="flex items-center justify-between rounded-xl border border-rose-500/20 bg-surface p-3"
-                  >
-                    <div className="min-w-0 pr-2">
-                      <p className="text-xs font-bold text-ink truncate">{client.clientName}</p>
-                      <p className="text-[10px] text-ink-muted font-mono">{client.clientPhone}</p>
-                      <p className="text-[10px] text-ink-muted truncate">
-                        {client.serviceName} · {dateStr.split(" ")[0]}
-                      </p>
-                    </div>
-
-                    <div className="text-right shrink-0 space-y-1">
-                      <span className="text-xs font-bold text-rose-500 block">
-                        <SensitiveValue>
-                          {formatPriceFromCents(client.openDebtCents, locale, currency)}
-                        </SensitiveValue>
-                      </span>
-                      {digits && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void sendInternalWhatsApp({
-                              to: client.clientPhone,
-                              content: `Olá ${client.clientName}! Identificamos um saldo pendente referente ao atendimento de ${client.serviceName}. Podemos enviar a chave Pix para regularizar?`,
-                              originModule: "CLIENTS",
-                              contactName: client.clientName,
-                            })
-                          }
-                          className="inline-flex cursor-pointer items-center gap-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
-                        >
-                          <MessageCircle size={11} />
-                          Cobrar WhatsApp
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </div>
+          {pendingTab === "payables" ? <div role="tabpanel" className="p-4 sm:p-5">
+            <div className="mb-3 flex items-center justify-between"><h3 className="text-sm font-bold text-ink">Contas a pagar</h3><Link href="/owner/finance/payables" className="text-xs font-semibold text-accent hover:underline">Ver todas</Link></div>
+            {pendingBills.length === 0 ? <p className="flex items-center gap-2 py-3 text-xs text-ink-muted"><Check size={15} />Nenhuma conta pendente no período.</p> : <ul className="max-h-[420px] space-y-2 overflow-y-auto">{pendingBills.map((bill) => <li key={bill.id} className="flex items-center justify-between gap-3 border-b border-border-subtle py-2 last:border-0"><span className="min-w-0"><span className="block truncate text-xs font-medium text-ink">{bill.description}</span><span className="text-[10px] text-ink-muted">Vence {formatShortDate(bill.dueDate, locale)}</span></span><span className="shrink-0 text-xs font-semibold text-destructive"><SensitiveValue>{formatPriceFromCents(bill.amountCents, locale, currency)}</SensitiveValue></span></li>)}</ul>}
+          </div> : <div role="tabpanel" className="p-4 sm:p-5">
+            <div className="mb-3 flex items-center justify-between gap-2"><h3 className="text-sm font-bold text-ink">Fiado a receber</h3><Link href="/owner/finance" className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline">Cobrar comandas <ExternalLink size={12} /></Link></div>
+            {debitClients.length === 0 ? <p className="flex items-center gap-2 py-3 text-xs text-ink-muted"><Check size={15} />Nenhuma comanda em aberto.</p> : <ul className="max-h-[420px] space-y-2 overflow-y-auto">{debitClients.map((client) => {
+              const digits = client.clientPhone.replace(/\D/g, "");
+              return <li key={client.appointmentId} className="flex items-center justify-between gap-2 border-b border-border-subtle py-2 last:border-0"><span className="min-w-0"><span className="block truncate text-xs font-medium text-ink">{client.clientName}</span><span className="block truncate text-[10px] text-ink-muted">{client.serviceName} · {formatDateTimeInTimezone(client.date, timezone, locale).split(" ")[0]}</span></span><span className="flex shrink-0 flex-col items-end gap-1"><span className="text-xs font-semibold text-destructive"><SensitiveValue>{formatPriceFromCents(client.openDebtCents, locale, currency)}</SensitiveValue></span>{digits && <button type="button" aria-label={`Cobrar ${client.clientName} pelo WhatsApp`} onClick={() => void sendInternalWhatsApp({ to: client.clientPhone, content: `Olá ${client.clientName}! Identificamos um saldo pendente referente ao atendimento de ${client.serviceName}. Podemos enviar a chave Pix para regularizar?`, originModule: "CLIENTS", contactName: client.clientName })} className="inline-flex items-center gap-1 text-[10px] font-semibold text-accent hover:underline"><MessageCircle size={11} />Cobrar</button>}</span></li>;
+            })}</ul>}
+          </div>}
+        </section>
       </div>
     </div>
   );
+}
+
+function KpiCard({ icon, label, value, detail }: { icon: ReactNode; label: string; value: ReactNode; detail: string }) {
+  return <article className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs"><div className="flex items-center gap-2 text-xs font-semibold text-ink-muted"><span className="text-ink-secondary">{icon}</span>{label}</div><div className="mt-2 truncate text-xl font-bold tabular-nums text-ink">{value}</div><p className="mt-1 truncate text-[11px] text-ink-muted" title={detail}>{detail}</p></article>;
 }
