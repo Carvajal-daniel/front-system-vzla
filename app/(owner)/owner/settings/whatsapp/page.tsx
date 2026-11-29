@@ -566,8 +566,9 @@ export default function WhatsAppSettingsPage() {
         <div className="space-y-6">
           {/* Sub-abas unificadas na mesma página (Etapa 2) */}
           <nav
+            role="tablist"
             aria-label="Seções de WhatsApp"
-            className="flex flex-wrap gap-1.5 rounded-2xl border border-border-subtle bg-surface p-1.5 shadow-xs"
+            className="flex min-w-0 gap-1.5 overflow-x-auto rounded-2xl border border-border-subtle bg-surface p-1.5 shadow-xs [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {(
               [
@@ -579,10 +580,21 @@ export default function WhatsAppSettingsPage() {
             ).map((tab) => (
               <button
                 key={tab.id}
+                id={`whatsapp-settings-tab-${tab.id}`}
                 type="button"
-                aria-pressed={activeSubTab === tab.id}
+                role="tab"
+                aria-selected={activeSubTab === tab.id}
+                tabIndex={activeSubTab === tab.id ? 0 : -1}
                 onClick={() => setActiveSubTab(tab.id)}
-                className={`min-h-10 flex-1 rounded-xl px-3.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                onKeyDown={(event) => {
+                  if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+                  event.preventDefault();
+                  const index = tab.id === "channels" ? 0 : tab.id === "receptionist" ? 1 : tab.id === "reminders" ? 2 : 3;
+                  const next = ["channels", "receptionist", "reminders", "inbox"][(index + (event.key === "ArrowRight" ? 1 : 3)) % 4] as typeof activeSubTab;
+                  setActiveSubTab(next);
+                  document.getElementById(`whatsapp-settings-tab-${next}`)?.focus();
+                }}
+                className={`min-h-10 shrink-0 rounded-xl px-3.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                   activeSubTab === tab.id
                     ? "bg-accent text-accent-ink shadow-xs"
                     : "text-ink-secondary hover:bg-subtle hover:text-ink"
@@ -611,6 +623,7 @@ export default function WhatsAppSettingsPage() {
 
           {/* ABA 1: Conexão & Canais (Evolution API vs. API Oficial Datafy / YCloud) */}
           {activeSubTab === "channels" && (
+            <div role="tabpanel" className="space-y-6">
             <div className="space-y-6">
               <WhatsAppChannelsSplitPanel
                 overview={channelsOverview}
@@ -653,6 +666,7 @@ export default function WhatsAppSettingsPage() {
                   }
                 />
               )}
+            </div>
             </div>
           )}
 

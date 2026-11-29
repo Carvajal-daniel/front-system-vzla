@@ -7,6 +7,8 @@ import {
   CheckCircle2,
   Copy,
   Crown,
+  Eye,
+  EyeOff,
   Loader2,
   QrCode,
   ShieldCheck,
@@ -49,7 +51,10 @@ export function WhatsAppChannelsSplitPanel({
   const [phoneNumberId, setPhoneNumberId] = useState(
     overview?.official.phoneNumberId ?? "",
   );
-  const [setAsActiveReception, setSetAsActiveReception] = useState(true);
+  const [selectedChannel, setSelectedChannel] = useState<"EVOLUTION" | "META_OFFICIAL">(
+    overview?.activeReceptionProvider === "META_OFFICIAL" ? "META_OFFICIAL" : "EVOLUTION",
+  );
+  const [showApiToken, setShowApiToken] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testPassed, setTestPassed] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -60,6 +65,7 @@ export function WhatsAppChannelsSplitPanel({
 
   const officialConnected = overview?.official.status === "CONNECTED";
   const canUseOfficial = overview?.canUseOfficialApi ?? false;
+  const canSelectOfficial = officialConnected && canUseOfficial;
   const webhookUrl = overview?.webhookUrl ?? "";
 
   async function handleCopyWebhook() {
@@ -110,11 +116,11 @@ export function WhatsAppChannelsSplitPanel({
         vendor,
         apiToken: apiToken.trim(),
         phoneNumberId: phoneNumberId.trim(),
-        setAsActiveReception,
+        setAsActiveReception: selectedChannel === "META_OFFICIAL",
       });
-      toast.success(
-        "API Oficial conectada! Canal receptivo único atualizado com sucesso.",
-      );
+      toast.success(selectedChannel === "META_OFFICIAL"
+        ? "API Oficial conectada! Canal receptivo único atualizado com sucesso."
+        : "API Oficial salva; Evolution permanece como canal receptivo único.");
       setApiToken("");
       onSavedOfficial();
     } catch (err) {
@@ -130,30 +136,29 @@ export function WhatsAppChannelsSplitPanel({
 
   return (
     <div className="space-y-4">
-      {/* Banner de Regra de Canal Ativo Único */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border-subtle bg-subtle/40 px-4 py-3 text-xs text-ink-secondary">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="size-4 shrink-0 text-accent" />
-          <span>
-            <strong className="text-ink">Regra de Canal Ativo Único:</strong>{" "}
-            apenas um motor responde mensagens receptivas por vez, evitando
-            respostas duplicadas. Motor receptivo atual:{" "}
-            <strong className="text-ink">
-              {overview?.activeReceptionProvider === "META_OFFICIAL"
-                ? "API Oficial da Meta"
-                : overview?.activeReceptionProvider === "EVOLUTION"
-                  ? "Evolution API"
-                  : "Nenhum conectado"}
-            </strong>
-            .
-          </span>
+      <section className="space-y-3 rounded-2xl border border-border-subtle bg-subtle/40 p-4" aria-labelledby="active-channel-title">
+        <div className="flex items-start gap-2">
+          <ShieldCheck className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true" />
+          <div className="space-y-1">
+            <h2 id="active-channel-title" className="text-sm font-semibold text-ink">Canal receptivo ativo</h2>
+            <p className="text-xs leading-relaxed text-ink-secondary">Apenas um canal responde às mensagens recebidas por vez, evitando respostas duplicadas.</p>
+          </div>
         </div>
-      </div>
+        <div role="radiogroup" aria-label="Canal que recebe mensagens" className="grid gap-2 sm:grid-cols-2">
+          <button type="button" role="radio" aria-checked={selectedChannel === "EVOLUTION"} onClick={() => setSelectedChannel("EVOLUTION")} className={`flex min-h-11 items-center justify-between gap-2 rounded-xl border px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${selectedChannel === "EVOLUTION" ? "border-accent bg-accent/10 text-ink" : "border-border-subtle bg-surface text-ink-secondary hover:bg-subtle"}`}>
+            Evolution API <span className="text-xs font-normal text-ink-muted">{evoConnected ? "Conectada" : "Não conectada"}</span>
+          </button>
+          <button type="button" role="radio" aria-checked={selectedChannel === "META_OFFICIAL"} disabled={!canSelectOfficial} onClick={() => setSelectedChannel("META_OFFICIAL")} className={`flex min-h-11 items-center justify-between gap-2 rounded-xl border px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 ${selectedChannel === "META_OFFICIAL" ? "border-accent bg-accent/10 text-ink" : "border-border-subtle bg-surface text-ink-secondary hover:bg-subtle"}`}>
+            API Oficial <span className="text-xs font-normal text-ink-muted">{canSelectOfficial ? "Configurada" : "Configure para selecionar"}</span>
+          </button>
+        </div>
+        <p className="text-xs text-ink-muted">{selectedChannel === "META_OFFICIAL" ? "A escolha é gravada ao salvar a API Oficial." : "A Evolution recebe as mensagens enquanto a API Oficial não estiver definida como receptiva."}</p>
+      </section>
 
       {/* Dois Módulos Lado a Lado */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* CARD ESQUERDO — API Não Oficial (Evolution API) */}
-        <section className="flex flex-col justify-between space-y-4 rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
+        <section className={`flex flex-col justify-between space-y-4 rounded-2xl border bg-surface p-5 shadow-xs ${selectedChannel === "EVOLUTION" ? "border-accent/50 ring-1 ring-accent/20" : "border-border-subtle"}`}>
           <div className="space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
@@ -198,10 +203,12 @@ export function WhatsAppChannelsSplitPanel({
             </div>
 
             {/* Box de Aviso de Risco */}
-            <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3.5 text-xs text-amber-900 dark:text-amber-200">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
-              <div className="space-y-1">
-                <p className="font-semibold">Aviso de Risco (Protocolo WhatsApp Web)</p>
+            <details className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3.5 text-xs text-amber-900 dark:text-amber-200">
+              <summary className="flex min-h-8 cursor-pointer list-none items-center gap-2 font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+                <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                Aviso de Risco (Protocolo WhatsApp Web)
+              </summary>
+              <div className="mt-2 space-y-1 pl-6">
                 <p className="leading-relaxed">
                   Por utilizar protocolo não oficial,{" "}
                   <strong>disparos em massa e campanhas em lote são bloqueados</strong>{" "}
@@ -209,7 +216,7 @@ export function WhatsAppChannelsSplitPanel({
                   botões interativos nativos da Meta.
                 </p>
               </div>
-            </div>
+            </details>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 pt-2">
@@ -247,7 +254,7 @@ export function WhatsAppChannelsSplitPanel({
         </section>
 
         {/* CARD DIREITO — API Oficial da Meta (Datafy / YCloud) */}
-        <section className="flex flex-col justify-between space-y-4 rounded-2xl border border-accent/35 bg-surface p-5 shadow-xs">
+        <section className={`flex flex-col justify-between space-y-4 rounded-2xl border bg-surface p-5 shadow-xs ${selectedChannel === "META_OFFICIAL" ? "border-accent/50 ring-1 ring-accent/20" : "border-border-subtle"}`}>
           <div className="space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
@@ -304,17 +311,9 @@ export function WhatsAppChannelsSplitPanel({
                     <label className="text-xs font-semibold text-ink">
                       Provedor
                     </label>
-                    <select
-                      value={vendor}
-                      onChange={(e) => {
-                        setVendor(e.target.value as OfficialWhatsAppVendor);
-                        setTestPassed(false);
-                      }}
-                      className={inputClass}
-                    >
-                      <option value="DATAFY">Datafy</option>
-                      <option value="YCLOUD">YCloud</option>
-                    </select>
+                    <div role="radiogroup" aria-label="Provedor oficial" className="flex min-h-10 gap-2">
+                      {(["DATAFY", "YCLOUD"] as const).map((provider) => <button key={provider} type="button" role="radio" aria-checked={vendor === provider} onClick={() => { setVendor(provider); setTestPassed(false); }} className={`rounded-xl border px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${vendor === provider ? "border-accent bg-accent/10 text-accent" : "border-border-subtle text-ink-secondary hover:bg-subtle"}`}>{provider === "DATAFY" ? "Datafy" : "YCloud"}</button>)}
+                    </div>
                   </div>
                   <div className="space-y-1">
                     <label className="text-xs font-semibold text-ink">
@@ -337,8 +336,9 @@ export function WhatsAppChannelsSplitPanel({
                   <label className="text-xs font-semibold text-ink">
                     API Token (criptografado em repouso)
                   </label>
+                  <div className="relative">
                   <input
-                    type="password"
+                    type={showApiToken ? "text" : "password"}
                     value={apiToken}
                     onChange={(e) => {
                       setApiToken(e.target.value);
@@ -349,8 +349,10 @@ export function WhatsAppChannelsSplitPanel({
                         ? "•••••••••••••••• (informe para substituir)"
                         : "Cole seu API Token Datafy ou YCloud"
                     }
-                    className={inputClass}
+                    className={`${inputClass} pr-12`}
                   />
+                  <button type="button" aria-label={showApiToken ? "Ocultar API Token" : "Mostrar API Token"} title={showApiToken ? "Ocultar API Token" : "Mostrar API Token"} onClick={() => setShowApiToken((visible) => !visible)} className="absolute inset-y-0 right-1 grid min-h-10 min-w-10 place-items-center rounded-lg text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">{showApiToken ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}</button>
+                  </div>
                 </div>
 
                 <div className="space-y-1">
@@ -376,21 +378,11 @@ export function WhatsAppChannelsSplitPanel({
                   </div>
                 </div>
 
-                <label className="flex cursor-pointer items-center gap-2 text-xs text-ink-secondary">
-                  <input
-                    type="checkbox"
-                    checked={setAsActiveReception}
-                    onChange={(e) => setSetAsActiveReception(e.target.checked)}
-                    className="size-4 accent-accent"
-                  />
-                  Definir como canal receptivo único (pausa respostas da Evolution)
-                </label>
-
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={testing || saving}
+                    disabled={testing || saving || !apiToken.trim() || !phoneNumberId.trim()}
                     onClick={() => void handleTestOfficial()}
                     className="min-h-10 rounded-xl text-xs font-semibold cursor-pointer"
                   >

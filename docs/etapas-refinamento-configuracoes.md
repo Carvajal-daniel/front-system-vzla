@@ -129,13 +129,15 @@
 
 Cobre a API não oficial (Evolution) e a API oficial (Meta — Datafy/YCloud).
 
-- [ ] Cabeçalho com ícone, título e as 4 abas (Conexão & Canais, Recepcionista IA, Lembretes & Regras, Inbox & Atendimento) em segmentado, sem barra de rolagem visível.
-- [ ] Linha de 3 cartões de resumo: **Status do WhatsApp** (pill Conectado, número, ações Configurar/Desconectar), **Lembretes automáticos** (nº de envios em 30 dias, "Sem consumo de cota IA", Ajustar), **Fila humana** (nº de conversas pausadas, Abrir Inbox).
-- [ ] Transformar a "Regra de Canal Ativo Único" em um **seletor** (Evolution API / API Oficial) que define qual canal recebe mensagens. Remover o checkbox duplicado "Definir como canal receptivo único" do card oficial. API Oficial só selecionável quando estiver configurada.
-- [ ] Dois cards lado a lado (empilham no mobile); o canal ativo ganha borda/anel `primary`.
-- [ ] **Card API não oficial:** pill de status, lista de recursos com ícones de check, **aviso de risco em bloco recolhível** (`details`) em tom amber, botão "Desconectar Evolution" em estilo de perigo discreto.
-- [ ] **Card API Oficial:** selo "Recomendado para escala", pill Configurada/Não configurada, lista de vantagens, provedor em chips (Datafy/YCloud em vez de select), Phone Number ID, API Token com botão mostrar/ocultar (mantendo "criptografado em repouso"), Webhook URL somente leitura com botão **Copiar** (+ toast), botões "Testar conexão" e "Salvar API oficial" (desabilitado até preencher os campos obrigatórios).
-- [ ] Não mexer na lógica de conexão/QR/webhook; só apresentação e o seletor de canal (que deve usar o mesmo campo/endpoint que a regra atual usa).
+- [x] Cabeçalho com ícone, título e as 4 abas (Conexão & Canais, Recepcionista IA, Lembretes & Regras, Inbox & Atendimento) em segmentado, sem barra de rolagem visível.
+- [x] Linha de 3 cartões de resumo: **Status do WhatsApp** (pill Conectado, número, ações Configurar/Desconectar), **Lembretes automáticos** (nº de envios em 30 dias, "Sem consumo de cota IA", Ajustar), **Fila humana** (nº de conversas pausadas, Abrir Inbox).
+- [x] Transformar a "Regra de Canal Ativo Único" em um **seletor** (Evolution API / API Oficial) que define qual canal recebe mensagens. Remover o checkbox duplicado "Definir como canal receptivo único" do card oficial. API Oficial só selecionável quando estiver configurada.
+- [x] Dois cards lado a lado (empilham no mobile); o canal ativo ganha borda/anel `primary`.
+- [x] **Card API não oficial:** pill de status, lista de recursos com ícones de check, **aviso de risco em bloco recolhível** (`details`) em tom amber, botão "Desconectar Evolution" em estilo de perigo discreto.
+- [x] **Card API Oficial:** selo "Recomendado para escala", pill Configurada/Não configurada, lista de vantagens, provedor em chips (Datafy/YCloud em vez de select), Phone Number ID, API Token com botão mostrar/ocultar (mantendo "criptografado em repouso"), Webhook URL somente leitura com botão **Copiar** (+ toast), botões "Testar conexão" e "Salvar API oficial" (desabilitado até preencher os campos obrigatórios).
+- [x] Não mexer na lógica de conexão/QR/webhook; só apresentação e o seletor de canal (que deve usar o mesmo campo/endpoint que a regra atual usa).
+
+**Persistência do canal ativo:** o seletor usa o mesmo booleano `setAsActiveReception` enviado pelo `PUT /v1/whatsapp/channels/official`; selecionar Evolution envia `false` ao salvar a configuração oficial, sem criar endpoint nem alterar os fluxos de conexão e QR.
 
 **Critério de aceite:** configurar e alternar canais fica claro à primeira vista; nada de informação repetida.
 
