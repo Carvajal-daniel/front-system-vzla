@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -104,8 +104,7 @@ function buildRevenueComparison(data: DashboardData, today: string, period: Dash
   });
 }
 
-function Sparkline({ values, color }: { values: number[]; color: string }) {
-  const gradientId = useId();
+function Sparkline({ values }: { values: number[] }) {
   const samples = values.length < 2 ? [values[0] ?? 0, values[0] ?? 0] : values;
   const max = Math.max(1, ...samples);
   const points = samples.map((value, index) => [
@@ -115,15 +114,18 @@ function Sparkline({ values, color }: { values: number[]; color: string }) {
   const path = smoothPath(points);
   return (
     <svg viewBox="0 0 320 48" preserveAspectRatio="none" className="h-14 w-full" aria-hidden="true">
-      <defs>
-        <linearGradient id={gradientId} x2="0" y2="1">
-          <stop stopColor={color} stopOpacity=".24" />
-          <stop offset="100%" stopColor={color} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path data-motion="sparkline-area" d={`${path} V 48 H 0 Z`} fill={`url(#${gradientId})`} />
-      <path data-motion="sparkline-line" d={path} fill="none" stroke={color} strokeWidth="1.75" vectorEffect="non-scaling-stroke" />
+      <path data-motion="sparkline-line" d={path} fill="none" stroke="var(--ink-secondary)" strokeWidth="1.75" vectorEffect="non-scaling-stroke" />
     </svg>
+  );
+}
+
+function CollaboratorAvatar({ name, url, locale, className = "" }: { name: string; url: string | null; locale: string; className?: string }) {
+  const [failed, setFailed] = useState(false);
+  const initials = name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toLocaleUpperCase(locale);
+  return (
+    <span aria-hidden="true" className={`flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-subtle text-xs font-bold text-ink-secondary ${className}`}>
+      {url && !failed ? <Image src={url} alt="" width={40} height={40} unoptimized className="h-full w-full object-cover" onError={() => setFailed(true)} /> : initials}
+    </span>
   );
 }
 
@@ -233,11 +235,7 @@ export function OwnerDashboard() {
   );
   const average = completed ? Math.round(revenue / completed) : 0;
   const previousAverage = previousCompleted ? Math.round(previousRevenue / previousCompleted) : 0;
-  const maxRankRevenue = Math.max(1, ...data.current.byCollaborator.map((person) => person.realizedRevenueInCents));
-  const maxRankCount = Math.max(1, ...data.current.byCollaborator.map((person) => person.completedCount));
-  const maxRankCommission = Math.max(1, ...data.current.byCollaborator.map((person) => person.commissionToPayInCents));
-  const rankScore = (person: FinanceSummaryResponse["byCollaborator"][number]) => person.realizedRevenueInCents / maxRankRevenue + person.completedCount / maxRankCount + person.commissionToPayInCents / maxRankCommission;
-  const rank = [...data.current.byCollaborator].sort((a,b) => rankScore(b) - rankScore(a));
+  const rank = [...data.current.byCollaborator].sort((a, b) => b.realizedRevenueInCents - a.realizedRevenueInCents);
   const periodLabels = {
     week: { current: t.dashboard.thisWeek, previous: t.dashboard.previousWeek, change: t.dashboard.vsPreviousWeek },
     month: { current: t.dashboard.currentMonth, previous: t.dashboard.previousMonth, change: t.dashboard.vsPrevious },
@@ -289,7 +287,7 @@ export function OwnerDashboard() {
                 </span>
               </div>
               <strong data-motion="count" className="mt-1 mb-2 text-2xl leading-tight font-bold tracking-tight break-words text-ink tabular-nums xl:text-3xl">{kpi.value}</strong>
-              <div className="mt-auto"><Sparkline values={kpi.spark} color={trend.color} /></div>
+              <div className="mt-auto"><Sparkline values={kpi.spark} /></div>
             </div>
             <div className="border-t border-border-subtle px-4 py-3 sm:px-3 xl:px-5">
               <Link href={kpi.href} aria-label={`${t.dashboard.viewMoreDetails} · ${kpi.label}`} className="inline-flex items-center gap-1 rounded-sm text-xs font-semibold text-ink hover:text-accent">
@@ -339,15 +337,11 @@ export function OwnerDashboard() {
             <h3 className="font-bold text-ink">{t.dashboard.monthlyGoal}</h3>
             <p className="mt-1 text-xs text-ink-secondary">{t.dashboard.goalProgress}</p>
             <div className="flex flex-1 items-center py-4">
-              <GoalGauge ratio={goalRatio} percentage={goalPercent} caption={t.dashboard.achieved} mode={mode} />
+              <GoalGauge ratio={goalRatio} percentage={goalPercent} caption="" mode={mode} />
             </div>
-            <ul role="list" className="mb-3 flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs text-ink-secondary">
-              {t.dashboard.goalStages.map((stage, index) => (
-                <li key={stage} className={index === Math.min(3, Math.floor(Math.max(0, goalRatio) * 4)) ? "font-semibold text-ink" : ""}>
-                  {stage}
-                </li>
-              ))}
-            </ul>
+            <p className="mb-3 text-center text-xs font-semibold text-ink-secondary">
+              {goalPercent} · {target > monthlyRevenue ? `${t.dashboard.goalRemaining} ${fmt(target - monthlyRevenue)}` : t.dashboard.goalReached}
+            </p>
             <dl className="grid grid-cols-2 gap-3 border-t border-border-subtle pt-3 text-xs">
               <div>
                 <dt className="text-ink-secondary">{t.dashboard.reached}</dt>
@@ -387,18 +381,14 @@ export function OwnerDashboard() {
             <ol data-motion="list" role="list" className="mt-3 list-none divide-y divide-border-subtle">
               {rank.slice(0, 5).map((person, index) => (
                 <li key={person.collaboratorId} className="flex items-center gap-2.5 py-2.5">
-                  <span aria-hidden="true" className={`flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-subtle text-xs font-bold text-ink-secondary ${rankingBorders[index] ?? ""}`}>
-                    {person.avatarUrl ? (
-                      <Image src={person.avatarUrl} alt="" width={40} height={40} unoptimized className="h-full w-full object-cover" />
-                    ) : person.name.slice(0, 1).toLocaleUpperCase(locale)}
-                  </span>
+                  <CollaboratorAvatar name={person.name} url={person.avatarUrl} locale={locale} className={rankingBorders[index] ?? ""} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-semibold text-ink">{person.name}</p>
                     <p className="truncate text-xs text-ink-secondary">{data.collaborators.find((collaborator) => collaborator.id === person.collaboratorId)?.specialty ?? t.common.specialty}</p>
                   </div>
                   <div className="text-right tabular-nums">
                     <p className="text-xs font-bold text-ink">{fmt(person.realizedRevenueInCents)}</p>
-                    <p className="text-xs text-ink-secondary">{person.completedCount} {t.dashboard.attendances} · {fmt(person.commissionToPayInCents)}</p>
+                    <p className="text-xs text-ink-secondary">{person.completedCount} {t.dashboard.attendances} · {t.dashboard.commissionToPay}: {fmt(person.commissionToPayInCents)}</p>
                   </div>
                 </li>
               ))}

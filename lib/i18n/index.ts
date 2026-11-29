@@ -854,6 +854,9 @@ export interface Dictionary {
     monthlyGoal: string;
     goalProgress: string;
     goalStages: [string, string, string, string];
+    goalRemaining: string;
+    goalReached: string;
+    commissionToPay: string;
     achieved: string;
     reached: string;
     target: string;

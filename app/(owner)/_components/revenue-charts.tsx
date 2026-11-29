@@ -125,7 +125,7 @@ export function RevenueComparisonChart({
       <div
         data-motion="fade"
         aria-hidden="true"
-        className="flex h-52 flex-col items-end justify-between text-xs whitespace-nowrap text-ink-secondary tabular-nums sm:h-60"
+        className="flex h-52 flex-col items-end justify-between text-xs whitespace-nowrap text-ink-muted tabular-nums sm:h-60"
       >
         {ticks.map((tick) => (
           <span key={tick} className="flex h-0 items-center">
@@ -278,7 +278,7 @@ export function RevenueComparisonChart({
       <div
         data-motion="fade"
         aria-hidden="true"
-        className="relative col-start-2 h-4 text-xs whitespace-nowrap text-ink-secondary"
+        className="relative col-start-2 h-4 text-xs whitespace-nowrap text-ink-muted"
       >
         {xTicks.map(({ date, index }, tickIndex) => {
           const label =
@@ -362,7 +362,7 @@ export function GoalGauge({
         >
           {percentage}
         </strong>
-        <p className="text-xs text-ink-secondary">{caption}</p>
+        {caption && <p className="text-xs text-ink-secondary">{caption}</p>}
       </div>
     </div>
   );
@@ -392,7 +392,7 @@ export function RevenueColumns({
     <div className="mt-6 mb-6 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 sm:gap-x-3">
       <div
         aria-hidden="true"
-        className="flex h-44 flex-col items-end justify-between text-xs whitespace-nowrap text-ink-secondary tabular-nums"
+        className="flex h-44 flex-col items-end justify-between text-xs whitespace-nowrap text-ink-muted tabular-nums"
       >
         {ticks.map((tick) => (
           <span key={tick} className="flex h-0 items-center">
@@ -446,7 +446,7 @@ export function RevenueColumns({
                 />
                 <span
                   aria-hidden="true"
-                  className="absolute inset-x-0 top-full mt-2 text-center text-xs whitespace-nowrap text-ink-secondary"
+                  className="absolute inset-x-0 top-full mt-2 text-center text-xs whitespace-nowrap text-ink-muted"
                 >
                   {shortLabel}
                 </span>

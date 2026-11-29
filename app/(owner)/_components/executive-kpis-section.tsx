@@ -10,7 +10,6 @@ import {
   Scissors,
   ShieldCheck,
   TrendingUp,
-  Users,
 } from "lucide-react";
 import {
   getExecutiveDashboard,
@@ -29,22 +28,26 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
   const { hideSensitiveValues } = usePrivacy();
   const [data, setData] = useState<ExecutiveDashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [rankingTab, setRankingTab] = useState<"services" | "professionals">("services");
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
-    void getExecutiveDashboard({ from, to }, controller.signal)
-      .then((res) => {
-        if (!controller.signal.aborted) setData(res);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setData(null);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
+    const timer = window.setTimeout(() => {
+      setLoading(true);
+      void getExecutiveDashboard({ from, to }, controller.signal)
+        .then((res) => {
+          if (!controller.signal.aborted) setData(res);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setData(null);
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setLoading(false);
+        });
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [from, to]);
 
   if (loading) {
@@ -95,10 +98,11 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
         <article className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs space-y-3">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <p className="text-xs font-semibold text-ink-secondary">Receita Avulsa vs. MRR Clube VIP</p>
+              <p className="text-xs font-semibold text-ink-secondary">Receita total · avulsa + MRR do Clube VIP</p>
               <p className="mt-1 text-xl font-bold tabular-nums text-ink">
                 {fmt(revenueSplit.totalRevenueInCents)}
               </p>
+              <p className="mt-1 text-xs text-ink-muted">Composição de receita, diferente do faturamento recebido no caixa.</p>
             </div>
             <span className="grid size-9 place-items-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
               <Crown className="size-4" aria-hidden="true" />
@@ -263,47 +267,12 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
           </div>
         </article>
 
-        {/* Ranking de Serviços e Profissionais */}
+        {/* Ranking de serviços */}
         <article className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-bold text-ink flex items-center gap-2">
-              {rankingTab === "services" ? (
-                <Scissors className="size-4 text-accent" aria-hidden="true" />
-              ) : (
-                <Users className="size-4 text-accent" aria-hidden="true" />
-              )}
-              Ranking do Período
-            </h3>
-            <div className="flex rounded-lg border border-border-subtle bg-canvas/50 p-0.5 text-xs" role="group" aria-label="Tipo de ranking">
-              <button
-                type="button"
-                aria-pressed={rankingTab === "services"}
-                onClick={() => setRankingTab("services")}
-                className={`min-h-11 cursor-pointer rounded-md px-2.5 py-1 font-semibold transition-colors sm:min-h-8 ${
-                  rankingTab === "services"
-                    ? "bg-accent text-accent-ink"
-                    : "text-ink-secondary hover:text-ink"
-                }`}
-              >
-                Serviços
-              </button>
-              <button
-                type="button"
-                aria-pressed={rankingTab === "professionals"}
-                onClick={() => setRankingTab("professionals")}
-                className={`min-h-11 cursor-pointer rounded-md px-2.5 py-1 font-semibold transition-colors sm:min-h-8 ${
-                  rankingTab === "professionals"
-                    ? "bg-accent text-accent-ink"
-                    : "text-ink-secondary hover:text-ink"
-                }`}
-              >
-                Profissionais
-              </button>
-            </div>
-          </div>
-
-          {rankingTab === "services" ? (
-            rankings.services.length === 0 ? (
+          <h3 className="text-sm font-bold text-ink flex items-center gap-2">
+            <Scissors className="size-4 text-accent" aria-hidden="true" /> Serviços mais procurados
+          </h3>
+          {rankings.services.length === 0 ? (
               <p className="rounded-xl border border-dashed border-border-subtle py-6 text-center text-xs text-ink-muted">
                 Nenhum serviço concluído no período selecionado.
               </p>
@@ -331,36 +300,7 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
                   </li>
                 ))}
               </ol>
-            )
-          ) : rankings.professionals.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-border-subtle py-6 text-center text-xs text-ink-muted">
-              Nenhum profissional com atendimentos concluídos no período.
-            </p>
-          ) : (
-            <ol className="space-y-2 max-h-56 overflow-y-auto pr-1">
-              {rankings.professionals.map((pro, idx) => (
-                <li
-                  key={pro.collaboratorId}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-border-subtle bg-canvas/40 px-3 py-2 text-xs"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="grid size-6 shrink-0 place-items-center rounded-full border border-border-subtle bg-subtle text-xs font-semibold text-ink">
-                      {idx + 1}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold text-ink">{pro.name}</p>
-                      <p className="text-xs text-ink-muted">
-                        {pro.completedCount} atendimento(s) concluído(s)
-                      </p>
-                    </div>
-                  </div>
-                  <span className="shrink-0 font-bold tabular-nums text-ink">
-                    {fmt(pro.revenueInCents)}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          )}
+            )}
         </article>
       </div>
     </section>
