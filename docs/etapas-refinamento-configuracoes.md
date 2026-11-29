@@ -145,13 +145,15 @@ Cobre a API não oficial (Evolution) e a API oficial (Meta — Datafy/YCloud).
 
 ## Etapa 6 — Equipe
 
-- [ ] Aviso de limite do plano mais **compacto** (faixa fina com botão "Fazer upgrade"); "Novo colaborador" desabilitado ao atingir o limite.
-- [ ] Cabeçalho: título + descrição, botões "Critérios & Premiação" e "Novo colaborador".
-- [ ] 4 cartões de métricas: Equipe ativa (x / total), Atendimentos no mês, Faturamento gerado, Nota média.
-- [ ] Busca por nome/especialidade + filtro segmentado Todos/Ativos/Inativos.
-- [ ] **Novo card de profissional** (grid responsivo `sm:2 / xl:3 / 2xl:4`): faixa de capa suave em degradê `primary`, avatar quadrado arredondado sobreposto à faixa (iniciais quando não houver foto), nome, especialidade, pills de ranking (#1 com troféu em amber) e de status; nota, nível e pontos; bloco com Atendimentos e Comissão do mês (valor + %); ações: **Ver perfil** (principal), WhatsApp e Agenda (ícones).
-- [ ] Inativos: esmaecidos e com avatar em escala de cinza. Substituir as fotos gigantes por avatares (não esticar imagem de capa).
-- [ ] Estado vazio quando a busca não retornar nada.
+- [x] Aviso de limite do plano mais **compacto** (faixa fina com botão "Fazer upgrade"); "Novo colaborador" desabilitado ao atingir o limite.
+- [x] Cabeçalho: título + descrição, botões "Critérios & Premiação" e "Novo colaborador".
+- [x] 4 cartões de métricas: Equipe ativa (x / total), Atendimentos no mês, Faturamento gerado, Nota média.
+- [x] Busca por nome/especialidade + filtro segmentado Todos/Ativos/Inativos.
+- [x] **Novo card de profissional** (grid responsivo `sm:2 / xl:3 / 2xl:4`): faixa de capa sutil em `primary`, avatar quadrado arredondado sobreposto (iniciais quando não houver foto), nome, especialidade, pills de ranking e status; nota e pontos; bloco com Atendimentos e Comissão do mês; ações Ver perfil, WhatsApp e Agenda.
+- [x] Inativos esmaecidos com avatar em escala de cinza; fotos grandes substituídas por avatares.
+- [x] Estado vazio quando a busca não retornar nada.
+
+**Nota de dados:** a API `Collaborator` não fornece nível; mantive os campos existentes de nota, posição e pontos, sem inventar uma classificação derivada.
 
 **Critério de aceite:** cards bem mais leves e alinhados, sem cortar rostos/fotos, e mesma funcionalidade de antes.
 

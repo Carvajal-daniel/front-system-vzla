@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   CalendarCheck,
@@ -65,7 +64,6 @@ function getInitials(name: string): string {
 }
 
 export function TeamPanel() {
-  const router = useRouter();
   const { session } = useSession();
   const { locale, t } = useLocale();
   const td = t.owner.teamDirectory;
@@ -252,7 +250,7 @@ export function TeamPanel() {
     <div className="space-y-6">
       {/* Banner de Limite de Plano Atingido */}
       {reachedLimit && (
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs shadow-xs animate-in fade-in duration-200">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs shadow-xs animate-in fade-in duration-200">
           <div className="flex items-center gap-2.5 text-rose-600 dark:text-rose-400 font-semibold">
             <AlertCircle className="size-5 shrink-0" />
             <span>
@@ -260,11 +258,11 @@ export function TeamPanel() {
             </span>
           </div>
           <Link
-            href="/owner/settings"
+            href="/owner/meu-plano"
             className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-xs font-bold text-accent-ink hover:bg-accent-hover transition-colors shrink-0"
           >
             <Sparkles size={13} />
-            <span>Fazer Upgrade</span>
+            <span>Fazer upgrade</span>
           </Link>
         </div>
       )}
@@ -459,7 +457,7 @@ export function TeamPanel() {
           }
         />
       ) : (
-        <div data-motion="list" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+        <div data-motion="list" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5">
           {filteredCollaborators.map((collab) => {
             const avatarSrc = resolveCollaboratorAvatarUrl(collab.avatarUrl);
             const isActive = collab.status
@@ -488,47 +486,18 @@ export function TeamPanel() {
                 key={collab.id}
                 className={[
                   "group flex flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-border-strong hover:shadow-md",
-                  !isActive ? "opacity-75" : "",
+                  !isActive ? "opacity-70" : "",
                 ].join(" ")}
               >
-                {/* Cabeçalho Retrato (Foto ou Gradiente com Iniciais) */}
-                <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => router.push(profileHref)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      router.push(profileHref);
-                    }
-                  }}
-                  className="cursor-pointer relative h-48 w-full overflow-hidden bg-subtle select-none"
-                >
-                  {avatarSrc ? (
-                    <img
-                      src={avatarSrc}
-                      alt={collab.name}
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                    />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center bg-subtle">
-                      <span className="text-4xl font-semibold tracking-tight text-ink-secondary">
-                        {getInitials(collab.name)}
-                      </span>
-                    </div>
-                  )}
-
-                  {/* Gradiente sutil inferior para legibilidade */}
-                  <div className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-slate-950/35 to-transparent" />
-
-                  {/* Badge de Ranking (Canto Superior Esquerdo) */}
+                <div className="relative mb-8">
+                  <div className="h-14 bg-accent/10" />
                   {rankPos > 0 && (
                     <div
                       className={[
-                        "absolute top-3 left-3 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold shadow-xs backdrop-blur-md",
+                        "absolute left-3 top-2 inline-flex items-center gap-1 rounded-full border border-border-subtle bg-surface px-2 py-1 text-xs font-semibold",
                         rankPos === 1
-                          ? "bg-amber-400/95 text-slate-950"
-                          : "bg-slate-900/75 text-white",
+                          ? "text-amber-600 dark:text-amber-400"
+                          : "text-ink-secondary",
                       ].join(" ")}
                     >
                       {(rankPos === 1 || awardsCount > 0) && (
@@ -538,46 +507,32 @@ export function TeamPanel() {
                     </div>
                   )}
 
-                  {/* Pill de Status (Canto Superior Direito) */}
                   <span
                     className={[
-                      "absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold shadow-xs backdrop-blur-md",
+                      "absolute right-3 top-2 inline-flex items-center gap-1 rounded-full border border-border-subtle bg-surface px-2 py-1 text-[11px] font-semibold",
                       isActive
-                        ? "bg-emerald-500/90 text-white"
-                        : "bg-slate-700/85 text-slate-100",
+                        ? "text-emerald-700 dark:text-emerald-400"
+                        : "text-ink-muted",
                     ].join(" ")}
                   >
-                    <span
-                      className={[
-                        "h-1.5 w-1.5 rounded-full",
-                        isActive ? "bg-emerald-100" : "bg-slate-300",
-                      ].join(" ")}
-                    />
+                    {isActive ? <Check className="size-3" /> : <UserX className="size-3" />}
                     {isActive ? t.common.active : t.common.inactive}
                   </span>
+                  <div className={["absolute left-4 top-6 flex size-16 items-center justify-center overflow-hidden rounded-2xl border-2 border-surface bg-subtle text-lg font-semibold text-ink-secondary shadow-sm", !isActive ? "grayscale" : ""].join(" ")}>
+                    {avatarSrc ? <img src={avatarSrc} alt="" className={["size-full object-cover", !isActive ? "grayscale" : ""].join(" ")} /> : getInitials(collab.name)}
+                  </div>
                 </div>
 
                 {/* Corpo de Identidade & Avaliação */}
                 <div className="flex flex-1 flex-col p-4">
-                  <div
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => router.push(profileHref)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        router.push(profileHref);
-                      }
-                    }}
-                    className="cursor-pointer min-w-0"
-                  >
+                  <Link href={profileHref} className="min-w-0 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
                     <h2 className="truncate text-base font-semibold text-ink group-hover:text-accent transition-colors">
                       {collab.name}
                     </h2>
                     <p className="truncate text-xs text-ink-muted mt-0.5">
                       {collab.specialty}
                     </p>
-                  </div>
+                  </Link>
 
                   {/* Linha de Estrelas e Score de Ranking */}
                   <div className="mt-3 flex items-center justify-between gap-2">
@@ -674,6 +629,9 @@ export function TeamPanel() {
                       className="cursor-pointer inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-subtle text-ink-secondary hover:text-ink hover:border-border-strong transition-colors"
                     >
                       <CalendarOff className="h-4 w-4" />
+                    </Link>
+                    <Link href="/owner/appointments" title="Agenda" aria-label={`Agenda de ${collab.name}`} className="cursor-pointer inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-subtle text-ink-secondary hover:text-ink hover:border-border-strong transition-colors">
+                      <CalendarCheck className="h-4 w-4" />
                     </Link>
 
                     {isActive ? (
