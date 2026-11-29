@@ -4,7 +4,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncE
 import type { FormEvent, InputHTMLAttributes, ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Building2, CalendarClock, Users, KeyRound, Palette, Copy, QrCode, Bell, Package, Link2, Check, Eye, EyeOff, Bot, Crown } from "lucide-react";
+import { Building2, CalendarClock, Users, KeyRound, Palette, Copy, QrCode, Bell, Package, Link2, Check, Eye, EyeOff } from "lucide-react";
 import { ApiError, apiRequest } from "@/lib/api-client";
 import { countryDefaults, addressFields, bookingIntervals, formatCompanyAddress, leadTimes, type BrazilianAddress, type VenezuelanAddress, type CompanyAddress, type CompanyCountry, type CompanyDocuments, type CompanySettings, type OwnerAppearance } from "@/lib/company-settings";
 import { formatPhoneToE164, isValidInternationalPhone, stripNonDigits } from "@/lib/format";
@@ -42,22 +42,15 @@ const settingsAreas = [
   { id: "appearance", pt: "Aparência", es: "Apariencia", description: "Tema, idioma, paleta e notificações", descriptionEs: "Tema, idioma, paleta y notificaciones", Icon: Palette },
 ] as const;
 type SettingsAreaId = (typeof settingsAreas)[number]["id"];
-const settingsNavigationGroups = [
-  { pt: "Negócio", es: "Negocio", areaIds: ["company", "hours", "online"], links: [] },
-  { pt: "Relacionamento", es: "Relación", areaIds: ["clients", "communication", "packages"], links: [
-    { pt: "WhatsApp & IA", es: "WhatsApp e IA", href: "/owner/settings/whatsapp", Icon: Bot },
-  ] },
-  { pt: "Conta", es: "Cuenta", areaIds: ["security", "appearance"], links: [
-    { pt: "Meu plano", es: "Mi plan", href: "/owner/meu-plano", Icon: Crown },
-  ] },
-] as const;
 type SettingsTab = "company" | "region" | "link" | "rules" | "payment" | "clients" | "survey";
 const legacySettingsTabs: Record<string, { area: SettingsAreaId; tab?: SettingsTab }> = {
-  company: { area: "company", tab: "company" }, region: { area: "company", tab: "region" },
+  hours: { area: "hours" }, online: { area: "online", tab: "link" }, communication: { area: "communication" },
+  packages: { area: "packages" }, security: { area: "security" }, appearance: { area: "appearance" },
+  region: { area: "company", tab: "region" },
   agenda: { area: "hours" }, booking: { area: "online", tab: "link" }, link: { area: "online", tab: "link" },
   rules: { area: "online", tab: "rules" }, payment: { area: "online", tab: "payment" }, payments: { area: "online", tab: "payment" },
   clients: { area: "clients", tab: "clients" }, survey: { area: "clients", tab: "survey" },
-  reminders: { area: "communication" }, packages: { area: "packages" }, security: { area: "security" }, appearance: { area: "appearance" },
+  reminders: { area: "communication" },
 };
 
 const ownerCountryCodes = ["+55", "+58", "+1", "+34", "+351"] as const;
@@ -68,15 +61,15 @@ export function SettingsPanel() {
   const router = useRouter();
   const requestedTab = searchParams.get("tab");
   const requested = requestedTab ? legacySettingsTabs[requestedTab] : undefined;
-  const [activeArea, setActiveArea] = useState<SettingsAreaId | null>(requested?.area ?? null);
-  const [activeTab, setActiveTab] = useState<SettingsTab>(requested?.tab ?? "company");
+  const [storedActiveTab, setStoredActiveTab] = useState<SettingsTab>(requested?.tab ?? "company");
+  const activeTab = requested?.tab ?? storedActiveTab;
   const [panelRevision, setPanelRevision] = useState(0);
   const [saveEntries, setSaveEntries] = useState<Map<HTMLFormElement, SaveEntry>>(() => new Map());
-  const { locale, t } = useLocale();
+  const { locale } = useLocale();
   const es = locale === "es";
   const { session } = useSession();
   const { settings } = useCompanySettings(session.company.id, undefined, true, true);
-  const area = activeArea ?? "company";
+  const area = requested?.area ?? "company";
   const dirty = [...saveEntries.values()].some((entry) => entry.dirty);
 
   const registerSave = useCallback((form: HTMLFormElement, entry: SaveEntry | null) => {
@@ -95,22 +88,6 @@ export function SettingsPanel() {
   const leaveWithPrompt = () => !dirty || window.confirm(es
     ? "Tienes cambios sin guardar. ¿Quieres descartarlos?"
     : "Há alterações não salvas. Deseja descartá-las?");
-
-  useEffect(() => {
-    const mapping = requestedTab ? legacySettingsTabs[requestedTab] : undefined;
-    if (mapping) {
-      setActiveArea(mapping.area);
-      if (mapping.tab) setActiveTab(mapping.tab);
-    }
-  }, [requestedTab]);
-
-  useEffect(() => {
-    const mapping = legacySettingsTabs[window.location.hash.replace(/^#/, "")];
-    if (mapping) {
-      setActiveArea(mapping.area);
-      if (mapping.tab) setActiveTab(mapping.tab);
-    }
-  }, []);
 
   useEffect(() => {
     if (!dirty) return;
@@ -135,21 +112,11 @@ export function SettingsPanel() {
     };
   }, [dirty, es]);
 
-  function selectArea(next: SettingsAreaId) {
-    if (!leaveWithPrompt()) return;
-    resetPanel();
-    setActiveArea(next);
-    const defaults: Partial<Record<SettingsAreaId, SettingsTab>> = { company: "company", online: "link", clients: "clients" };
-    const nextTab = defaults[next];
-    if (nextTab) setActiveTab(nextTab);
-    router.replace("/owner/settings", { scroll: false });
-  }
-
   function selectTab(next: SettingsTab, legacyKey: string) {
     if (!leaveWithPrompt()) return;
     resetPanel();
-    setActiveTab(next);
-    router.replace(`/owner/settings?tab=${legacyKey}`, { scroll: false });
+    setStoredActiveTab(next);
+    router.push(`/owner/settings?tab=${legacyKey}`, { scroll: false });
   }
 
   let areaContent: ReactNode;
@@ -177,44 +144,13 @@ export function SettingsPanel() {
 
   return (
     <SettingsSaveContext.Provider value={saveContext}>
-      <div className="mx-auto min-w-0 max-w-5xl space-y-6 pb-24">
-        <header className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight text-ink">{t.owner.settingsTitle}</h1>
-          <p className="text-sm text-ink-secondary">{es ? "Administra los datos, la rutina y las preferencias de tu empresa." : "Gerencie os dados, a rotina e as preferências da sua empresa."}</p>
-        </header>
-        <div className="grid min-w-0 gap-8 lg:grid-cols-[216px_minmax(0,1fr)]">
-          <nav aria-label={t.owner.settingsTitle} className="min-w-0 self-start overflow-x-auto rounded-2xl border border-border-subtle bg-surface p-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:sticky lg:top-20 lg:overflow-visible">
-            <div className="flex min-w-max gap-2 lg:min-w-0 lg:flex-col lg:gap-4">
-              {settingsNavigationGroups.map((group) => (
-                <section key={group.pt} aria-label={es ? group.es : group.pt} className="min-w-0 shrink-0 lg:w-full">
-                  <h2 className="mb-1 px-2 text-[9px] font-semibold uppercase tracking-wider text-ink-muted lg:px-3 lg:text-[11px]">{es ? group.es : group.pt}</h2>
-                  <ul className="flex gap-1 lg:flex-col">
-                    {group.areaIds.map((id) => {
-                      const item = settingsAreas.find((candidate) => candidate.id === id)!;
-                      const selected = area === item.id;
-                      const Icon = item.Icon;
-                      return <li key={item.id} className="shrink-0 lg:w-full"><button type="button" aria-current={selected ? "page" : undefined} aria-controls="settings-content" onClick={() => selectArea(item.id)}
-                        className={`relative flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-full border border-transparent px-3 text-left text-sm font-medium transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:min-h-11 lg:gap-3 lg:rounded-xl ${selected ? "bg-accent/10 text-accent before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-accent" : "text-ink-secondary"}`}>
-                        <Icon className="size-4 shrink-0" aria-hidden="true" /><span className="whitespace-nowrap">{es ? item.es : item.pt}</span>
-                      </button></li>;
-                    })}
-                    {group.links?.map(({ pt, es: esName, href, Icon }) => (
-                      <li key={href} className="shrink-0 lg:w-full"><Link href={href}
-                        className="flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-xl border border-transparent px-3 text-left text-sm font-medium text-ink-secondary transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:min-h-11 lg:gap-3">
-                        <Icon className="size-4 shrink-0" aria-hidden="true" /><span className="whitespace-nowrap">{es ? esName : pt}</span>
-                      </Link></li>
-                    ))}
-                  </ul>
-                </section>
-              ))}
-            </div>
-          </nav>
+      <div className="w-full min-w-0 space-y-6 px-4 pb-24 sm:px-6 lg:px-8">
           <main id="settings-content" className="min-w-0">
             <div className="space-y-5 [&_a]:cursor-pointer [&_button:not(:disabled)]:cursor-pointer [&_input:not(:disabled)]:cursor-pointer [&_select:not(:disabled)]:cursor-pointer [&_textarea:not(:disabled)]:cursor-pointer">
-              <header className="flex items-start gap-3">
+              <header className="flex items-center gap-3">
                 <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent"><ActiveAreaIcon className="size-5" aria-hidden="true" /></span>
-                <div className="min-w-0 space-y-1">
-                  <h2 className="text-xl font-semibold tracking-tight text-ink">{es ? activeAreaInfo.es : activeAreaInfo.pt}</h2>
+                <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <h1 className="text-xl font-semibold tracking-tight text-ink">{es ? activeAreaInfo.es : activeAreaInfo.pt}</h1>
                   <p className="text-sm text-ink-secondary">{es ? activeAreaInfo.descriptionEs : activeAreaInfo.description}</p>
                   {area === "company" && <div className="flex items-center gap-2 text-sm text-ink-muted">{session.company.companyName}<CompanyRating rating={settings.rating} /></div>}
                 </div>
@@ -222,7 +158,6 @@ export function SettingsPanel() {
               <div key={panelRevision} className="space-y-4">{areaContent}</div>
             </div>
           </main>
-        </div>
         <SaveBar entries={saveEntries} dirty={dirty} onDiscard={resetPanel} es={es} />
       </div>
     </SettingsSaveContext.Provider>

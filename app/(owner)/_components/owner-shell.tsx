@@ -16,7 +16,7 @@ import { Popover } from "@base-ui/react/popover";
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
 import { Toaster } from "sonner";
 import { useEffect, useRef, useState } from "react";
@@ -25,7 +25,6 @@ import {
   CalendarDays,
   ChartNoAxesCombined,
   ChevronDown,
-  Crown,
   LogOut,
   Menu,
   Package,
@@ -187,6 +186,7 @@ function getInitials(name: string): string {
 
 export function OwnerShell({ children, fontClassName }: { children: ReactNode; fontClassName: string }) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const shellRef = useRef<HTMLDivElement | null>(null);
   const reducedMotion = useReducedMotion();
 
@@ -542,18 +542,22 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
       label: navLabels.sections.system,
       entries: [
         {
-          kind: "link",
+          kind: "group",
           key: "settings",
-          href: "/owner/settings",
           label: product.settings,
           icon: Settings,
-        },
-        {
-          kind: "link",
-          key: "plan",
-          href: "/owner/meu-plano",
-          label: "Meu plano",
-          icon: Crown,
+          items: [
+            { href: "/owner/settings?tab=company", label: "Empresa" },
+            { href: "/owner/settings?tab=hours", label: "Horários" },
+            { href: "/owner/settings?tab=online", label: "Agendamento online" },
+            { href: "/owner/settings?tab=clients", label: "Clientes e avaliações" },
+            { href: "/owner/settings?tab=communication", label: "Comunicação" },
+            { href: "/owner/services/packages", label: "Pacotes" },
+            { href: "/owner/settings/whatsapp", label: "WhatsApp" },
+            { href: "/owner/settings?tab=security", label: "Segurança" },
+            { href: "/owner/settings?tab=appearance", label: "Aparência" },
+            { href: "/owner/meu-plano", label: "Meu plano" },
+          ],
         },
       ],
     },
@@ -567,6 +571,9 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
   ];
 
   const isActive = (href: string) => {
+    if (href.startsWith("/owner/settings?")) {
+      return pathname === "/owner/settings" && (searchParams.get("tab") ?? "company") === new URLSearchParams(href.split("?")[1]).get("tab");
+    }
     // Garante que o calendário principal não fique ativo nas sub-páginas /list e /restore
     if (href === "/owner/appointments") {
       return isAgendaPage;
@@ -618,7 +625,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
     }
     // Garante que Configurações não fique ativo em /owner/settings/whatsapp
     if (href === "/owner/settings") {
-      return pathname === "/owner/settings";
+      return pathname === "/owner/settings" || pathname.startsWith("/owner/settings/");
     }
     return pathname === href || pathname.startsWith(`${href}/`);
   };
@@ -842,14 +849,15 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                       const isSelected = entry.items.some(
                         (item) => item.href && isActive(item.href),
                       );
-                      const expanded = activeGroup === entry.key;
+                      const settingsRoute = pathname === "/owner/settings" || pathname.startsWith("/owner/settings/whatsapp") || pathname === "/owner/meu-plano";
+                      const expanded = activeGroup === entry.key || (entry.key === "settings" && settingsRoute && activeGroup !== "settings-collapsed");
                       return (
                         <div key={entry.key}>
                           <button
                             type="button"
                             onClick={() =>
                               setActiveGroup((prev) =>
-                                prev === entry.key ? null : entry.key,
+                                prev === entry.key ? (entry.key === "settings" && settingsRoute ? "settings-collapsed" : null) : entry.key,
                               )
                             }
                             aria-expanded={expanded}
@@ -1118,7 +1126,8 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                     const isSelected = entry.items.some(
                       (item) => item.href && isActive(item.href),
                     );
-                    const expanded = activeGroup === entry.key;
+                    const settingsRoute = pathname === "/owner/settings" || pathname.startsWith("/owner/settings/whatsapp") || pathname === "/owner/meu-plano";
+                    const expanded = activeGroup === entry.key || (entry.key === "settings" && settingsRoute && activeGroup !== "settings-collapsed");
                     const flyoutOpen =
                       flyout?.group === entry.key && flyout.pathname === pathname;
 
@@ -1212,7 +1221,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                           aria-expanded={expanded}
                           onClick={() =>
                             setActiveGroup((prev) =>
-                              prev === entry.key ? null : entry.key,
+                              prev === entry.key ? (entry.key === "settings" && settingsRoute ? "settings-collapsed" : null) : entry.key,
                             )
                           }
                           className={`flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition-[color,background-color,transform] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
