@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  ArrowLeft,
   Bot,
   CalendarCheck2,
   CheckCircle2,
@@ -32,7 +33,6 @@ import {
   type WhatsAppConversationItem,
   type WhatsAppMessageItem,
 } from "@/lib/whatsapp-inbox";
-import { WhatsAppTabs } from "./_components/whatsapp-tabs";
 
 const fieldClass =
   "h-10 w-full rounded-xl border border-border-subtle bg-canvas/50 px-3 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/25";
@@ -168,6 +168,7 @@ export default function WhatsAppInboxPage() {
   );
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [mobileShowConversation, setMobileShowConversation] = useState(false);
   const initialConversationIdRef = useRef<string | null>(null);
   const [activeConversation, setActiveConversation] =
     useState<WhatsAppConversationItem | null>(null);
@@ -479,7 +480,7 @@ export default function WhatsAppInboxPage() {
     : false;
 
   return (
-    <div className="space-y-4">
+    <div className="flex h-full min-h-0 flex-col gap-3 overflow-hidden">
       {/* Cabeçalho da Inbox */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-0.5">
@@ -487,13 +488,8 @@ export default function WhatsAppInboxPage() {
             <span className="grid size-9 place-items-center rounded-xl border border-border-subtle bg-subtle text-ink-secondary">
               <WhatsAppIcon className="size-5" />
             </span>
-            {es ? "Inbox & Atención WhatsApp" : "Inbox & Atendimento WhatsApp"}
+            Inbox
           </h1>
-          <p className="text-xs sm:text-sm text-ink-muted">
-            {es
-              ? "Supervisa las respuestas del Agente IA en tiempo real o asume conversaciones manualmente en 1 clic."
-              : "Acompanhe o Agente de IA agendando em tempo real ou assuma conversas manualmente em 1 clique."}
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -511,7 +507,7 @@ export default function WhatsAppInboxPage() {
             className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 text-xs font-semibold text-ink-secondary hover:border-border-strong hover:text-ink transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-9"
           >
             <Settings size={14} aria-hidden="true" />
-            {es ? "Conexión e IA" : "Conexão & IA"}
+            {es ? "Conexión" : "Conexão"}
           </Link>
 
           <Button
@@ -529,13 +525,10 @@ export default function WhatsAppInboxPage() {
         </div>
       </div>
 
-      {/* Barra de abas compartilhada (Inbox & Atendimento | Recepcionista IA) */}
-      <WhatsAppTabs active="inbox" />
-
       {/* Container 2 Colunas: Lista de Conversas + Chat */}
-      <div className="grid min-h-[68vh] grid-cols-1 overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs lg:h-[72vh] lg:grid-cols-[340px_1fr]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden rounded-2xl border border-border-subtle bg-surface lg:grid-cols-[340px_minmax(0,1fr)]">
         {/* Coluna Esquerda: Lista de Conversas */}
-        <aside className="flex min-h-0 flex-col border-b border-border-subtle lg:border-r lg:border-b-0">
+        <aside className={`${mobileShowConversation ? "hidden" : "flex"} min-h-0 flex-col border-b border-border-subtle lg:flex lg:border-r lg:border-b-0`}>
           <div className="space-y-2.5 border-b border-border-subtle p-3">
             <div className="relative">
               <Search
@@ -560,7 +553,7 @@ export default function WhatsAppInboxPage() {
               {(
                 [
                   { id: "ALL", label: "Todas" },
-                  { id: "AI_AUTOPILOT", label: es ? "IA Activa" : "IA Ativa" },
+                  { id: "AI_AUTOPILOT", label: es ? "Automático" : "Automático" },
                   { id: "HUMAN", label: "Manual" },
                 ] as const
               ).map((tab) => (
@@ -581,7 +574,7 @@ export default function WhatsAppInboxPage() {
             </div>
           </div>
 
-          <div data-motion="list" className="max-h-[38vh] flex-1 divide-y divide-border-subtle/60 overflow-y-auto lg:max-h-none">
+          <div data-motion="list" className="min-h-0 flex-1 divide-y divide-border-subtle/60 overflow-y-auto">
             {loadingList ? (
               <div className="flex flex-col items-center justify-center py-14 text-xs text-ink-muted">
                 <Loader2 className="mb-2 size-5 animate-spin text-accent" />
@@ -607,7 +600,7 @@ export default function WhatsAppInboxPage() {
                   <button
                     key={conv.id}
                     type="button"
-                    onClick={() => setSelectedId(conv.id)}
+                    onClick={() => { setSelectedId(conv.id); setMobileShowConversation(true); }}
                     className={`relative flex w-full items-start gap-3 p-3 text-left transition-[color,background-color] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${
                       isSelected
                         ? "bg-subtle/80"
@@ -659,7 +652,7 @@ export default function WhatsAppInboxPage() {
         </aside>
 
         {/* Coluna Direita: Chat em Tempo Real com composer fixo na base */}
-        <section className="flex min-h-[55vh] flex-col bg-canvas/30 lg:min-h-0">
+        <section className={`${mobileShowConversation ? "flex" : "hidden"} min-h-0 flex-col bg-canvas/30 lg:flex`}>
           {!activeConversation ? (
             <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
               <div className="mb-3 grid size-14 place-items-center rounded-2xl border border-border-subtle bg-subtle text-ink-secondary">
@@ -687,7 +680,8 @@ export default function WhatsAppInboxPage() {
           ) : (
             <>
               {/* Header do Chat: nome + telefone e controle segmentado IA | Manual */}
-              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border-subtle bg-surface px-4 py-3">
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border-subtle bg-surface px-3 py-2 sm:px-4 sm:py-3">
+                <Button type="button" variant="ghost" onClick={() => setMobileShowConversation(false)} className="min-h-10 gap-1 px-2 text-xs lg:hidden"><ArrowLeft size={16} aria-hidden="true" />{es ? "Conversaciones" : "Conversas"}</Button>
                 <div className="flex min-w-0 items-center gap-3">
                   <span className="grid size-10 shrink-0 place-items-center rounded-full border border-border-subtle bg-subtle text-xs font-semibold text-ink">
                     {getInitials(
@@ -759,7 +753,7 @@ export default function WhatsAppInboxPage() {
               </div>
 
               {/* Lista de Mensagens */}
-              <div className="flex-1 space-y-3 overflow-y-auto p-4">
+              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
                 {loadingMessages ? (
                   <div className="flex items-center justify-center py-12 text-xs text-ink-muted">
                     <Loader2 className="mr-2 size-4 animate-spin text-accent" />
@@ -784,7 +778,7 @@ export default function WhatsAppInboxPage() {
                           }`}
                         >
                           <div
-                            className={`max-w-[85%] sm:max-w-[72%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-xs whitespace-pre-wrap ${
+                            className={`max-w-[70%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-xs whitespace-pre-wrap ${
                               isInbound
                                 ? "rounded-tl-sm border border-border-subtle bg-subtle/70 text-ink"
                                 : isAi

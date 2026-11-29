@@ -297,6 +297,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
 
   const isAgendaPage =
     pathname === "/owner/appointments" || pathname === "/owner/agenda";
+  const isWhatsAppInboxPage = pathname === "/owner/whatsapp";
   const whatsappConnected = whatsappState === "CONNECTED";
   const whatsappPending = whatsappState === "QRCODE_PENDING";
   const whatsappStatus = whatsappLoading
@@ -1362,12 +1363,12 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
         >
           <main
             className={`w-full min-w-0 flex-1 overflow-x-clip px-3.5 sm:px-5 lg:px-6 ${
-              isAgendaPage
+              isAgendaPage || isWhatsAppInboxPage
                 ? "min-h-0 overflow-hidden pt-3 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-4"
                 : "py-5 pb-[calc(7.5rem+env(safe-area-inset-bottom))] lg:py-6 lg:pb-24"
             }`}
           >
-            {isAgendaPage ? (
+            {isAgendaPage || isWhatsAppInboxPage ? (
               children
             ) : (
               <PageMotion pathname={pathname}>{children}</PageMotion>
