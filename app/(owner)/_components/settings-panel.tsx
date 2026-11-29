@@ -1,14 +1,12 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent, InputHTMLAttributes, ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Building2, CalendarClock, Users, KeyRound, Palette, Copy, QrCode, Bell, Package, Link2, Check, Eye, EyeOff, Bot, Crown } from "lucide-react";
-import { toast } from "sonner";
 import { ApiError, apiRequest } from "@/lib/api-client";
-import { companyWeekday } from "@/lib/agenda";
-import { clientFieldOptions, countryDefaults, selectedClientFields, addressFields, agendaIntervals, bookingIntervals, formatCompanyAddress, leadTimes, type BrazilianAddress, type VenezuelanAddress, type CompanyAddress, type CompanyCountry, type CompanyDocuments, type CompanySettings, type OwnerAppearance, type ReminderSettings } from "@/lib/company-settings";
+import { clientFieldOptions, countryDefaults, selectedClientFields, addressFields, bookingIntervals, formatCompanyAddress, leadTimes, type BrazilianAddress, type VenezuelanAddress, type CompanyAddress, type CompanyCountry, type CompanyDocuments, type CompanySettings, type OwnerAppearance, type ReminderSettings } from "@/lib/company-settings";
 import { DEFAULT_CUSTOM_REMINDER_MESSAGES, REMINDER_VARIABLES, renderReminderMessage } from "@/lib/reminder-templates";
 import { formatPhoneToE164, isValidInternationalPhone, stripNonDigits } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
@@ -28,6 +26,9 @@ import { StatusDot } from "@/components/ui/status-badge";
 import { initializeNotificationAudio, NOTIFICATION_SOUND_CHANGE_EVENT, readNotificationSoundEnabled, readNotificationSoundVolume, setNotificationSoundPreferences, testNotificationSound } from "@/lib/notification-sound";
 import { OnlinePaymentSettingsPanel } from "./online-payment-settings";
 import { SatisfactionSettings } from "./satisfaction-settings";
+import { Card, Field, Options, Save, SettingsSaveContext, useSave } from "./settings-primitives";
+import type { SaveEntry } from "./settings-primitives";
+import { ScheduleSettingsPanel } from "./settings/schedule-panel";
 
 const settingsAreas = [
   { id: "company", pt: "Empresa", es: "Empresa", description: "Dados, endereço, fuso horário e moeda", descriptionEs: "Datos, dirección, zona horaria y moneda", Icon: Building2 },
@@ -57,10 +58,6 @@ const legacySettingsTabs: Record<string, { area: SettingsAreaId; tab?: SettingsT
   clients: { area: "clients", tab: "clients" }, survey: { area: "clients", tab: "survey" },
   reminders: { area: "communication" }, packages: { area: "packages" }, security: { area: "security" }, appearance: { area: "appearance" },
 };
-
-type SaveEntry = { dirty: boolean; saving: boolean; submit: () => void };
-type SettingsSaveContextValue = { register: (form: HTMLFormElement, entry: SaveEntry | null) => void };
-const SettingsSaveContext = createContext<SettingsSaveContextValue | null>(null);
 
 const ownerCountryCodes = ["+55", "+58", "+1", "+34", "+351"] as const;
 const field = "min-h-11 w-full min-w-0 rounded-xl border border-border-strong bg-surface px-3 text-sm text-ink";
@@ -160,7 +157,7 @@ export function SettingsPanel() {
       <SettingsTabs active={activeTab === "region" ? "region" : "company"} onSelect={(tab) => selectTab(tab, tab)} labels={es ? ["Empresa", "Zona y moneda"] : ["Dados da empresa", "Fuso e moeda"]} values={["company", "region"]} />
       {activeTab === "region" ? <RegionPanel /> : <CompanyPanel settings={settings} />}
     </>; break;
-    case "hours": areaContent = <AgendaPanel />; break;
+    case "hours": areaContent = <ScheduleSettingsPanel />; break;
     case "online": areaContent = <>
       <SettingsTabs active={activeTab === "payment" ? "payment" : activeTab === "rules" ? "rules" : "link"} onSelect={(tab) => selectTab(tab, tab === "payment" ? "payments" : tab)} labels={es ? ["Enlace", "Reglas", "Pago en línea"] : ["Link", "Regras", "Pagamento online"]} values={["link", "rules", "payment"]} />
       {activeTab === "payment" ? <PaymentSettingsArea /> : <AgendaPanel publicLink tab={activeTab === "rules" ? "rules" : "link"} />}
@@ -260,72 +257,6 @@ function SaveBar({ entries, dirty, onDiscard, es }: { entries: Map<HTMLFormEleme
       </div>
     </div>
   </div>;
-}
-
-function Card({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="min-w-0 space-y-4 rounded-2xl border border-border-subtle bg-surface p-5 sm:p-6">
-    <h2 className="text-title-sm font-bold text-ink">{title}</h2>
-    {children}
-  </section>;
-}
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return <label className="grid min-w-0 gap-1.5 text-sm font-medium text-ink">{label}{children}</label>;
-}
-
-function useSave() {
-  const { t, locale } = useLocale();
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [error, setError] = useState("");
-  async function run(action: () => Promise<unknown>) {
-    setSaving(true);
-    setSaved(false);
-    setError("");
-    try {
-      await action();
-      setSaved(true);
-      toast.success(locale === "es" ? "Cambios guardados." : "Alterações salvas.");
-    } catch (err) {
-      const message = err instanceof ApiError && (err.code === "FINANCE_CURRENCY_LOCKED" || err.message === "FINANCE_CURRENCY_LOCKED")
-        ? t.finance.FINANCE_CURRENCY_LOCKED : err instanceof Error ? err.message : t.errors.unexpectedDescription;
-      setError(message);
-      toast.error(message);
-    } finally {
-      setSaving(false);
-    }
-  }
-  return { saving, saved, error, run };
-}
-
-function Save({ state, disabled }: { state: ReturnType<typeof useSave>; disabled?: boolean }) {
-  const saveContext = useContext(SettingsSaveContext);
-  const anchor = useRef<HTMLSpanElement>(null);
-  const baseline = useRef<string | null>(null);
-  useEffect(() => {
-    const form = anchor.current?.closest("form");
-    if (!form || !saveContext) return;
-    const signature = () => JSON.stringify(Array.from(form.elements).filter((element): element is HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement =>
-      element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement,
-    ).map((element) => [element.name, element.type, element.value, element instanceof HTMLInputElement ? element.checked : null]));
-    if (baseline.current === null || state.saved) baseline.current = signature();
-    const update = () => {
-      const dirty = !disabled && baseline.current !== signature();
-      saveContext.register(form, { dirty, saving: state.saving, submit: () => form.requestSubmit() });
-    };
-    const updateAfterAction = () => window.setTimeout(update, 0);
-    form.addEventListener("input", update);
-    form.addEventListener("change", update);
-    form.addEventListener("click", updateAfterAction);
-    update();
-    return () => {
-      form.removeEventListener("input", update);
-      form.removeEventListener("change", update);
-      form.removeEventListener("click", updateAfterAction);
-      saveContext.register(form, null);
-    };
-  }, [disabled, saveContext, state.saved, state.saving]);
-  return <span ref={anchor} hidden aria-hidden="true" />;
 }
 
 function SettingRow({ label, description, children }: { label: string; description?: string; children: ReactNode }) {
@@ -578,107 +509,6 @@ function CompanyAddressCard({ countryCode, settings, disabled }: {
   </Card>;
 }
 
-function SchedulePanel() {
-  const { session, refreshSession } = useSession();
-  const { locale, t } = useLocale();
-  const es = locale === "es";
-  const save = useSave();
-  const [schedule, setSchedule] = useState(() => [1, 2, 3, 4, 5, 6, 0].map((dayOfWeek) => {
-    const { isOpen, hours } = companyWeekday(session.company, dayOfWeek);
-    const shifts = hours?.shifts?.map(({ start, end }) => ({ start: start.slice(0, 5), end: end.slice(0, 5) }));
-    return { dayOfWeek, isOpen, shifts: shifts?.length ? shifts : [{
-      start: hours?.openTime?.slice(0, 5) || "08:00", end: hours?.closeTime?.slice(0, 5) || "19:00",
-    }] };
-  }));
-  const firstOpenDay = schedule.find((day) => day.isOpen);
-
-  function submitSchedule(event: FormEvent) {
-    event.preventDefault();
-    void save.run(async () => {
-      if (schedule.some((day) => day.isOpen && day.shifts.some(({ start, end }, index) =>
-        start >= end || (index > 0 && day.shifts[index - 1].end > start)))) {
-        throw new Error(es ? "Revisa el orden de los turnos y evita horarios superpuestos." : "Confira a ordem dos turnos e evite horários sobrepostos.");
-      }
-      await apiRequest("/me/profile", { method: "PATCH", body: {
-        operatingDays: schedule.filter((day) => day.isOpen).map((day) => day.dayOfWeek).sort().join(","),
-        operatingSchedule: schedule.map(({ dayOfWeek, isOpen, shifts }) => ({
-          dayOfWeek, isOpen,
-          openTime: isOpen ? shifts[0].start : null,
-          closeTime: isOpen ? shifts[shifts.length - 1].end : null,
-          ...(isOpen && shifts.length > 1 ? { shifts } : {}),
-        })),
-      } });
-      await refreshSession();
-    });
-  }
-
-  return <Card title={es ? "Días y horarios de atención" : "Dias e horários de funcionamento"}>
-    <form className="space-y-4" onSubmit={submitSchedule}>
-      <div className="divide-y divide-border-subtle">
-        <Button type="button" variant="outline" className="min-h-10 cursor-pointer" disabled={!firstOpenDay}
-          onClick={() => firstOpenDay && setSchedule((rows) => rows.map((day) => day.isOpen ? { ...day, shifts: firstOpenDay.shifts } : day))}>
-          {es ? "Aplicar a todos los días abiertos" : "Aplicar para todos os dias ativos"}
-        </Button>
-        {schedule.map((day) => {
-          const label = t.days[day.dayOfWeek as 0 | 1 | 2 | 3 | 4 | 5 | 6];
-          function update(patch: Partial<typeof day>) {
-            setSchedule((current) => current.map((row) => row.dayOfWeek === day.dayOfWeek ? { ...row, ...patch } : row));
-          }
-          const [first] = day.shifts;
-          const toMinutes = (value: string) => Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
-          const opening = toMinutes(first.start);
-          const closing = toMinutes(first.end);
-          const canSplit = !!first.start && !!first.end && closing - opening >= 3;
-          function addBreak() {
-            const length = closing - opening;
-            const spansLunch = first.start < "12:00" && first.end > "13:00";
-            const pause = spansLunch ? 60 : Math.min(60, Math.floor(length / 3));
-            const breakStart = spansLunch ? 12 * 60 : opening + Math.floor((length - pause) / 2);
-            const time = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
-            update({ shifts: [{ start: first.start, end: time(breakStart) }, { start: time(breakStart + pause), end: first.end }] });
-          }
-          return <div key={day.dayOfWeek} className="grid min-h-14 grid-cols-[8.25rem_minmax(0,1fr)] items-center gap-2 py-1">
-            <label className="flex min-h-11 min-w-0 cursor-pointer items-center gap-2 text-sm font-medium">
-              <input type="checkbox" role="switch" className="settings-switch" checked={day.isOpen} onChange={(event) => update({ isOpen: event.target.checked })} />{label}
-            </label>
-            <div className="space-y-2">
-              {day.shifts.map((shift, index) => <div key={index} className="flex flex-wrap items-center gap-1.5">
-                {(["start", "end"] as const).map((edge) => <input key={edge} className={field.replace("w-full", "w-[4.25rem] sm:w-24").replace("px-3", "px-1.5") + " disabled:opacity-50"}
-                  aria-label={`${label}, turno ${index + 1}, ${edge === "start" ? (es ? "inicio" : "início") : (es ? "fin" : "fim")}`}
-                  type="time" step={60} required={day.isOpen} disabled={!day.isOpen} value={shift[edge]}
-                  onChange={(event) => update({ shifts: day.shifts.map((part, partIndex) => partIndex === index ? { ...part, [edge]: event.target.value } : part) })} />)}
-                {day.isOpen && index > 0 && <Button type="button" variant="ghost" className="min-h-10 cursor-pointer"
-                  onClick={() => update({ shifts: day.shifts.flatMap((part, partIndex) => partIndex === index ? []
-                    : [partIndex === index - 1 ? { ...part, end: shift.end } : part]) })}>
-                  {es ? "Quitar pausa" : "Remover intervalo"}
-                </Button>}
-              </div>)}
-              {day.isOpen && day.shifts.length === 1 && <Button type="button" variant="ghost" className="min-h-10 cursor-pointer" disabled={!canSplit} onClick={addBreak}>
-                {es ? "+ Pausa" : "+ Intervalo"}
-              </Button>}
-              {!day.isOpen && <span className="text-sm text-ink-muted">{es ? "Cerrado" : "Fechado"}</span>}
-            </div>
-          </div>;
-        })}
-      </div>
-      <Save state={save} />
-    </form>
-  </Card>;
-}
-
-function Options<T extends string | number>({ label, values, value, onChange, render }: {
-  label: string; values: readonly T[]; value: T; onChange: (value: T) => void; render: (value: T) => ReactNode;
-}) {
-  return <fieldset className="space-y-2">
-    <legend className="mb-2 text-sm font-semibold text-ink">{label}</legend>
-    <div className="flex flex-wrap gap-2">
-      {values.map((option) => <label key={option} className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-border-subtle px-3 py-2 text-sm text-ink has-checked:border-accent has-checked:bg-accent-soft has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent">
-        <input type="radio" className="sr-only" name={label} checked={option === value} onChange={() => onChange(option)} />{render(option)}
-      </label>)}
-    </div>
-  </fieldset>;
-}
-
 function AgendaPanel({ publicLink = false, tab = "link" }: { publicLink?: boolean; tab?: "link" | "rules" }) {
   const { session } = useSession();
   const { settings } = useCompanySettings(session.company.id, undefined, true, true);
@@ -736,10 +566,6 @@ function AgendaPanel({ publicLink = false, tab = "link" }: { publicLink?: boolea
     }
     void save.run(async () => { await saveCompanySettings(session.company.id, payload); setDraft({}); });
   }}>
-    {!publicLink && <Card title={es ? "Horarios e intervalos" : "Horários e Intervalos"}>
-      <Options label={es ? "Intervalo de la cuadrícula interna" : "Intervalo da grade interna"} values={agendaIntervals} value={values.agendaInterval} render={minutes} onChange={(agendaInterval) => setDraft({ ...draft, agendaInterval })} />
-      <Save state={save} disabled={!Object.keys(draft).length} />
-    </Card>}
     {linkTab && <>
       <Card title={es ? "Dirección del Portal Público" : "Endereço do Portal Público"}>
         <Field label={es ? "Slug personalizado" : "Slug personalizado"}>
@@ -818,7 +644,6 @@ function AgendaPanel({ publicLink = false, tab = "link" }: { publicLink?: boolea
       <Save state={save} disabled={!Object.keys(draft).length} />
     </>}
   </form>
-  {!publicLink && <SchedulePanel />}
   </>;
 }
 

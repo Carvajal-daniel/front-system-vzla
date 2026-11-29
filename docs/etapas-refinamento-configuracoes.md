@@ -76,15 +76,15 @@
 
 **Problema:** layout apertado; "Segunda-feira" quebra em duas linhas; difícil de entender.
 
-- [ ] Card **Grade da agenda**: chips `5 / 10 / 15 / 30 / 60 min` (o selecionado com borda e fundo `primary`).
-- [ ] Card **Dias e horários de funcionamento**, com um resumo no cabeçalho (ex.: "6 dias abertos").
-- [ ] Cada dia = um cartão em linha: toggle + nome do dia (largura fixa, sem quebra), campos de hora "abre → fecha" e botão `+ Intervalo`.
-- [ ] Dia desativado: cartão esmaecido com o texto "Fechado" (sem campos de hora).
-- [ ] Intervalos (pausas) como chips editáveis com hora inicial/final e botão de remover.
-- [ ] **Barra visual** fina por dia (0h–24h) mostrando o período aberto e as pausas.
-- [ ] Faixa de **atalhos**: presets de horário (ex.: 09–18h, 08–20h, 08–22h) aplicados aos dias ativos e "Copiar [primeiro dia] para todos".
-- [ ] Validação inline: fechamento deve ser depois da abertura (mensagem discreta em `rose`).
-- [ ] Manter exatamente o formato de dados já salvo hoje.
+- [x] Card **Grade da agenda**: chips `5 / 10 / 15 / 30 / 60 min` (o selecionado com borda e fundo `primary`).
+- [x] Card **Dias e horários de funcionamento**, com um resumo no cabeçalho (ex.: "6 dias abertos").
+- [x] Cada dia = um cartão em linha: toggle + nome do dia (largura fixa, sem quebra), campos de hora "abre → fecha" e botão `+ Intervalo`.
+- [x] Dia desativado: cartão esmaecido com o texto "Fechado" (sem campos de hora).
+- [x] Intervalos (pausas) como chips editáveis com hora inicial/final e botão de remover.
+- [x] **Barra visual** fina por dia (0h–24h) mostrando o período aberto e as pausas.
+- [x] Faixa de **atalhos**: presets de horário (ex.: 09–18h, 08–20h, 08–22h) aplicados aos dias ativos e "Copiar [primeiro dia] para todos".
+- [x] Validação inline: fechamento deve ser depois da abertura (mensagem discreta em `rose`).
+- [x] Manter exatamente o formato de dados já salvo hoje.
 
 **Critério de aceite:** configurar a semana em poucos cliques; nada de texto quebrado; salvar e recarregar mantém tudo.
 
