@@ -94,12 +94,14 @@
 
 **Problema:** não é possível eliminar campos adicionais.
 
-- [ ] Trocar os selects "Campo 1…Campo 5" por uma **lista de campos ativos**, cada um com ícone, nome e botão de **remover (lixeira)**.
-- [ ] Qualquer campo pode ser removido, inclusive "Data de Nascimento".
-- [ ] Bloco **Adicionar campo**: chips tracejados com os campos disponíveis do catálogo atual (somem da lista ao serem adicionados) + input para **criar campo personalizado** (Enter ou botão "Criar"). Não permitir nomes duplicados (ignorar caixa).
-- [ ] Estado vazio amigável quando não houver campos.
-- [ ] **Radar de aniversariantes**: toggle só habilitado quando existir o campo de data de nascimento; ao remover esse campo, desligar o radar e mostrar a dica "Adicione o campo Data de Nascimento para usar o radar".
-- [ ] Verificar o que acontece com dados já preenchidos de clientes quando um campo é removido (não apagar valores; apenas parar de exibir) e documentar a decisão.
+- [x] Trocar os selects "Campo 1…Campo 5" por uma **lista de campos ativos**, cada um com ícone, nome e botão de **remover (lixeira)**.
+- [x] Qualquer campo pode ser removido, inclusive "Data de Nascimento".
+- [x] Bloco **Adicionar campo**: chips tracejados com os campos disponíveis do catálogo atual (somem da lista ao serem adicionados) + input para **criar campo personalizado** (Enter ou botão "Criar"). Não permitir nomes duplicados (ignorar caixa).
+- [x] Estado vazio amigável quando não houver campos.
+- [x] **Radar de aniversariantes**: toggle só habilitado quando existir o campo de data de nascimento; ao remover esse campo, desligar o radar e mostrar a dica "Adicione o campo Data de Nascimento para usar o radar".
+- [x] Verificar o que acontece com dados já preenchidos de clientes quando um campo é removido (não apagar valores; apenas parar de exibir) e documentar a decisão.
+
+**Decisão de persistência:** remover um campo atualiza `clientFieldSlots` (e desliga `birthdayRadar` quando necessário), sem chamar endpoint de ficha do cliente; os valores de clientes não são removidos. Em gravações posteriores da ficha, o frontend agora mescla os valores ocultos previamente carregados aos valores visíveis antes do PATCH.
 
 **Critério de aceite:** remover, adicionar e criar campos funciona e persiste; radar reage corretamente.
 

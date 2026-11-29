@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Building2, CalendarClock, Users, KeyRound, Palette, Copy, QrCode, Bell, Package, Link2, Check, Eye, EyeOff, Bot, Crown } from "lucide-react";
 import { ApiError, apiRequest } from "@/lib/api-client";
-import { clientFieldOptions, countryDefaults, selectedClientFields, addressFields, bookingIntervals, formatCompanyAddress, leadTimes, type BrazilianAddress, type VenezuelanAddress, type CompanyAddress, type CompanyCountry, type CompanyDocuments, type CompanySettings, type OwnerAppearance, type ReminderSettings } from "@/lib/company-settings";
+import { countryDefaults, addressFields, bookingIntervals, formatCompanyAddress, leadTimes, type BrazilianAddress, type VenezuelanAddress, type CompanyAddress, type CompanyCountry, type CompanyDocuments, type CompanySettings, type OwnerAppearance, type ReminderSettings } from "@/lib/company-settings";
 import { DEFAULT_CUSTOM_REMINDER_MESSAGES, REMINDER_VARIABLES, renderReminderMessage } from "@/lib/reminder-templates";
 import { formatPhoneToE164, isValidInternationalPhone, stripNonDigits } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
@@ -29,6 +29,7 @@ import { SatisfactionSettings } from "./satisfaction-settings";
 import { Card, Field, Options, Save, SettingsSaveContext, useSave } from "./settings-primitives";
 import type { SaveEntry } from "./settings-primitives";
 import { ScheduleSettingsPanel } from "./settings/schedule-panel";
+import { ClientFieldsPanel } from "./settings/client-fields-panel";
 
 const settingsAreas = [
   { id: "company", pt: "Empresa", es: "Empresa", description: "Dados, endereço, fuso horário e moeda", descriptionEs: "Datos, dirección, zona horaria y moneda", Icon: Building2 },
@@ -164,7 +165,7 @@ export function SettingsPanel() {
     </>; break;
     case "clients": areaContent = <>
       <SettingsTabs active={activeTab === "survey" ? "survey" : "clients"} onSelect={(tab) => selectTab(tab, tab)} labels={es ? ["Datos de clientes", "Encuesta de satisfacción"] : ["Dados de Clientes", "Pesquisa de Satisfação"]} values={["clients", "survey"]} />
-      {activeTab === "survey" ? <SurveySettingsArea /> : <ClientsPanel />}
+      {activeTab === "survey" ? <SurveySettingsArea /> : <ClientFieldsPanel />}
     </>; break;
     case "communication": areaContent = <RemindersPanel />; break;
     case "packages": areaContent = <PackagesPanel />; break;
@@ -645,60 +646,6 @@ function AgendaPanel({ publicLink = false, tab = "link" }: { publicLink?: boolea
     </>}
   </form>
   </>;
-}
-
-function ClientsPanel() {
-  const { session } = useSession();
-  const { settings } = useCompanySettings(session.company.id, undefined, true, true);
-  const { locale } = useLocale();
-  const es = locale === "es";
-  const save = useSave();
-  const [draft, setDraft] = useState<(string | null)[]>();
-  const [radar, setRadar] = useState<boolean>();
-  const previous = settings.clientFieldSlots ?? selectedClientFields(settings).map(({ id }) => id);
-  const slots = draft ?? [...previous, ...Array.from<null>({ length: Math.max(0, 4 - previous.length) }).fill(null)];
-  const options = clientFieldOptions(settings, es);
-  const groups = [
-    ["registration", es ? "Datos de registro" : "Dados Cadastrais"],
-    ["technical", es ? "Ficha técnica y salud" : "Ficha Técnica & Saúde (Salão / Barbearia)"],
-    ["custom", es ? "Campos personalizados" : "Campos personalizados"],
-  ];
-
-  return <Card title={es ? "Datos de clientes" : "Dados de Clientes"}>
-    <form className="space-y-4" onSubmit={(event) => {
-      event.preventDefault();
-      void save.run(async () => {
-        await saveCompanySettings(session.company.id, { clientFieldSlots: slots, birthdayRadar: radar ?? settings.birthdayRadar });
-        setDraft(undefined);
-        setRadar(undefined);
-      });
-    }}>
-      <fieldset className="grid gap-3 sm:grid-cols-2">
-        <legend className="mb-3 font-semibold text-ink">{es ? "Campos adicionales" : "Campos adicionais"}</legend>
-        {slots.map((selected, index) => <Field key={index} label={`Campo ${index + 1}`}>
-          <select className={field} value={selected ?? ""} onChange={(event) => {
-            const value = event.target.value || null;
-            setDraft(slots.map((slot, position) => position === index ? value : slot));
-          }}>
-            <option value="">{es ? "- Ninguno (Opcional) -" : "- Nenhum (Opcional) -"}</option>
-            {groups.map(([group, label]) => {
-              const items = options.filter((option) => option.group === group);
-              return items.length ? <optgroup key={group} label={label}>
-                {items.map(({ id, label }) => <option key={id} value={id} disabled={slots.includes(id) && selected !== id}>{label}</option>)}
-              </optgroup> : null;
-            })}
-          </select>
-        </Field>)}
-      </fieldset>
-      {slots.length < 32 && slots.length < Math.max(4, options.length) && <Button type="button" variant="ghost" className="min-h-10" onClick={() => setDraft([...slots, null])}>
-        {es ? "+ Añadir otro campo" : "+ Adicionar outro campo"}
-      </Button>}
-      <SettingRow label={es ? "Activar recordatorio de cumpleaños en el CRM" : "Ativar radar de aniversariantes no CRM"}>
-        <input type="checkbox" role="switch" aria-label={es ? "Activar recordatorio de cumpleaños en el CRM" : "Ativar radar de aniversariantes no CRM"} checked={radar ?? settings.birthdayRadar} className="settings-switch" onChange={(event) => setRadar(event.target.checked)} />
-      </SettingRow>
-      <Save state={save} disabled={!draft && radar === undefined} />
-    </form>
-  </Card>;
 }
 
 const reminderDefaults: ReminderSettings = { enabled: false, hours: 2, template: "buttons", message: DEFAULT_CUSTOM_REMINDER_MESSAGES["pt-BR"], externalUrl: "", servicePhone: "" };

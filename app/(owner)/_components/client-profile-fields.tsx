@@ -60,7 +60,8 @@ export function ClientProfileFields({ companyId, client, onSaved }: {
       setStatus("saving");
       const visibleValues = Object.fromEntries(fields.map(({ id }) => [id, values[id]?.trim() ?? ""]));
       try {
-        const saved = await apiRequest<{ values: Record<string, string> }>(path, { method: "PATCH", body: { values: visibleValues } });
+        // Include fields that are currently hidden by settings so a later profile save does not erase their stored values.
+        const saved = await apiRequest<{ values: Record<string, string> }>(path, { method: "PATCH", body: { values: { ...stored, ...visibleValues } } });
         setStored(saved.values);
         setDraft({});
         const registration: Registration = {};
