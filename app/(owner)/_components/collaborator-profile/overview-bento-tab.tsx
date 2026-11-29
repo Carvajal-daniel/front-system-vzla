@@ -15,7 +15,7 @@ import {
   Percent,
   Phone,
   ShoppingBag,
-  Sparkles,
+  MessageSquareText,
   Star,
   Target,
   TrendingUp,
@@ -610,7 +610,7 @@ export function OverviewBentoTab({
                     key={badge.key}
                     className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium ${badge.tone}`}
                   >
-                    <Sparkles className="h-3 w-3 shrink-0" />
+                    <MessageSquareText className="h-3 w-3 shrink-0" />
                     {badge.label}
                   </span>
                 ))}

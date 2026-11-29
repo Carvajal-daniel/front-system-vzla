@@ -100,14 +100,21 @@ export default function PayablesReceivablesPage() {
         apiRequest<{ items: FinanceExpense[] } | FinanceExpense[]>("/finance/expenses", {
           query: { from: fromDate, to: toDate },
         }),
-        apiRequest<{ realizedRevenueInCents: number }>("/finance/summary", {
+        apiRequest<{
+          realizedRevenueInCents?: number;
+          summary?: { realizedRevenueInCents?: number };
+        }>("/finance/summary", {
           query: { from: fromDate, to: toDate },
         }).catch(() => null),
       ]);
 
       const list = Array.isArray(expensesRes) ? expensesRes : expensesRes.items ?? [];
       setExpenses(list);
-      setReceivablesCollectedCents(summaryRes?.realizedRevenueInCents ?? 0);
+      setReceivablesCollectedCents(
+        summaryRes?.summary?.realizedRevenueInCents ??
+          summaryRes?.realizedRevenueInCents ??
+          0,
+      );
 
       // Busca estimativa de débitos a receber (fiado)
       const appsRes = await apiRequest<{ id: string; servicePriceInCentsSnapshot: number }[]>(

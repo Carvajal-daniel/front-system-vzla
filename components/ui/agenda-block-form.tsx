@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle, Lock, MessageSquare } from "lucide-react";
 import { agendaClock, companyDay, localDayMinuteToUtcIso, shiftAgendaDay } from "@/lib/agenda";
 import { ApiError, apiRequest } from "@/lib/api-client";
 import { useLocale } from "@/lib/i18n/locale-context";
@@ -63,6 +63,11 @@ export function AgendaBlockForm({
   const [frequency, setFrequency] = useState<Frequency>("ONCE");
   const [period, setPeriod] = useState<RepeatPeriod>("4w");
   const [reason, setReason] = useState("");
+  const hasAutoAbsenceWhatsApp =
+    company.entitlements?.autoProfessionalAbsenceNotification ?? false;
+  const [notifyClientsViaWhatsApp, setNotifyClientsViaWhatsApp] = useState(
+    hasAutoAbsenceWhatsApp,
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [remaining, setRemaining] = useState<CreateScheduleBlockPayload[]>([]);
@@ -114,7 +119,15 @@ export function AgendaBlockForm({
       const startsAt = localDayMinuteToUtcIso(date, allDay ? firstHours.opens : timeMinute(startTime), company.timezone);
       const endsAt = localDayMinuteToUtcIso(lastDate, allDay ? lastHours.closes : timeMinute(endTime), company.timezone);
       if (startsAt >= endsAt) return [];
-      blocks.push({ collaboratorId: collaboratorId || null, startsAt, endsAt, reason: reason.trim() || null });
+      blocks.push({
+        collaboratorId: collaboratorId || null,
+        startsAt,
+        endsAt,
+        reason: reason.trim() || null,
+        notifyClientsViaWhatsApp: hasAutoAbsenceWhatsApp
+          ? notifyClientsViaWhatsApp
+          : false,
+      });
       if (frequency === "ONCE") break;
       date = frequency === "MONTHLY" ? shiftMonth(startDate, index)
         : shiftAgendaDay(startDate, index * (frequency === "WEEKLY" ? 7 : 1));
@@ -247,6 +260,43 @@ export function AgendaBlockForm({
           Motivo do bloqueio
           <textarea className={`${field} min-h-16 resize-y`} placeholder="Descreva o motivo" maxLength={500}
             value={reason} onChange={(event) => setReason(event.target.value)} />
+        </label>
+
+        {/* Disparo automático via WhatsApp exclusivo para planos PRO/SCALE */}
+        <label
+          className={`flex items-start justify-between gap-3 rounded-xl border border-border-subtle px-3 py-2.5 ${
+            hasAutoAbsenceWhatsApp ? "cursor-pointer" : "cursor-not-allowed bg-subtle/60 opacity-85"
+          }`}
+        >
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-ink">
+              <MessageSquare className="h-3.5 w-3.5 text-accent shrink-0" aria-hidden="true" />
+              <span>Notificar clientes agendados via WhatsApp</span>
+              {!hasAutoAbsenceWhatsApp && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold tracking-wide text-amber-700 dark:text-amber-300">
+                  <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                  PRO
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] leading-relaxed text-ink-muted">
+              {hasAutoAbsenceWhatsApp
+                ? "Envia aviso automático e humanizado para clientes com horário ativo neste período (sem expor detalhes internos), deixando a Recepcionista IA pronta para reagendar."
+                : "Recurso exclusivo do plano Pro. O bloqueio será salvo normalmente, sem disparo automático de WhatsApp."}
+            </p>
+          </div>
+          <span className="relative mt-0.5 flex shrink-0">
+            <input
+              type="checkbox"
+              role="switch"
+              className="peer sr-only"
+              disabled={!hasAutoAbsenceWhatsApp}
+              checked={hasAutoAbsenceWhatsApp ? notifyClientsViaWhatsApp : false}
+              onChange={(event) => setNotifyClientsViaWhatsApp(event.target.checked)}
+            />
+            <span aria-hidden="true" className="h-5 w-9 rounded-full bg-ink-muted transition-colors peer-checked:bg-accent peer-disabled:opacity-50 peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2" />
+            <span aria-hidden="true" className="pointer-events-none absolute top-0.5 left-0.5 size-4 rounded-full bg-surface shadow-xs transition-transform peer-checked:translate-x-4" />
+          </span>
         </label>
       </fieldset>
 

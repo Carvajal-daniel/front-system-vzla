@@ -738,8 +738,8 @@ export function GuidedAiConfigurator({
                   <span>
                     <span className="block font-semibold text-ink">
                       {es
-                        ? "Pausar IA después de confirmar una cita"
-                        : "Pausar IA automaticamente após agendamento confirmado"}
+                        ? "Pausar la atención automática después de confirmar una cita"
+                        : "Pausar atendimento automático após agendamento confirmado"}
                     </span>
                     <span className="mt-0.5 block text-ink-muted">
                       {es
@@ -798,7 +798,7 @@ export function GuidedAiConfigurator({
                   <span className="text-xs font-semibold text-ink-secondary">
                     {es
                       ? "Instrucciones adicionales libres"
-                      : "Instruções extras livres para a Recepcionista IA"}
+                      : "Instruções extras livres para a Recepcionista virtual"}
                   </span>
                   <textarea
                     rows={5}

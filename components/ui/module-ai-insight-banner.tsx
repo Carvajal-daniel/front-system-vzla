@@ -3,13 +3,13 @@
 import { useState } from "react";
 import {
   AlertTriangle,
-  Bot,
+  Headset,
   ChevronDown,
   ChevronUp,
   Info,
   Loader2,
   RefreshCw,
-  Sparkles,
+  MessageSquareText,
   TrendingUp,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -89,7 +89,7 @@ export function ModuleAiInsightBanner({
       <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
           <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent">
-            <Sparkles className="size-4" aria-hidden="true" />
+            <MessageSquareText className="size-4" aria-hidden="true" />
           </span>
           <div className="min-w-0">
             <p className="text-xs font-semibold text-ink truncate">
@@ -111,7 +111,7 @@ export function ModuleAiInsightBanner({
             ) : analysis ? (
               <RefreshCw className="size-3.5" aria-hidden="true" />
             ) : (
-              <Sparkles className="size-3.5" aria-hidden="true" />
+              <MessageSquareText className="size-3.5" aria-hidden="true" />
             )}
             <span>
               {loading
@@ -154,7 +154,7 @@ export function ModuleAiInsightBanner({
                   {analysis.headline}
                 </p>
                 <span className="rounded-full border border-border-subtle bg-subtle px-2 py-0.5 text-xs font-semibold text-ink-secondary">
-                  {analysis.provider === "GEMINI" ? "Gemini Flash-Lite" : "Análise Local"}
+                  Análise dos dados
                 </span>
               </div>
 
@@ -205,7 +205,7 @@ export function ModuleAiInsightBanner({
                   }
                   className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-accent/35 bg-surface px-2.5 text-xs font-semibold text-accent hover:bg-accent hover:text-accent-ink transition-colors"
                 >
-                  <Bot className="size-3.5" aria-hidden="true" />
+                  <Headset className="size-3.5" aria-hidden="true" />
                   <span>Aprofundar no Assistente</span>
                 </button>
               </div>

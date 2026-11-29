@@ -350,3 +350,13 @@ Execução das Etapas 2–9 em commits separados (`etapa 2` a `etapa 9`). Foram 
 **Verificação visual:** o servidor local respondeu HTTP 200 em `/owner/settings`, mas o host de navegador usado pela captura/automação estava indisponível. Não foi possível conferir renderização em 390, 768 e 1280 px nem tema escuro/claro. Não declarar validação visual feita; classes responsivas foram revisadas no código.
 
 **Lint:** conforme instrução do projeto, ESLint foi executado apenas nos arquivos alterados por etapa; achados preexistentes foram comparados com `HEAD` e não corrigidos fora do escopo. O baseline completo registrado no roteiro era 107 erros e 237 avisos em 29/11/2026.
+
+## Etapas H–L — codificação e Inbox (execução atual)
+
+- `scripts/check-encoding.mjs`, `check:encoding` no `package.json`, `.editorconfig` e regras de codificação no `AGENTS.md` foram adicionados. Os arquivos afetados nesta execução foram `app/(owner)/owner/settings/whatsapp/page.tsx` e `app/(owner)/_components/settings/schedule-panel.tsx`; a causa era texto UTF-8 corrompido em múltiplas conversões. `npm run check:encoding` passou após a correção.
+- A Inbox ganhou altura travada no shell, área de mensagens com rolagem própria e botão “Ir para a última mensagem”; novas mensagens só acompanham o fim se a pessoa já estava no fim. O campo de resposta continua fora da área rolável.
+- Rótulos de cota e fornecedor/modelo foram substituídos em componentes tocados. Restam termos de IA em outras áreas do produto e nomes internos/rotas; a remoção completa da aparência de IA ainda não está concluída.
+- `git stash push -m "F parcial - acentos corrompidos"` falhou porque o ambiente negou a criação de `.git/index.lock`. As alterações rastreadas da etapa parcial continuam na árvore de trabalho e não foram descartadas. Não foi possível criar commits.
+- `npm run check:encoding` e `npm run build` passaram. `npx tsc --noEmit` foi executado sem erros. `git diff --check` não apontou whitespace, apenas avisos de conversão LF/CRLF.
+- Não foram feitas capturas visuais nem comparação de ESLint com o baseline por arquivo. Inbox em 390/768/1280/1920 px e temas claro/escuro permanece sem validação visual.
+- Decisões pendentes do roteiro: trocar ícones dos botões Assistente/Insights; confirmar se esses atalhos devem permanecer. Persistência do canal ativo não foi investigada nesta execução.

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import type { KeyboardEvent, FormEvent } from "react";
-import { Check, MessageCircle, MessageSquareText, PencilLine, Sparkles, Link2 } from "lucide-react";
+import { Check, MessageCircle, MessageSquareText, PencilLine, Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { useSession } from "@/components/ui/auth-guard";
@@ -21,7 +21,7 @@ const ownerCountryCodes = ["+55", "+58", "+1", "+34", "+351"] as const;
 const inputClass = "min-h-11 w-full min-w-0 rounded-xl border border-border-strong bg-surface px-3 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/25";
 
 const modelCards = [
-  { id: "buttons", pt: "Padrão com Botões", es: "Estándar con botones", description: "Confirmação e cancelamento em botões na mensagem.", Icon: Sparkles },
+  { id: "buttons", pt: "Padrão com Botões", es: "Estándar con botones", description: "Confirmação e cancelamento em botões na mensagem.", Icon: MessageSquareText },
   { id: "plain", pt: "Texto Simples", es: "Texto simple", description: "O cliente responde 1 para confirmar ou 2 para cancelar.", Icon: MessageSquareText },
   { id: "whatsapp", pt: "Atendimento via WhatsApp", es: "Atención por WhatsApp", description: "Direciona o cliente para falar com a barbearia.", Icon: MessageCircle },
   { id: "external", pt: "Link Externo", es: "Enlace externo", description: "Inclui um link para confirmação fora do WhatsApp.", Icon: Link2 },

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Sparkles } from "lucide-react";
+import { MessageSquareText } from "lucide-react";
 import { NAV_LABELS } from "@/lib/nav-labels";
 
 const HIDDEN_ASSISTANT_ROUTES = [
@@ -32,7 +32,7 @@ export function FloatingAssistantButton() {
       title={NAV_LABELS.assistant}
       className="fixed right-4 bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-30 grid size-12 cursor-pointer select-none place-items-center rounded-full bg-accent text-accent-ink shadow-lg transition-[transform,opacity] duration-150 hover:opacity-95 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:right-6 lg:bottom-6"
     >
-      <Sparkles className="size-5" strokeWidth={1.75} aria-hidden="true" />
+      <MessageSquareText className="size-5" strokeWidth={1.75} aria-hidden="true" />
     </Link>
   );
 }

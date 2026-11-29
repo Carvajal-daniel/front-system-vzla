@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Bot, MessageSquare } from "lucide-react";
+import { Headset, MessageSquare } from "lucide-react";
 import { useLocale } from "@/lib/i18n/locale-context";
 
 export function WhatsAppTabs({
@@ -22,15 +22,15 @@ export function WhatsAppTabs({
     {
       id: "settings" as const,
       href: "/owner/settings/whatsapp",
-      label: "Recepcionista IA",
-      icon: Bot,
+      label: "Recepcionista",
+      icon: Headset,
     },
   ];
 
   return (
     <div
       role="tablist"
-      aria-label="Recepcionista IA WhatsApp"
+      aria-label="Se??es de WhatsApp"
       className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border-subtle bg-surface p-1 shadow-xs"
     >
       {tabs.map((tab) => {

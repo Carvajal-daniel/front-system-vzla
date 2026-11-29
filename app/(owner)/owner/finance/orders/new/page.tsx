@@ -24,6 +24,7 @@ import { ApiError, apiRequest } from "@/lib/api-client";
 import { countryDefaults, type CompanyCountry } from "@/lib/company-settings";
 import { formatPriceFromCents } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { collectionsEs, collectionsPtBR, resolveFinanceErrorMessage } from "@/lib/i18n/collections";
 import { useCompanySettings } from "@/lib/use-company-settings";
 import { useSession } from "@/components/ui/auth-guard";
 import type { Appointment } from "@/lib/types/appointment";
@@ -33,6 +34,11 @@ import type { Service } from "@/lib/types/service";
 import type { Collaborator } from "@/lib/types/team";
 import { useClients } from "@/lib/use-clients";
 import { useLoyalty } from "@/lib/use-loyalty";
+import { addDaysToIsoDate, createClientReturn } from "@/lib/client-returns";
+import {
+  ReturnScheduleFields,
+  type ReturnScheduleDraft,
+} from "@/app/(owner)/_components/return-schedule-fields";
 import { billingDocument, getBillingClients, type GatewaySettings, type PixRequest } from "@/lib/online-payments";
 import { PixChargeDialog } from "../../../../_components/pix-charge-dialog";
 import { StatusDot } from "@/components/ui/status-badge";
@@ -328,6 +334,18 @@ export default function NewOrderPage() {
   const [orderStatus, setOrderStatus] = useState<"OPEN" | "CLOSED">("CLOSED");
   const [showNotes, setShowNotes] = useState(false);
   const [showMobileSummary, setShowMobileSummary] = useState(false);
+  const [returnDraft, setReturnDraft] = useState<ReturnScheduleDraft>(() => {
+    const todayIso = new Date().toISOString().split("T")[0];
+    return {
+      enabled: false,
+      daysPreset: 21,
+      targetDate: addDaysToIsoDate(todayIso, 21),
+      preferredTime: "10:00",
+      serviceId: "",
+      mode: "REMINDER_ONLY",
+      notes: "",
+    };
+  });
 
   // Itens da Comanda (Bloco Inferior)
   const [items, setItems] = useState<OrderLineItem[]>([]);
@@ -846,6 +864,55 @@ export default function NewOrderPage() {
         addPoints(targetClientId, 1, `Pontuação da comanda ${orderCode}`);
       }
 
+      // 4. Programa o retorno / próxima sessão quando o switch opcional foi ativado na comanda
+      const firstServiceItem = items.find((it) => it.type === "SERVICE" && it.itemId);
+      const effectiveReturnServiceId =
+        returnDraft.serviceId || firstServiceItem?.itemId || safeServices[0]?.id || "";
+      if (
+        returnDraft.enabled &&
+        saleMode === "CLIENT" &&
+        normalizedPhone &&
+        trimmedName &&
+        effectiveReturnServiceId
+      ) {
+        try {
+          const returnRes = await createClientReturn({
+            clientId: targetClientId || null,
+            clientName: trimmedName,
+            clientPhone: normalizedPhone,
+            sourceAppointmentId: appointmentId || null,
+            serviceId: effectiveReturnServiceId,
+            collaboratorId: firstServiceItem?.collaboratorId || null,
+            targetDate: returnDraft.targetDate,
+            preferredTime:
+              returnDraft.mode === "AUTO_PREBOOK" ? returnDraft.preferredTime : null,
+            mode: returnDraft.mode,
+            notes: returnDraft.notes.trim() || null,
+          });
+          if (returnRes.fallbackApplied && returnRes.fallbackMessage) {
+            toast.warning(returnRes.fallbackMessage);
+          } else {
+            toast.success(
+              returnRes.returnSchedule.mode === "AUTO_PREBOOK"
+                ? isEs
+                  ? "Próxima sesión pre-agendada automáticamente."
+                  : "Próxima sessão pré-agendada automaticamente!"
+                : isEs
+                  ? "Recordatorio automático de retorno programado."
+                  : "Lembrete automático de retorno programado!",
+            );
+          }
+        } catch (returnErr) {
+          toast.error(
+            returnErr instanceof Error
+              ? returnErr.message
+              : isEs
+                ? "Comanda guardada, pero no se pudo programar el retorno."
+                : "Comanda salva, mas não foi possível programar o retorno.",
+          );
+        }
+      }
+
       const savedCode = orderCode;
       // Limpa qualquer estado residual ou rascunho assim que a comanda é finalizada
       resetOrderForm();
@@ -858,7 +925,13 @@ export default function NewOrderPage() {
       if (err instanceof ApiError && err.message.includes("INVENTORY_INSUFFICIENT_STOCK")) {
         toast.error(copy.errorInsufficientStock);
       } else if (err instanceof ApiError && err.message) {
-        toast.error(err.message);
+        toast.error(
+          resolveFinanceErrorMessage(
+            err.message,
+            (isEs ? collectionsEs : collectionsPtBR) as unknown as Record<string, unknown>,
+            copy.errorSaveGeneric,
+          ),
+        );
       } else {
         toast.error(copy.errorSaveGeneric);
       }
@@ -1518,6 +1591,26 @@ export default function NewOrderPage() {
                   })}
                 </tbody>
               </table>
+            </div>
+          )}
+
+          {saleMode === "CLIENT" && safeServices.length > 0 && (
+            <div className="mt-4">
+              <ReturnScheduleFields
+                draft={{
+                  ...returnDraft,
+                  serviceId:
+                    returnDraft.serviceId ||
+                    items.find((it) => it.type === "SERVICE" && it.itemId)?.itemId ||
+                    safeServices[0]?.id ||
+                    "",
+                }}
+                onChange={setReturnDraft}
+                todayIso={orderDate}
+                services={safeServices.map((s) => ({ id: s.id, name: s.name }))}
+                locale={locale}
+                disabled={submitting}
+              />
             </div>
           )}
 

@@ -11,7 +11,7 @@ import {
   Flame,
   Loader2,
   RefreshCw,
-  Sparkles,
+  MessageSquareText,
   TrendingUp,
   User,
   UserCheck,
@@ -665,7 +665,7 @@ export function AgendaReportPanel() {
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-semibold text-ink flex items-center gap-2">
-                  <Sparkles className="size-4 text-accent" />
+                  <MessageSquareText className="size-4 text-accent" />
                   Próximos Agendamentos Futuros
                 </h3>
                 <p className="text-xs text-ink-muted mt-0.5">

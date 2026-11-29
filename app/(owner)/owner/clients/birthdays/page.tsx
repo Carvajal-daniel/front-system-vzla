@@ -11,7 +11,7 @@ import {
   PartyPopper,
   RefreshCw,
   Search,
-  Sparkles,
+  MessageSquareText,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useLocale } from "@/lib/i18n/locale-context";

@@ -65,6 +65,15 @@ export const collectionsPtBR = {
   FINANCE_REFUND_REASON_REQUIRED: "Informe o motivo do estorno.",
   FINANCE_COMMISSION_NOT_READY: "A comissão exige atendimento concluído e totalmente pago.",
   FINANCE_CURRENCY_LOCKED: "A empresa já tem recebimentos ou despesas registrados. A moeda está bloqueada.",
+  FINANCE_ORDER_ALREADY_CLOSED: "Este agendamento já possui uma comanda fechada e quitada. Atualize a tela para ver o comprovante.",
+  FINANCE_APPOINTMENT_ALREADY_PAID: "Este agendamento já está totalmente pago.",
+  FINANCE_ORDER_CLOSED_REQUIRES_PIN: "Esta comanda já está fechada. Reabra com o PIN do proprietário para editar.",
+  FINANCE_APPOINTMENT_ONLINE_ORDER: "Este agendamento possui uma cobrança online vinculada. Acompanhe o pagamento pela comanda.",
+  FINANCE_ORDER_PENDING_PAYMENT: "Esta comanda possui um pagamento online em andamento.",
+  FINANCE_ORDER_ITEMS_REQUIRED: "Adicione ao menos um serviço ou produto na comanda.",
+  FINANCE_ORDER_NOT_FOUND: "Não foi possível localizar esta comanda.",
+  FINANCE_INVALID_QUANTITY: "Informe uma quantidade válida para os itens da comanda.",
+  FINANCE_INVALID_COLLABORATOR: "Selecione um profissional válido para os itens da comanda.",
 };
 
 export const collectionsEs: CollectionsDictionary = {
@@ -134,6 +143,33 @@ export const collectionsEs: CollectionsDictionary = {
   FINANCE_REFUND_REASON_REQUIRED: "Indica el motivo de la devolución.",
   FINANCE_COMMISSION_NOT_READY: "La comisión requiere una cita completada y totalmente cobrada.",
   FINANCE_CURRENCY_LOCKED: "La empresa ya tiene cobros o gastos registrados. La moneda está bloqueada.",
+  FINANCE_ORDER_ALREADY_CLOSED: "Esta cita ya tiene una comanda cerrada y pagada. Actualiza la pantalla para ver el comprobante.",
+  FINANCE_APPOINTMENT_ALREADY_PAID: "Esta cita ya está totalmente pagada.",
+  FINANCE_ORDER_CLOSED_REQUIRES_PIN: "Esta comanda ya está cerrada. Reábrela con el PIN del propietario para editar.",
+  FINANCE_APPOINTMENT_ONLINE_ORDER: "Esta cita tiene un cobro online vinculado. Sigue el pago desde la comanda.",
+  FINANCE_ORDER_PENDING_PAYMENT: "Esta comanda tiene un pago online en curso.",
+  FINANCE_ORDER_ITEMS_REQUIRED: "Agrega al menos un servicio o producto en la comanda.",
+  FINANCE_ORDER_NOT_FOUND: "No se pudo encontrar esta comanda.",
+  FINANCE_INVALID_QUANTITY: "Indica una cantidad válida para los ítems de la comanda.",
+  FINANCE_INVALID_COLLABORATOR: "Selecciona un profesional válido para los ítems de la comanda.",
 };
 
 export type CollectionsDictionary = typeof collectionsPtBR;
+
+// Converte códigos técnicos FINANCE_* retornados pela API em mensagens amigáveis ao usuário.
+export function resolveFinanceErrorMessage(
+  code: string | null | undefined,
+  dict: Record<string, unknown>,
+  fallback: string,
+): string {
+  const normalized = code?.trim() ?? "";
+  if (!normalized) return fallback;
+  if (Object.hasOwn(dict, normalized) && typeof dict[normalized] === "string") {
+    return dict[normalized] as string;
+  }
+  // Nunca expõe códigos técnicos em caixa alta com underscore na interface.
+  if (/^[A-Z0-9_]{4,}$/.test(normalized)) {
+    return fallback;
+  }
+  return normalized;
+}

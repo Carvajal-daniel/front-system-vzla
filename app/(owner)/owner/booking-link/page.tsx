@@ -15,7 +15,7 @@ import {
   Printer,
   QrCode,
   Smartphone,
-  Sparkles,
+  MessageSquareText,
 } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/lib/api-client";
@@ -370,7 +370,7 @@ export default function BookingLinkPage() {
                 className="flex items-start gap-3 rounded-xl border border-border-subtle bg-canvas/40 p-3 hover:border-accent transition-colors"
               >
                 <span className="grid size-8 place-items-center rounded-lg bg-emerald-500/10 text-emerald-500 shrink-0">
-                  <Sparkles size={16} />
+                  <MessageSquareText size={16} />
                 </span>
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-ink">Cobrar Sinal / Depósito Online</p>
@@ -528,7 +528,7 @@ export default function BookingLinkPage() {
               {/* Banner de Fidelidade no Mockup */}
               <div className="mt-5 mx-5 rounded-2xl border border-slate-800 bg-slate-900/80 p-3 text-center space-y-1">
                 <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-400">
-                  <Sparkles size={11} aria-hidden="true" />
+                  <MessageSquareText size={11} aria-hidden="true" />
                   Programa de Pontos
                 </span>
                 <p className="text-[11px] text-slate-300">

@@ -10,7 +10,7 @@ import {
   ExternalLink,
   Loader2,
   Send,
-  Sparkles,
+  MessageSquareText,
   Undo2,
   X,
 } from "lucide-react";
@@ -760,7 +760,7 @@ export function InsightAssistDrawer({
           {!executeResult && (
             <div className="space-y-2.5 border-t border-border-subtle pt-4">
               <p className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-                <Sparkles className="size-3.5 text-accent" aria-hidden="true" />
+                <MessageSquareText className="size-3.5 text-accent" aria-hidden="true" />
                 <span>Peça ao {NAV_LABELS.assistant} para ajustar</span>
               </p>
               <form

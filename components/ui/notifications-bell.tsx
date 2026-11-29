@@ -17,7 +17,7 @@ import {
   Check,
   CheckCheck,
   Clock3,
-  Sparkles,
+  MessageSquareText,
   Wallet,
   X,
 } from "lucide-react";
@@ -853,7 +853,7 @@ export function NotificationsBell() {
           <section aria-label="Insights IA">
             <div className="flex items-center justify-between gap-2 bg-subtle/40 px-3.5 py-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
-                <Sparkles className="size-3.5 text-accent" aria-hidden="true" />
+                <MessageSquareText className="size-3.5 text-accent" aria-hidden="true" />
                 Insights IA
               </span>
               <div className="flex items-center gap-2">

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Banknote, ChevronDown, CreditCard, Landmark, Plus, QrCode, Receipt, Sparkles, User, Wallet, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Banknote, ChevronDown, CreditCard, Landmark, Plus, QrCode, Receipt, MessageSquareText, User, Wallet, X } from "lucide-react";
 import { PaidBadge } from "@/components/ui/agenda-status";
 import { useSession } from "@/components/ui/auth-guard";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { isAppointmentPaid } from "@/lib/agenda";
 import { formatDateTimeInTimezone, formatPriceFromCents, getTodayIsoDateInTimezone } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { agendaStrings } from "@/lib/i18n/agenda";
+import { resolveFinanceErrorMessage } from "@/lib/i18n/collections";
 import { sendInternalWhatsApp } from "@/lib/internal-whatsapp";
 import { billingDocument, getBillingClients, paymentError, type BillingClient, type GatewaySettings, type PaymentProvider, type PixRequest } from "@/lib/online-payments";
 import { useCompanySettings } from "@/lib/use-company-settings";
@@ -27,6 +28,13 @@ import {
 } from "@/lib/types/finance";
 import { PrintableReceipt, type PrintableReceiptData } from "./printable-receipt";
 import { PixChargeDialog } from "./pix-charge-dialog";
+import { ReturnScheduleFields, type ReturnScheduleDraft } from "./return-schedule-fields";
+import {
+  addDaysToIsoDate,
+  createClientReturn,
+  extractLocalTimeInTimezone,
+} from "@/lib/client-returns";
+import { toast } from "sonner";
 
 const disabledCursor = "disabled:pointer-events-auto disabled:cursor-not-allowed";
 const control = `h-10 w-full rounded-xl border border-border-strong bg-surface px-3 text-sm text-ink ${disabledCursor}`;
@@ -354,6 +362,39 @@ function ReceiptDetails({ data, companyInfo, appointment, professionalName, time
   const [showPaymentForm, setShowPaymentForm] = useState(() => data.collectedInCents <= 0);
   const [sendingReceiptWa, setSendingReceiptWa] = useState(false);
   const prevCollectedRef = useRef(data.collectedInCents);
+  const [returnServices, setReturnServices] = useState<Array<{ id: string; name: string }>>([]);
+  const [returnDraft, setReturnDraft] = useState<ReturnScheduleDraft>(() => ({
+    enabled: false,
+    daysPreset: 21,
+    targetDate: addDaysToIsoDate(today, 21),
+    preferredTime: extractLocalTimeInTimezone(appointment?.startsAt, timezone),
+    serviceId: appointment?.serviceId ?? "",
+    mode: "REMINDER_ONLY",
+    notes: "",
+  }));
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void apiRequest<Array<{ id: string; name: string; active?: boolean }> | { services?: Array<{ id: string; name: string; active?: boolean }> }>(
+      "/services",
+      { signal: controller.signal },
+    )
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        const raw = Array.isArray(res) ? res : res?.services ?? [];
+        const active = raw.filter((s) => s.active !== false).map((s) => ({ id: s.id, name: s.name }));
+        setReturnServices(active);
+        setReturnDraft((prev) => ({
+          ...prev,
+          serviceId: prev.serviceId || appointment?.serviceId || active[0]?.id || "",
+          preferredTime:
+            prev.preferredTime ||
+            extractLocalTimeInTimezone(appointment?.startsAt, timezone),
+        }));
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [appointment?.serviceId, appointment?.startsAt, timezone]);
 
   // Transiciona automaticamente para a Etapa B (Recibo) assim que um pagamento é confirmado.
   useEffect(() => {
@@ -413,6 +454,53 @@ function ReceiptDetails({ data, companyInfo, appointment, professionalName, time
         body: { ...payload, requestKey: idempotency.current.key },
       });
       idempotency.current = null;
+
+      // Programa o retorno / próxima sessão quando o switch opcional foi ativado no fechamento.
+      if (
+        path === "/finance/receipts" &&
+        returnDraft.enabled &&
+        appointment?.clientPhone &&
+        returnDraft.serviceId
+      ) {
+        try {
+          const returnRes = await createClientReturn({
+            clientName: appointment.clientName || data.clientName,
+            clientPhone: appointment.clientPhone,
+            sourceAppointmentId: appointment.id,
+            serviceId: returnDraft.serviceId,
+            collaboratorId: appointment.collaboratorId,
+            targetDate: returnDraft.targetDate,
+            preferredTime:
+              returnDraft.mode === "AUTO_PREBOOK"
+                ? returnDraft.preferredTime
+                : null,
+            mode: returnDraft.mode,
+            notes: returnDraft.notes.trim() || null,
+          });
+          if (returnRes.fallbackApplied && returnRes.fallbackMessage) {
+            toast.warning(returnRes.fallbackMessage);
+          } else {
+            toast.success(
+              returnRes.returnSchedule.mode === "AUTO_PREBOOK"
+                ? locale === "es"
+                  ? "Próxima sesión pre-agendada automáticamente."
+                  : "Próxima sessão pré-agendada automaticamente!"
+                : locale === "es"
+                  ? "Recordatorio automático de retorno programado."
+                  : "Lembrete automático de retorno programado!",
+            );
+          }
+        } catch (returnErr) {
+          toast.error(
+            returnErr instanceof Error
+              ? returnErr.message
+              : locale === "es"
+                ? "Pago guardado, pero no se pudo programar el retorno."
+                : "Pagamento salvo, mas não foi possível programar o retorno.",
+          );
+        }
+      }
+
       setRefund(null);
       setSplit(false);
       setAmount("");
@@ -421,8 +509,13 @@ function ReceiptDetails({ data, companyInfo, appointment, professionalName, time
       onChanged();
     } catch (err) {
       const code = err instanceof ApiError ? err.message : "";
-      setError(code.startsWith("FINANCE_") && Object.hasOwn(f, code)
-        ? String(f[code as keyof typeof f]) : t.errors.unexpectedDescription);
+      setError(
+        resolveFinanceErrorMessage(
+          code,
+          f as unknown as Record<string, unknown>,
+          t.errors.unexpectedDescription,
+        ),
+      );
     } finally {
       submitting.current = false;
       setSending(false);
@@ -717,7 +810,7 @@ function ReceiptDetails({ data, companyInfo, appointment, professionalName, time
           {/* Previsão de fidelidade */}
           {data.openInCents > 0 && (
             <div className="flex items-center gap-1.5 rounded-lg bg-surface-subtle px-3 py-2 text-xs text-ink-secondary">
-              <Sparkles size={13} className="text-amber-500" />
+              <MessageSquareText size={13} className="text-amber-500" />
               <span>
                 {locale === "es" ? (
                   <>Este pago generará <strong className="text-ink">{Math.round(data.openInCents / 100)} puntos</strong> de fidelidad para el cliente.</>
@@ -836,6 +929,16 @@ function ReceiptDetails({ data, companyInfo, appointment, professionalName, time
                   <Input inputMode="numeric" maxLength={18} value={pixDocument} disabled={sending}
                     onChange={(event) => setPixDocument(event.target.value)} className={control} />
                 </label>
+              )}
+              {appointment?.clientPhone && (
+                <ReturnScheduleFields
+                  draft={returnDraft}
+                  onChange={setReturnDraft}
+                  todayIso={today}
+                  services={returnServices}
+                  locale={locale}
+                  disabled={sending}
+                />
               )}
               <div className="flex flex-wrap gap-2 pt-1">
                 <Button type="submit" disabled={sending} className={actionCursor}>{sending ? t.common.saving : f.saveReceipt}</Button>

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, AlertTriangle, Gauge, Sparkles } from "lucide-react";
+import { AlertCircle, AlertTriangle, Gauge, MessageSquareText } from "lucide-react";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { useSession } from "@/components/ui/auth-guard";
 import { StatusBadge, StatusDot } from "@/components/ui/status-badge";
@@ -114,7 +114,7 @@ export function PlanUsagePopover() {
   // Seleciona a métrica com maior percentual de consumo para rotular explicitamente no chip do header
   const metrics = [
     {
-      label: es ? "Sesiones IA" : "Sessões IA",
+      label: es ? "Atenciones automáticas" : "Atendimentos automáticos",
       used: aiUsed,
       limit: aiLimit,
       percent: aiPercent,
@@ -235,7 +235,7 @@ export function PlanUsagePopover() {
             href="/configuracoes/meu-plano"
             className="hidden min-h-8 items-center gap-1.5 rounded-md bg-accent px-2.5 text-xs font-semibold text-accent-ink hover:bg-accent-hover transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent xl:inline-flex"
           >
-            <Sparkles className="size-3.5 shrink-0" aria-hidden="true" />
+            <MessageSquareText className="size-3.5 shrink-0" aria-hidden="true" />
             <span>{es ? "Suscribirse ahora" : "Assine Agora"}</span>
           </Link>
         )}
@@ -276,7 +276,7 @@ export function PlanUsagePopover() {
                 />
                 <span>
                   {billingUsage?.isBlocked
-                    ? "Você atingiu 100% da cota mensal de IA ou disparos WhatsApp. Faça upgrade para liberar novos atendimentos automáticos."
+                    ? "Você atingiu 100% da cota mensal de atendimentos automáticos ou disparos WhatsApp. Faça upgrade para liberar novos atendimentos."
                     : `Você atingiu o limite de profissionais ativos do seu plano (${activeProfessionals}/${limits.maxProfessionals}).`}
                 </span>
               </div>
@@ -291,14 +291,14 @@ export function PlanUsagePopover() {
                 <span>
                   {isNearLimit
                     ? "Seu consumo está quase no limite (90% ou mais). Considere fazer upgrade para evitar pausas."
-                    : "Seu consumo mensal de IA ou WhatsApp ultrapassou 80% da cota do plano. Considere fazer upgrade para evitar pausas."}
+                    : "Seu consumo mensal de atendimentos automáticos ou mensagens WhatsApp ultrapassou 80% da cota do plano. Considere fazer upgrade para evitar pausas."}
                 </span>
               </div>
             )}
 
             <div className="space-y-3">
               <UsageBar
-                label={es ? "Sesiones IA" : "Sessões IA"}
+                label={es ? "Atenciones automáticas" : "Atendimentos automáticos"}
                 used={aiUsed}
                 limit={aiLimit}
                 percentageOverride={aiPercent}
@@ -323,7 +323,7 @@ export function PlanUsagePopover() {
               onClick={() => setOpen(false)}
               className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-accent px-3.5 text-xs font-semibold text-accent-ink hover:bg-accent-hover transition-colors shadow-xs cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-10"
             >
-              <Sparkles className="size-3.5" aria-hidden="true" />
+              <MessageSquareText className="size-3.5" aria-hidden="true" />
               <span>
                 {isTrialPlan
                   ? es

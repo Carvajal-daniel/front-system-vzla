@@ -102,6 +102,7 @@ export interface ClubPlan {
   allowedDaysOfWeek: number[] | null;
   gracePeriodDays: number;
   maxMonthlyUses: number | null;
+  allowMultipleBookingsPerDay?: boolean;
   active: boolean;
 }
 

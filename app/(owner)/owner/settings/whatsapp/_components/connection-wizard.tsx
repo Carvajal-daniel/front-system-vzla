@@ -6,7 +6,7 @@ import {
   ArrowLeft,
   ArrowRight,
   BellRing,
-  Bot,
+  Headset,
   Check,
   CheckCircle2,
   Copy,
@@ -247,7 +247,7 @@ export function WhatsAppConnectionWizard({
                 onClick={() => setStep(1)}
                 className="min-h-11 rounded-xl text-xs font-semibold cursor-pointer sm:min-h-9"
               >
-                {es ? "Cambiar modo (IA / Recordatorios)" : "Alterar modo (IA / Lembretes)"}
+                {es ? "Cambiar modo de atenci?n" : "Alterar modo de atendimento"}
               </Button>
               <Button
                 type="button"
@@ -276,8 +276,8 @@ export function WhatsAppConnectionWizard({
                 </h3>
                 <p className="text-xs text-ink-muted">
                   {es
-                    ? "Agrega familiares o proveedores para pausar la IA automáticamente y no gastar cuota."
-                    : "Cadastre família ou fornecedores para evitar gastar cota da IA com conversas pessoais."}
+                    ? "Agrega familiares o proveedores para pausar la atención automática y no gastar cuota."
+                    : "Cadastre familiares ou fornecedores para evitar usar a cota de atendimento automático em conversas pessoais."}
                 </p>
               </div>
             </div>
@@ -353,7 +353,7 @@ export function WhatsAppConnectionWizard({
         /* ETAPA 1: Quem atende seus clientes? */
         <div className="space-y-5">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {/* Opção A: Recepcionista IA */}
+            {/* Opção A: Recepcionista virtual */}
             <button
               type="button"
               aria-pressed={selectedMode === "AI"}
@@ -367,7 +367,7 @@ export function WhatsAppConnectionWizard({
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="grid size-10 place-items-center rounded-xl border border-border-subtle bg-surface text-ink-secondary">
-                    <Bot size={20} aria-hidden="true" />
+                    <Headset size={20} aria-hidden="true" />
                   </span>
                   <span className="rounded-full border border-border-subtle bg-surface px-2.5 py-0.5 text-xs font-semibold text-ink-secondary">
                     Recomendado
@@ -375,7 +375,7 @@ export function WhatsAppConnectionWizard({
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-ink">
-                    {es ? "Recepcionista IA Completa" : "Recepcionista IA"}
+                    {es ? "Recepcionista virtual completa" : "Recepcionista virtual"}
                   </h3>
                   <p className="mt-1 text-xs text-ink-secondary">
                     {es
@@ -399,8 +399,8 @@ export function WhatsAppConnectionWizard({
                   <li className="flex items-center gap-2">
                     <Check size={14} className="shrink-0 text-ink-secondary" aria-hidden="true" />
                     {es
-                      ? "Consume cuota de conversaciones IA del plan"
-                      : "Consome cota de conversas IA do seu plano"}
+                      ? "Consume cuota de atenciones autom?ticas del plan"
+                      : "Consome a cota de atendimentos automáticos do plano"}
                   </li>
                 </ul>
               </div>
@@ -423,7 +423,7 @@ export function WhatsAppConnectionWizard({
                     <BellRing size={20} aria-hidden="true" />
                   </span>
                   <span className="rounded-full border border-border-subtle bg-surface px-2.5 py-0.5 text-xs font-semibold text-ink-secondary">
-                    {es ? "Sin consumo IA" : "Sem consumo de IA"}
+                    {es ? "Sin consumo de atención automática" : "Sem consumo de atendimento automático"}
                   </span>
                 </div>
                 <div>
@@ -452,8 +452,8 @@ export function WhatsAppConnectionWizard({
                   <li className="flex items-center gap-2">
                     <Check size={14} className="shrink-0 text-ink-secondary" aria-hidden="true" />
                     {es
-                      ? "0 consumo de cuota IA (tu equipo responde el chat)"
-                      : "Zero consumo de cota IA (sua equipe responde o chat)"}
+                      ? "0 consumo de cuota de atenci?n autom?tica (tu equipo responde el chat)"
+                      : "Não consome a cota de atendimento automático (sua equipe responde pelo chat)"}
                   </li>
                 </ul>
               </div>

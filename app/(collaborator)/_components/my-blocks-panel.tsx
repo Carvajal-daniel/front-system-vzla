@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Ban, Loader2, Plus, Trash2 } from "lucide-react";
+import { Ban, Loader2, Lock, MessageSquare, Plus, Trash2 } from "lucide-react";
 import { localDayMinuteToUtcIso } from "@/lib/agenda";
 import { ApiError, apiRequest } from "@/lib/api-client";
 import {
@@ -42,6 +42,11 @@ export function MyBlocksPanel() {
   const [endDate, setEndDate] = useState("");
   const [endTime, setEndTime] = useState("13:00");
   const [reason, setReason] = useState("");
+  const hasAutoAbsenceWhatsApp =
+    session.company.entitlements?.autoProfessionalAbsenceNotification ?? false;
+  const [notifyClientsViaWhatsApp, setNotifyClientsViaWhatsApp] = useState(
+    hasAutoAbsenceWhatsApp,
+  );
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -114,6 +119,9 @@ export function MyBlocksPanel() {
             startsAt,
             endsAt,
             reason: reason.trim() || null,
+            notifyClientsViaWhatsApp: hasAutoAbsenceWhatsApp
+              ? notifyClientsViaWhatsApp
+              : false,
           },
         },
       );
@@ -303,6 +311,37 @@ export function MyBlocksPanel() {
               className="min-h-11 rounded-xl border-border-strong bg-surface px-3.5"
             />
           </div>
+
+          <label
+            className={`flex items-start justify-between gap-3 rounded-xl border border-border-subtle px-3 py-2.5 ${
+              hasAutoAbsenceWhatsApp ? "cursor-pointer" : "cursor-not-allowed bg-subtle/60 opacity-85"
+            }`}
+          >
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-ink">
+                <MessageSquare className="h-3.5 w-3.5 text-accent shrink-0" aria-hidden="true" />
+                <span>Notificar clientes agendados via WhatsApp</span>
+                {!hasAutoAbsenceWhatsApp && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold tracking-wide text-amber-700 dark:text-amber-300">
+                    <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                    PRO
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] leading-relaxed text-ink-muted">
+                {hasAutoAbsenceWhatsApp
+                  ? "Avisa automaticamente clientes com horário ativo neste período via WhatsApp para reagendamento com a IA."
+                  : "Recurso exclusivo do plano Pro. O bloqueio será salvo normalmente sem envio automático."}
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              disabled={!hasAutoAbsenceWhatsApp}
+              checked={hasAutoAbsenceWhatsApp ? notifyClientsViaWhatsApp : false}
+              onChange={(e) => setNotifyClientsViaWhatsApp(e.target.checked)}
+              className="mt-1 h-4 w-4 shrink-0 rounded accent-accent cursor-pointer disabled:cursor-not-allowed"
+            />
+          </label>
 
           {formError && (
             <p

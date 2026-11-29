@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { memo, useEffect, useId, useState } from "react";
 import type { FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
@@ -33,7 +33,16 @@ import {
   isUnpaidCompleted,
 } from "@/lib/agenda";
 import type { ReminderSettings } from "@/lib/company-settings";
-import { formatDateTimeInTimezone, formatPriceFromCents, formatTimeInTimezone } from "@/lib/format";
+import { formatDateTimeInTimezone, formatPriceFromCents, formatTimeInTimezone, getTodayIsoDateInTimezone } from "@/lib/format";
+import {
+  addDaysToIsoDate,
+  createClientReturn,
+  extractLocalTimeInTimezone,
+} from "@/lib/client-returns";
+import {
+  ReturnScheduleFields,
+  type ReturnScheduleDraft,
+} from "@/app/(owner)/_components/return-schedule-fields";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { agendaStrings } from "@/lib/i18n/agenda";
 import { useTheme } from "@/lib/theme-context";
@@ -345,7 +354,7 @@ export function WhatsAppLink({
   );
 }
 
-export function AgendaCard({ onDetails, ...props }: AgendaItemProps & { onDetails: () => void }) {
+export const AgendaCard = memo(function AgendaCard({ onDetails, ...props }: AgendaItemProps & { onDetails: () => void }) {
   const { locale, t } = useLocale();
   const copy = agendaStrings(locale);
   const { appointment, timezone, currency, person, commissionLabel, payment, isFirstVisit } = props;
@@ -406,7 +415,7 @@ export function AgendaCard({ onDetails, ...props }: AgendaItemProps & { onDetail
     {appointment.cancellationReason && <p className="truncate text-xs text-[var(--status-danger-ink)]">{appointment.cancellationReason}</p>}
     <AgendaPaymentState {...props} />
   </article>;
-}
+});
 
 export type QuickRegisterClientInput = {
   name: string;
@@ -577,6 +586,89 @@ export function AgendaAppointmentDetails({
     });
     setRegisteredAppointmentId(appointment.id);
     setRegisterModalOpen(false);
+  };
+
+  // Estado opcional de programação de retorno / próxima sessão direto nos detalhes do agendamento
+  const todayIso = getTodayIsoDateInTimezone(timezone);
+  const [returnServices, setReturnServices] = useState<Array<{ id: string; name: string }>>(() =>
+    appointment.serviceId
+      ? [{ id: appointment.serviceId, name: appointment.serviceNameSnapshot }]
+      : [],
+  );
+  const [returnDraft, setReturnDraft] = useState<ReturnScheduleDraft>(() => ({
+    enabled: false,
+    daysPreset: 21,
+    targetDate: addDaysToIsoDate(todayIso, 21),
+    preferredTime: extractLocalTimeInTimezone(appointment.startsAt, timezone),
+    serviceId: appointment.serviceId ?? "",
+    mode: "REMINDER_ONLY",
+    notes: "",
+  }));
+  const [savingReturn, setSavingReturn] = useState(false);
+
+  useEffect(() => {
+    if (!isOwner || !returnDraft.enabled) return;
+    const controller = new AbortController();
+    void apiRequest<
+      Array<{ id: string; name: string; active?: boolean }> | { services?: Array<{ id: string; name: string; active?: boolean }> }
+    >("/services", { signal: controller.signal })
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        const raw = Array.isArray(res) ? res : res?.services ?? [];
+        const active = raw.filter((s) => s.active !== false).map((s) => ({ id: s.id, name: s.name }));
+        if (active.length > 0) {
+          setReturnServices(active);
+          setReturnDraft((prev) => ({
+            ...prev,
+            serviceId: prev.serviceId || appointment.serviceId || active[0]?.id || "",
+          }));
+        }
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [isOwner, returnDraft.enabled, appointment.serviceId]);
+
+  const handleSaveAppointmentReturn = async () => {
+    if (savingReturn || !appointment.clientPhone || !returnDraft.serviceId) return;
+    setSavingReturn(true);
+    try {
+      const returnRes = await createClientReturn({
+        clientName: appointment.clientName,
+        clientPhone: appointment.clientPhone,
+        sourceAppointmentId: appointment.id,
+        serviceId: returnDraft.serviceId,
+        collaboratorId: appointment.collaboratorId,
+        targetDate: returnDraft.targetDate,
+        preferredTime:
+          returnDraft.mode === "AUTO_PREBOOK" ? returnDraft.preferredTime : null,
+        mode: returnDraft.mode,
+        notes: returnDraft.notes.trim() || null,
+      });
+      if (returnRes.fallbackApplied && returnRes.fallbackMessage) {
+        toast.warning(returnRes.fallbackMessage);
+      } else {
+        toast.success(
+          returnRes.returnSchedule.mode === "AUTO_PREBOOK"
+            ? isEs
+              ? "Próxima sesión pre-agendada automáticamente."
+              : "Próxima sessão pré-agendada automaticamente!"
+            : isEs
+              ? "Recordatorio automático de retorno programado."
+              : "Lembrete automático de retorno programado!",
+        );
+      }
+      setReturnDraft((prev) => ({ ...prev, enabled: false, notes: "" }));
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : isEs
+            ? "No fue posible programar el retorno."
+            : "Não foi possível programar o retorno.",
+      );
+    } finally {
+      setSavingReturn(false);
+    }
   };
 
   // Regra de negócio: o atendimento só pode ser finalizado após a data e horário agendados (startsAt)
@@ -932,6 +1024,41 @@ export function AgendaAppointmentDetails({
             )}
           </div>
         )}
+
+        {/* Programação opcional de retorno / próxima sessão direto nos detalhes */}
+        {isOwner &&
+          appointment.clientPhone &&
+          appointment.status !== "CANCELED" &&
+          appointment.status !== "NO_SHOW" && (
+            <div className="space-y-2">
+              <ReturnScheduleFields
+                draft={returnDraft}
+                onChange={setReturnDraft}
+                todayIso={todayIso}
+                services={returnServices}
+                locale={locale}
+                disabled={savingReturn || busy}
+              />
+              {returnDraft.enabled && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    disabled={savingReturn || busy || !returnDraft.serviceId}
+                    onClick={() => void handleSaveAppointmentReturn()}
+                    className="min-h-9 cursor-pointer rounded-xl bg-accent px-3.5 text-xs font-semibold text-accent-ink hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {savingReturn
+                      ? isEs
+                        ? "Guardando..."
+                        : "Salvando..."
+                      : isEs
+                        ? "Guardar retorno"
+                        : "Salvar retorno"}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
 
         {/* Histórico / Registro de Alterações (aberto pelo menu ⋯) */}
         {auditOpen && (

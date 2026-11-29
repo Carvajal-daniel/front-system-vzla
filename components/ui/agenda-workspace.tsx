@@ -88,19 +88,44 @@ const metricIconTones = [
 ];
 const control = "inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-xs font-semibold text-ink-secondary transition-colors hover:border-border-strong hover:text-ink focus-visible:outline-2 focus-visible:outline-accent lg:min-h-9 lg:px-2.5";
 
+// Cache em memória com staleTime + keepPreviousData para evitar refetch bloqueante ao trocar aba/dia.
+const AGENDA_RANGE_STALE_TIME_MS = 30_000;
+const agendaRangeCache = new Map<string, { rows: unknown[]; fetchedAt: number }>();
+
 function useAgendaRange<T extends { id: string }>(
   path: string, from: string, to: string, timezone: string, refresh: number, empty: T[],
   enabled = true, syncKey?: string, onSyncedRows?: (rows: T[], previousIds?: ReadonlyMap<string, string>) => void,
 ) {
-  const key = `${path}/${from}/${to}/${timezone}/${refresh}/${syncKey ?? ""}`;
-  const [result, setResult] = useState<{ key: string; rows?: T[]; error?: boolean }>({ key: "" });
+  const cacheKey = `${path}/${from}/${to}/${timezone}`;
+  const key = `${cacheKey}/${refresh}/${syncKey ?? ""}`;
+  const cachedEntry = enabled ? agendaRangeCache.get(cacheKey) : undefined;
+  const [result, setResult] = useState<{ key: string; rows?: T[]; error?: boolean }>(() =>
+    cachedEntry ? { key, rows: cachedEntry.rows as T[] } : { key: "" },
+  );
+  const lastValidRowsRef = useRef<T[] | undefined>(
+    cachedEntry ? (cachedEntry.rows as T[]) : undefined,
+  );
+  if (result.rows) {
+    lastValidRowsRef.current = result.rows;
+  }
+
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
-    let snapshot: Map<string, string> | undefined;
+    const existingCache = agendaRangeCache.get(cacheKey);
+    const initialRows = existingCache ? (existingCache.rows as T[]) : undefined;
+    let snapshot: Map<string, string> | undefined = initialRows
+      ? new Map(initialRows.map((row) => [row.id, JSON.stringify(row)]))
+      : undefined;
     let inFlight = false;
     let revalidateAfterRequest = false;
     let lastSignal: string | undefined;
+
+    if (initialRows) {
+      setResult((prev) =>
+        prev.key === key && prev.rows === initialRows ? prev : { key, rows: initialRows },
+      );
+    }
 
     async function load(background = false) {
       if (inFlight || controller.signal.aborted) return;
@@ -115,11 +140,14 @@ function useAgendaRange<T extends { id: string }>(
           : Array.isArray(response?.appointments) ? response.appointments
           : Array.isArray(response?.blocks) ? response.blocks
           : Array.isArray(response?.items) ? response.items : [];
+        agendaRangeCache.set(cacheKey, { rows, fetchedAt: Date.now() });
         const next = new Map(rows.map((row) => [row.id, JSON.stringify(row)]));
         if (!snapshot || snapshot.size !== next.size || [...next].some(([id, value]) => snapshot?.get(id) !== value)) {
           onSyncedRows?.(rows, snapshot);
           snapshot = next;
           setResult({ key, rows });
+        } else {
+          setResult((prev) => (prev.key === key ? prev : { key, rows }));
         }
       } catch {
         if (!controller.signal.aborted && !background) setResult({ key, error: true });
@@ -132,7 +160,14 @@ function useAgendaRange<T extends { id: string }>(
       }
     }
 
-    void load();
+    const isFresh =
+      refresh === 0 &&
+      Boolean(existingCache) &&
+      Date.now() - (existingCache?.fetchedAt ?? 0) < AGENDA_RANGE_STALE_TIME_MS;
+
+    if (!isFresh) {
+      void load(Boolean(existingCache));
+    }
     if (!syncKey) return () => controller.abort();
 
     function revalidate() {
@@ -157,7 +192,7 @@ function useAgendaRange<T extends { id: string }>(
       // Storage events and polling remain available.
     }
     if (channel) channel.onmessage = (event) => onBookingSignal(event.data);
-    const timer = window.setInterval(() => void load(true), 10_000);
+    const timer = window.setInterval(() => void load(true), 15_000);
     window.addEventListener("focus", revalidate);
     window.addEventListener("storage", onStorage);
     document.addEventListener("visibilitychange", onVisibilityChange);
@@ -169,10 +204,22 @@ function useAgendaRange<T extends { id: string }>(
       window.removeEventListener("storage", onStorage);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [enabled, from, key, onSyncedRows, path, syncKey, timezone, to]);
+  }, [cacheKey, enabled, from, key, onSyncedRows, path, refresh, syncKey, timezone, to]);
+
+  const activeRows =
+    enabled && result.key === key
+      ? result.rows ?? empty
+      : enabled && cachedEntry
+        ? (cachedEntry.rows as T[])
+        : enabled && lastValidRowsRef.current
+          ? lastValidRowsRef.current
+          : empty;
+  const hasVisibleData =
+    result.key === key || Boolean(cachedEntry) || Boolean(lastValidRowsRef.current);
+
   return {
-    rows: enabled && result.key === key ? result.rows ?? empty : empty,
-    loading: enabled && result.key !== key,
+    rows: activeRows,
+    loading: enabled && !hasVisibleData,
     error: enabled && result.key === key && result.error,
   };
 }
@@ -597,25 +644,66 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
   const displayedPayments = visiblePayments ?? (pay.key.endsWith(`/${changedPayment}/${refresh}`) ? pay.rows : undefined);
   const paymentLoading = pay.key !== paymentKey && !displayedPayments && periodRows.some((row) => row.status === "COMPLETED");
   const readyToComplete = useMemo(() => global.confirmed.filter((row) => isReadyToComplete(row, now)), [global.confirmed, now]);
-  // Pendências operacionais no período visível (dia/semana/mês) para o banner contextual no topo da agenda
-  const visiblePendingCompletionCount = useMemo(
-    () => periodRows.filter((row) => isReadyToComplete(row, now)).length,
-    [periodRows, now],
-  );
-  const visiblePendingPaymentCount = useMemo(
-    () =>
-      canManagePayments
-        ? periodRows.filter(
-            (row) =>
-              row.awaitingClosure === true ||
-              isUnpaidCompleted(row, displayedPayments?.get(row.id)),
-          ).length
-        : 0,
-    [canManagePayments, periodRows, displayedPayments],
-  );
+  // Pendências de datas anteriores a hoje (em aberto / aguardando fechamento ou pagamento).
+  const pastPendingAppointments = useMemo(() => {
+    if (!canManagePayments) return [] as Appointment[];
+    const seen = new Map<string, Appointment>();
+    const unpaidIds = new Set(global.unpaid.map((row) => row.id));
+    const candidates = [...global.unpaid, ...global.confirmed, ...global.pending];
+    for (const row of candidates) {
+      if (!row?.startsAt || Number.isNaN(Date.parse(row.startsAt))) continue;
+      const rowDate = clock(row.startsAt).date;
+      if (rowDate >= today) continue;
+      if (
+        row.awaitingClosure === true ||
+        row.status === "PENDING" ||
+        row.status === "CONFIRMED" ||
+        unpaidIds.has(row.id)
+      ) {
+        seen.set(row.id, row);
+      }
+    }
+    return Array.from(seen.values()).sort(
+      (a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt),
+    );
+  }, [canManagePayments, clock, global.confirmed, global.pending, global.unpaid, today]);
+  const [pastPendingModalDismissed, setPastPendingModalDismissed] = useState(false);
+  const [viewingPastPending, setViewingPastPending] = useState(false);
+  const pastPendingByDay = useMemo(() => {
+    const grouped = new Map<string, Appointment[]>();
+    for (const row of pastPendingAppointments) {
+      const day = clock(row.startsAt).date;
+      const list = grouped.get(day) ?? [];
+      list.push(row);
+      grouped.set(day, list);
+    }
+    return grouped;
+  }, [clock, pastPendingAppointments]);
+  // Contadores por estado para os pills da barra lateral (sem banners grandes no topo da grade).
+  const statusChipCounts = useMemo(() => {
+    let confirmed = 0;
+    let completed = 0;
+    let canceled = 0;
+    let awaitingClosure = 0;
+    for (const row of periodRows) {
+      if (row.status === "CONFIRMED") confirmed += 1;
+      else if (row.status === "COMPLETED") completed += 1;
+      else if (row.status === "CANCELED" || row.status === "NO_SHOW") canceled += 1;
+      if (
+        canManagePayments &&
+        (row.awaitingClosure === true ||
+          isUnpaidCompleted(row, displayedPayments?.get(row.id)))
+      ) {
+        awaitingClosure += 1;
+      }
+    }
+    return { confirmed, completed, canceled, awaitingClosure };
+  }, [periodRows, canManagePayments, displayedPayments]);
   const shown = useMemo(() => periodRows.filter((row) => {
     if (status === "readyToComplete") return isReadyToComplete(row, now);
-    if (status === "unpaidCompleted") return row.awaitingClosure === true || isUnpaidCompleted(row, displayedPayments?.get(row.id));
+    if (status === "unpaidCompleted" || status === "awaitingClosure") {
+      return row.awaitingClosure === true || isUnpaidCompleted(row, displayedPayments?.get(row.id));
+    }
     return filterStatus(row, status);
   }), [now, periodRows, status, displayedPayments]);
   const rowsByDay = useMemo(() => {
@@ -1300,14 +1388,31 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
     changeStatus("");
   }
 
-  const statusChips: { value: StatusFilter; label: string; tone: "success" | "warning" | "danger" | "neutral" | "accent" }[] = [
-    { value: "CONFIRMED", label: t.status.CONFIRMED, tone: "success" },
-    { value: "COMPLETED", label: t.status.COMPLETED, tone: "success" },
-    { value: "CANCELED_OR_ABSENT", label: copy.canceled, tone: "danger" },
-    ...(canManagePayments
-      ? [{ value: "awaitingClosure" as const, label: copy.awaitingClosure, tone: "warning" as const }]
-      : []),
-  ];
+  const statusChips: {
+    value: StatusFilter;
+    label: string;
+    count: number;
+    tone: "success" | "warning" | "danger" | "neutral" | "accent";
+    requiresAttention?: boolean;
+  }[] = useMemo(
+    () => [
+      { value: "CONFIRMED", label: t.status.CONFIRMED, count: statusChipCounts.confirmed, tone: "success" },
+      { value: "COMPLETED", label: t.status.COMPLETED, count: statusChipCounts.completed, tone: "success" },
+      { value: "CANCELED_OR_ABSENT", label: copy.canceled, count: statusChipCounts.canceled, tone: "danger" },
+      ...(canManagePayments
+        ? [
+            {
+              value: "awaitingClosure" as const,
+              label: copy.awaitingClosure,
+              count: statusChipCounts.awaitingClosure,
+              tone: "warning" as const,
+              requiresAttention: statusChipCounts.awaitingClosure > 0,
+            },
+          ]
+        : []),
+    ],
+    [canManagePayments, copy.awaitingClosure, copy.canceled, statusChipCounts, t.status.COMPLETED, t.status.CONFIRMED],
+  );
 
   const sidebar = (
     <div className="divide-y divide-border-subtle">
@@ -1433,23 +1538,49 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
         )}
 
         <div className="space-y-1.5">
-          <p className="text-xs font-medium text-ink-muted">{copy.status}</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-ink-muted">{copy.status}</p>
+            {(status !== "" || viewingPastPending) && (
+              <button
+                type="button"
+                onClick={() => {
+                  changeStatus("");
+                  setViewingPastPending(false);
+                }}
+                className="cursor-pointer text-xs font-medium text-accent hover:underline"
+              >
+                {locale === "es" ? "Limpiar" : "Limpar"}
+              </button>
+            )}
+          </div>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label={copy.status}>
             {statusChips.map((chip) => {
-              const active = status === chip.value;
+              const active = !viewingPastPending && status === chip.value;
+              const attention = Boolean(chip.requiresAttention);
               return (
                 <button
                   key={chip.value}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => changeStatus(active ? "" : chip.value)}
-                  className={`inline-flex min-h-9 cursor-pointer items-center rounded-full border px-2.5 py-1 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
+                  onClick={() => {
+                    setViewingPastPending(false);
+                    changeStatus(active ? "" : chip.value);
+                  }}
+                  className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
                     active
                       ? "border-accent bg-accent-soft font-semibold text-ink"
-                      : "border-border-subtle bg-surface text-ink-secondary hover:border-border-strong hover:text-ink"
+                      : attention
+                        ? "animate-pulse border-amber-500/70 bg-amber-500/15 font-semibold text-amber-800 shadow-[0_0_0_1px_rgba(245,158,11,0.25)] hover:bg-amber-500/20 dark:text-amber-300"
+                        : "border-border-subtle bg-surface text-ink-secondary hover:border-border-strong hover:text-ink"
                   }`}
                 >
-                  <StatusDot tone={chip.tone} label={chip.label} />
+                  <StatusDot tone={chip.tone} label={`${chip.label} (${chip.count})`} />
+                  {attention && (
+                    <span
+                      aria-hidden="true"
+                      className="size-1.5 shrink-0 rounded-full bg-amber-500"
+                    />
+                  )}
                 </button>
               );
             })}
@@ -1612,82 +1743,64 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
           </div>
         </div>
 
-        {/* Barra de alerta contextual para atendimentos pendentes de conclusão ou pagamento no período */}
-        {!main.loading && (visiblePendingCompletionCount > 0 || visiblePendingPaymentCount > 0) && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="flex shrink-0 flex-wrap items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-ink"
-          >
-            {visiblePendingCompletionCount > 0 && (
-              <div className="flex flex-1 min-w-[220px] items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 font-medium">
-                  <span aria-hidden="true">⏰</span>
-                  <span>
-                    {locale === "es"
-                      ? `${visiblePendingCompletionCount} atención(es) ya finalizaron su horario y esperan conclusión`
-                      : `${visiblePendingCompletionCount} atendimento(s) já encerraram o horário e aguardam conclusão`}
-                  </span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    changeStatus(status === "readyToComplete" ? "" : "readyToComplete")
-                  }
-                  className={`shrink-0 cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
-                    status === "readyToComplete"
-                      ? "border-amber-600 bg-amber-600 text-white"
-                      : "border-amber-500/40 bg-surface text-amber-800 hover:bg-amber-500/15 dark:text-amber-300"
-                  }`}
-                >
-                  {status === "readyToComplete"
-                    ? locale === "es"
-                      ? "Ver todos"
-                      : "Ver todos"
-                    : locale === "es"
-                      ? "Revisar"
-                      : "Revisar"}
-                </button>
-              </div>
-            )}
-            {visiblePendingCompletionCount > 0 && visiblePendingPaymentCount > 0 && (
-              <span className="hidden h-4 w-px bg-border-strong sm:inline-block" aria-hidden="true" />
-            )}
-            {visiblePendingPaymentCount > 0 && (
-              <div className="flex flex-1 min-w-[220px] items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 font-medium">
-                  <span aria-hidden="true">💰</span>
-                  <span>
-                    {locale === "es"
-                      ? `${visiblePendingPaymentCount} atención(es) concluida(s) con pago pendiente`
-                      : `${visiblePendingPaymentCount} atendimento(s) concluído(s) com pagamento pendente`}
-                  </span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    changeStatus(status === "unpaidCompleted" ? "" : "unpaidCompleted")
-                  }
-                  className={`shrink-0 cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
-                    status === "unpaidCompleted"
-                      ? "border-emerald-600 bg-emerald-600 text-white"
-                      : "border-emerald-500/40 bg-surface text-emerald-800 hover:bg-emerald-500/15 dark:text-emerald-300"
-                  }`}
-                >
-                  {status === "unpaidCompleted"
-                    ? locale === "es"
-                      ? "Ver todos"
-                      : "Ver todos"
-                    : locale === "es"
-                      ? "Filtrar"
-                      : "Filtrar"}
-                </button>
-              </div>
-            )}
+        {(status !== "" || viewingPastPending) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent/30 bg-accent-soft/60 px-3.5 py-2 text-xs text-ink">
+            <div className="flex items-center gap-2 font-medium">
+              <span>
+                {viewingPastPending
+                  ? locale === "es"
+                    ? `⏰ Pendientes de días anteriores (${pastPendingAppointments.length})`
+                    : `⏰ Pendências de dias anteriores (${pastPendingAppointments.length})`
+                  : locale === "es"
+                    ? `Mostrando solo: ${statusChips.find((c) => c.value === status)?.label ?? status} (${shown.length})`
+                    : `Exibindo somente: ${statusChips.find((c) => c.value === status)?.label ?? status} (${shown.length})`}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                changeStatus("");
+                setViewingPastPending(false);
+              }}
+              className="cursor-pointer rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-xs font-semibold text-ink transition-colors hover:border-border-strong"
+            >
+              {locale === "es" ? "Limpiar filtro y ver todos" : "Limpar filtro e ver todos"}
+            </button>
           </div>
         )}
 
-        {main.error ? <div className="rounded-xl border border-border-subtle bg-surface p-5 text-sm text-ink-secondary" role="alert">{t.errors.networkDescription}</div>
+        {viewingPastPending ? (
+          <div className="min-h-0 flex-1 space-y-4 overflow-auto overscroll-contain">
+            {pastPendingAppointments.length === 0 ? (
+              <div className="rounded-xl border border-border-subtle bg-surface p-5 text-sm text-ink-secondary">
+                {locale === "es"
+                  ? "No hay citas pendientes de días anteriores."
+                  : "Nenhuma pendência de dias anteriores encontrada."}
+              </div>
+            ) : (
+              Array.from(pastPendingByDay).map(([day, rows]) => (
+                <section key={day} className="space-y-2">
+                  <h4 className="text-sm font-semibold text-ink first-letter:uppercase">
+                    {formatAgendaDay(day, locale, {
+                      weekday: "long",
+                      day: "numeric",
+                      month: "long",
+                    })}
+                  </h4>
+                  <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+                    {rows.map((row) => (
+                      <AgendaCard
+                        key={row.id}
+                        {...itemProps(row)}
+                        onDetails={() => openAppointmentDetails(row)}
+                      />
+                    ))}
+                  </div>
+                </section>
+              ))
+            )}
+          </div>
+        ) : main.error ? <div className="rounded-xl border border-border-subtle bg-surface p-5 text-sm text-ink-secondary" role="alert">{t.errors.networkDescription}</div>
           : view === "list" ? <div className="min-h-0 space-y-4 overflow-auto overscroll-contain">
             {main.loading || (status === "unpaidCompleted" && paymentLoading) ? <p className="rounded-xl bg-surface p-4 text-sm text-ink-secondary" role="status">{t.common.loading}</p>
               : status === "unpaidCompleted" && paymentError ? null
@@ -1762,13 +1875,36 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
               </p>
             ) : <AgendaTimeGrid days={range.days} dayPeople={view === "day" ? selectedPeople : undefined} company={company} selected={focus} today={today} now={now} byDay={rowsByDay} slotInterval={settings.agendaInterval}
               workSchedules={workSchedules?.people === selectedPeople ? workSchedules.slots : []}
-              appointments={main.rows} blocks={blocks} blocksReady={!schedule.loading && !schedule.error && !main.loading && !main.error} staff={staff}
+              appointments={status ? shown : main.rows} blocks={blocks} blocksReady={!schedule.loading && !schedule.error && !main.loading && !main.error} staff={staff}
               payments={displayedPayments} firstVisitClientIds={firstVisitClientIds}
               isOwner={isOwner} onSelect={(date) => { navigate(date); setView("day"); }} renderBlock={(row, compact) => renderEvent(row, compact, true, view === "week" ? "week" : "day")}
               onRescheduleDrop={handleRescheduleDrop} onRescheduleConflict={() => toast.warning(copy.professionalAlreadyBooked)}
               collaboratorId={gridPersonId} onEmptySlotSelect={handleEmptySlotSelect}
               onCascadeDelay={isOwner ? (person, delayMinutes) => setCascadeDelayConfirm({ person, delayMinutes }) : undefined}
               onEmergencyAbsence={isOwner ? (person) => setEmergencyConfirm({ person, reason: "" }) : undefined}
+              onBlockSchedule={isOwner ? (person) => setEditor({ mode: "new", initialTab: "block", personId: person.id, date: focus }) : undefined}
+              onDeleteBlock={
+                isOwner
+                  ? async (block, person) => {
+                      setOperationsBusy(true);
+                      try {
+                        await apiRequest<void>(`/schedule-blocks/${encodeURIComponent(block.id)}`, {
+                          method: "DELETE",
+                        });
+                        toast.success(`Bloqueio de ${person.name} removido com sucesso!`);
+                        setRefresh((count) => count + 1);
+                      } catch (err) {
+                        toast.error(
+                          err instanceof ApiError && err.message
+                            ? err.message
+                            : "Não foi possível remover o bloqueio.",
+                        );
+                      } finally {
+                        setOperationsBusy(false);
+                      }
+                    }
+                  : undefined
+              }
               operationsBusy={operationsBusy} />}
       </section>
     </div>
@@ -2194,5 +2330,58 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
         if (receipt.closingOrder) setRefresh((value) => value + 1);
       },
     })}
+    {canManagePayments &&
+      !pastPendingModalDismissed &&
+      !viewingPastPending &&
+      pastPendingAppointments.length > 0 && (
+        <div
+          role="dialog"
+          aria-live="polite"
+          aria-label={
+            locale === "es"
+              ? "Pendientes de días anteriores"
+              : "Pendências de dias anteriores"
+          }
+          className="fixed right-4 bottom-4 z-40 w-[calc(100vw-2rem)] max-w-sm rounded-2xl border border-amber-500/40 bg-surface p-4 shadow-xl"
+        >
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 text-xl leading-none" aria-hidden="true">
+              ⏰
+            </span>
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="text-sm font-semibold text-ink">
+                {locale === "es"
+                  ? `Tienes ${pastPendingAppointments.length} pendiente(s) de días anteriores`
+                  : `Você tem ${pastPendingAppointments.length} pendência(s) de dias anteriores`}
+              </p>
+              <p className="text-xs text-ink-secondary">
+                {locale === "es"
+                  ? "Hay citas pasadas pendientes de cierre o pago."
+                  : "Existem atendimentos de datas passadas aguardando fechamento ou pagamento."}
+              </p>
+              <div className="flex flex-wrap items-center gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPastPendingModalDismissed(true);
+                    setViewingPastPending(true);
+                    changeStatus("");
+                  }}
+                  className="cursor-pointer rounded-xl bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink transition-colors hover:bg-accent-hover"
+                >
+                  {locale === "es" ? "Ver pendientes" : "Ver pendências"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPastPendingModalDismissed(true)}
+                  className="cursor-pointer rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs font-medium text-ink-secondary hover:text-ink"
+                >
+                  {locale === "es" ? "Ahora no" : "Agora não"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
   </div>;
 }

@@ -10,7 +10,7 @@ import {
   Loader2,
   RefreshCw,
   RotateCcw,
-  Sparkles,
+  MessageSquareText,
   UserCheck,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -632,7 +632,7 @@ export default function RestoreAppointmentsPage() {
               ) : (
                 suggestedDate && (
                   <p className="flex items-center gap-1.5 text-[11px] text-accent">
-                    <Sparkles size={12} />
+                    <MessageSquareText size={12} />
                     {copy.suggestedNextDate(suggestedDate)}
                   </p>
                 )

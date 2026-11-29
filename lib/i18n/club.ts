@@ -84,7 +84,9 @@ const spanish = {
   "Não foi possível carregar os clientes.": "No se pudieron cargar los clientes.",
   "Vinculando…": "Vinculando…",
   "Vincular e liberar checkout": "Vincular y habilitar checkout",
-  "Vincular e gerar Pix": "Vincular y generar Pix"
+  "Vincular e gerar Pix": "Vincular y generar Pix",
+  "Permitir múltiplos agendamentos para dependentes": "Permitir múltiples citas para dependientes",
+  "Libera um segundo agendamento no mesmo dia para dependentes (ex: Combo Pai & Filho) exigindo o nome do dependente.": "Permite una segunda cita en el mismo día para dependientes (ej.: Combo Padre e Hijo) exigiendo el nombre del dependiente."
 };
 
 export function clubLabel(locale: Locale) {

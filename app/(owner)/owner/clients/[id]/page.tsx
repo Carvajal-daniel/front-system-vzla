@@ -21,7 +21,7 @@ import {
   Plus,
   Save,
   ShieldAlert,
-  Sparkles,
+  MessageSquareText,
   Trash2,
   User,
   UserCheck,
@@ -530,7 +530,7 @@ export default function ClientProfilePage({
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h3 className="text-sm font-bold text-ink flex items-center gap-2">
-                  <Sparkles size={16} className="text-amber-500" />
+                  <MessageSquareText size={16} className="text-amber-500" />
                   Cartela de Fidelidade — {program.name}
                 </h3>
                 <p className="text-xs text-ink-muted">

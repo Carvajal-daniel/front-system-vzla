@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ChevronLeft, ChevronRight, HelpCircle, LockKeyhole, Plus, TriangleAlert } from "lucide-react";
 import {
@@ -228,7 +228,7 @@ interface DragState {
   pointerY: number;
 }
 
-export function AgendaTimeGrid({
+export const AgendaTimeGrid = memo(function AgendaTimeGrid({
   days,
   dayPeople,
   selected,
@@ -253,6 +253,8 @@ export function AgendaTimeGrid({
   onEmptySlotSelect,
   onCascadeDelay,
   onEmergencyAbsence,
+  onBlockSchedule,
+  onDeleteBlock,
   operationsBusy = false,
 }: {
   days: string[];
@@ -279,6 +281,8 @@ export function AgendaTimeGrid({
   onEmptySlotSelect?: (date: string, startMinute: number, endMinute?: number, personId?: string) => void;
   onCascadeDelay?: (person: AgendaPerson, delayMinutes: CascadeDelayMinutes) => void;
   onEmergencyAbsence?: (person: AgendaPerson) => void;
+  onBlockSchedule?: (person: AgendaPerson) => void;
+  onDeleteBlock?: (block: ScheduleBlock, person: AgendaPerson) => Promise<void> | void;
   operationsBusy?: boolean;
 }) {
   const { locale } = useLocale();
@@ -361,18 +365,60 @@ export function AgendaTimeGrid({
   const columnSpecs = dayPeople
     ? dayPeople.map((person) => ({ key: person.id, day: selected, person }))
     : days.map((day) => ({ key: day, day, person: undefined }));
+  const nowInstant = now || Date.now();
   const columns = columnSpecs.map(({ key, day, person }) => {
     const dayAppointments = byDay.get(day) ?? [];
     const columnBlocks = Array.isArray(blocks) ? blocks : [];
+    const filteredBlocks = person
+      ? columnBlocks.filter((row) => !row.collaboratorId || row.collaboratorId === person.id)
+      : columnBlocks.filter((row) => !row.collaboratorId || (Boolean(collaboratorId) && row.collaboratorId === collaboratorId));
     const rows = person
-      ? [...dayAppointments.filter((row) => row.collaboratorId === person.id),
-        ...columnBlocks.filter((row) => !row.collaboratorId || row.collaboratorId === person.id)]
-      : [...dayAppointments, ...columnBlocks];
-    return { key, day, person, personId: person?.id ?? collaboratorId, ...companyDay(company, day), events: layoutDay(rows, day, clock) };
+      ? [...dayAppointments.filter((row) => row.collaboratorId === person.id), ...filteredBlocks]
+      : [...dayAppointments, ...filteredBlocks];
+
+    const dayInfo = companyDay(company, day);
+    // Identifica bloqueio individual ativo cobrindo o horário atual (se hoje) ou o expediente do dia selecionado.
+    let activeBlock: ScheduleBlock | null = null;
+    if (person) {
+      const dayStartMs = Date.parse(localDayMinuteToUtcIso(day, 0, company.timezone));
+      const dayEndMs = dayStartMs + 24 * 60 * 60 * 1000;
+      const personDayBlocks = columnBlocks.filter((row) => {
+        if (row.collaboratorId !== person.id) return false;
+        const bStart = Date.parse(row.startsAt);
+        const bEnd = Date.parse(row.endsAt);
+        return bStart < dayEndMs && bEnd > dayStartMs;
+      });
+      if (day === today) {
+        activeBlock =
+          personDayBlocks.find((row) => Date.parse(row.startsAt) <= nowInstant && Date.parse(row.endsAt) > nowInstant) ??
+          personDayBlocks.find((row) => {
+            const bStart = Date.parse(row.startsAt);
+            const bEnd = Date.parse(row.endsAt);
+            return bEnd - bStart >= 6 * 60 * 60 * 1000 && bEnd > nowInstant;
+          }) ??
+          null;
+      } else {
+        activeBlock =
+          personDayBlocks.find((row) => Date.parse(row.endsAt) - Date.parse(row.startsAt) >= 6 * 60 * 60 * 1000) ??
+          null;
+      }
+    }
+
+    return {
+      key,
+      day,
+      person,
+      personId: person?.id ?? collaboratorId,
+      activeBlock,
+      ...dayInfo,
+      events: layoutDay(rows, day, clock),
+    };
   });
   const defaultHours = { start: 8 * 60, end: 19 * 60 };
+  // Bloqueios de dia inteiro (00:00-23:59) de um profissional não devem esticar o range de horas da grade inteira
+  // nem pintar fora do expediente nas colunas dos demais profissionais.
   const intervals = columns.flatMap(({ closed, shifts, events }) => [
-    ...events,
+    ...events.filter(({ row }) => "serviceId" in row),
     ...(!closed ? shifts.length ? shifts.map(({ start, end }) => ({ start: parseGridMinute(start), end: parseGridMinute(end) })) : [defaultHours] : []),
   ]);
   for (const schedule of workSchedules) {
@@ -590,16 +636,26 @@ export function AgendaTimeGrid({
     <div style={{ minWidth: innerMinWidth }}>
       <div className="sticky top-0 z-20 grid border-b border-border-subtle bg-surface" style={gridStyle}>
         <div data-agenda-gutter aria-hidden="true" className="sticky left-0 z-30 border-r border-border-subtle bg-surface" />
-        {columns.map(({ key, day, closed, person }) => person ? (
-          <div key={key} className="snap-start flex min-w-0 items-center gap-2 overflow-hidden border-l border-border-subtle px-2.5 py-2">
+        {columns.map(({ key, day, closed, person, activeBlock }) => person ? (
+          <div
+            key={key}
+            className={`snap-start flex min-w-0 items-center gap-2 overflow-hidden border-l border-border-subtle px-2.5 py-2 ${
+              activeBlock ? "bg-rose-500/8 dark:bg-rose-950/30" : ""
+            }`}
+          >
             <ProfessionalAvatar person={person} className="size-7" />
             <span className="min-w-0 flex-1 truncate text-xs font-semibold text-ink" title={person.name}>{person.name}</span>
             {isOwner && onCascadeDelay && onEmergencyAbsence && (
               <BarberOperationsMenu
                 person={person}
                 disabled={operationsBusy}
+                activeBlock={activeBlock}
+                timezone={company.timezone}
+                locale={locale}
                 onCascadeDelay={onCascadeDelay}
                 onEmergencyAbsence={onEmergencyAbsence}
+                onBlockSchedule={onBlockSchedule}
+                onDeleteBlock={onDeleteBlock}
               />
             )}
           </div>
@@ -790,25 +846,34 @@ export function AgendaTimeGrid({
                 <>
                   {visibleEvents.map(({ row, start, end, lane, width }) => {
                     const effectiveWidth = isWeekView ? Math.max(width, 50) : width;
+                    if (!("serviceId" in row)) {
+                      const clampedStart = Math.max(start, starts);
+                      const clampedEnd = Math.min(end, ends);
+                      if (clampedEnd <= clampedStart) return null;
+                      const blockPosition = {
+                        top: (clampedStart - starts) * pixelsPerMinute,
+                        height: (clampedEnd - clampedStart) * pixelsPerMinute,
+                        left: `${lane * effectiveWidth}%`,
+                        width: `${effectiveWidth}%`,
+                      };
+                      const name = row.collaboratorId ? staff.get(row.collaboratorId)?.name ?? copy.professional : copy.blockedCompany;
+                      const time = `${formatTimeInTimezone(row.startsAt, company.timezone, locale)} – ${formatTimeInTimezone(row.endsAt, company.timezone, locale)}`;
+                      const reason = row.reason?.trim() || copy.noBlockReason;
+                      return <div key={row.id} data-agenda-schedule-block={row.id} className="absolute z-10 px-0.5" style={blockPosition}>
+                        <div title={`${name} · ${time} · ${reason}`} aria-label={`${name} · ${time} · ${reason}`} role="group"
+                          className="h-full cursor-not-allowed overflow-hidden rounded-md border border-rose-500/40 bg-rose-500/12 px-2 py-1 text-xs leading-tight text-rose-900 dark:border-rose-500/35 dark:bg-rose-950/40 dark:text-rose-200">
+                          <span className="flex items-center gap-1 font-semibold"><LockKeyhole size={12} className="shrink-0" aria-hidden="true" /><span className="truncate">{name}</span></span>
+                          <span className="block truncate tabular-nums opacity-85">{time}</span>
+                          <span className="block truncate opacity-90">{reason}</span>
+                        </div>
+                      </div>;
+                    }
                     const position = {
                       top: (start - starts) * pixelsPerMinute,
                       height: (end - start) * pixelsPerMinute,
                       left: `${lane * effectiveWidth}%`,
                       width: `${effectiveWidth}%`,
                     };
-                    if (!("serviceId" in row)) {
-                      const name = row.collaboratorId ? staff.get(row.collaboratorId)?.name ?? copy.professional : copy.blockedCompany;
-                      const time = `${formatTimeInTimezone(row.startsAt, company.timezone, locale)} – ${formatTimeInTimezone(row.endsAt, company.timezone, locale)}`;
-                      const reason = row.reason?.trim() || copy.noBlockReason;
-                      return <div key={row.id} data-agenda-schedule-block={row.id} className="absolute z-10 px-0.5" style={position}>
-                        <div title={`${name} · ${time} · ${reason}`} aria-label={`${name} · ${time} · ${reason}`} role="group"
-                          className="h-full cursor-not-allowed overflow-hidden rounded-md border border-border-strong bg-subtle px-2 py-1 text-xs leading-tight text-ink-secondary">
-                          <span className="flex items-center gap-1 font-semibold text-ink"><LockKeyhole size={12} className="shrink-0" aria-hidden="true" /><span className="truncate">{name}</span></span>
-                          <span className="block truncate tabular-nums">{time}</span>
-                          <span className="block truncate">{reason}</span>
-                        </div>
-                      </div>;
-                    }
                     const isBeingDragged = dragState?.appointment.id === row.id;
                     const isTerminalStatus =
                       row.status === "COMPLETED" ||
@@ -922,7 +987,7 @@ export function AgendaTimeGrid({
       </div>
     )}
   </div>;
-}
+});
 
 export function agendaRangeLabel(day: string, days: string[], monthOnly: boolean, locale: string) {
   if (monthOnly) return formatAgendaDay(day, locale, { month: "long", year: "numeric" });

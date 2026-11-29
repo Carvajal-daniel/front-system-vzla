@@ -110,9 +110,11 @@ export interface CreateScheduleBlockPayload {
   startsAt: string;
   endsAt: string;
   reason?: string | null;
+  notifyClientsViaWhatsApp?: boolean;
 }
 
 export interface CreateScheduleBlockResponse {
   block: ScheduleBlock;
   affectedAppointments: AffectedAppointment[];
+  whatsappNotificationsDispatched?: boolean;
 }

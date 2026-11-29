@@ -12,7 +12,7 @@ import {
   QrCode,
   Receipt,
   ShieldCheck,
-  Sparkles,
+  MessageSquareText,
   Users,
   X,
 } from "lucide-react";
@@ -295,8 +295,8 @@ export default function MeuPlanoPage() {
         <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs space-y-2.5">
           <div className="flex items-center justify-between text-xs">
             <span className="flex items-center gap-1.5 font-semibold text-ink-muted">
-              <Sparkles className="size-3.5" />
-              Sessões de IA ({overview.usage.periodMonth})
+              <MessageSquareText className="size-3.5" />
+              Atendimentos automáticos ({overview.usage.periodMonth})
             </span>
             <span className="font-bold tabular-nums text-ink">
               {aiUsed}/{aiLimit}
@@ -403,7 +403,7 @@ export default function MeuPlanoPage() {
                   </li>
                   <li className="flex items-center gap-2">
                     <Check className="size-3.5 shrink-0 text-emerald-500" />
-                    {plan.aiSessionsLimit.toLocaleString("pt-BR")} sessões de IA / mês
+                    {plan.aiSessionsLimit.toLocaleString("pt-BR")} atendimentos automáticos / mês
                   </li>
                   <li className="flex items-center gap-2">
                     <Check className="size-3.5 shrink-0 text-emerald-500" />
@@ -421,7 +421,7 @@ export default function MeuPlanoPage() {
                     <Check className="size-3.5 shrink-0 text-emerald-500" />
                     Fidelidade{" "}
                     {plan.loyaltyLevel === "FULL"
-                      ? "Completa (+ WhatsApp IA automático)"
+                      ? "Completa (+ WhatsApp automático)"
                       : "Básica (Painel + Comanda)"}
                   </li>
                   <li className="flex items-center gap-2">

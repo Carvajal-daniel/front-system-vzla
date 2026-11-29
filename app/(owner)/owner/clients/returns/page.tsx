@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   CalendarClock,
+  CheckCircle2,
   Clock,
   ExternalLink,
   Loader2,
@@ -11,12 +12,19 @@ import {
   RefreshCw,
   Repeat,
   Search,
-  Sparkles,
+  MessageSquareText,
+  XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatDateTimeInTimezone, formatPriceFromCents } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { sendInternalWhatsApp } from "@/lib/internal-whatsapp";
+import {
+  listClientReturns,
+  sendClientReturnReminder,
+  updateClientReturn,
+  type ClientReturnSchedule,
+} from "@/lib/client-returns";
 import { useSession } from "@/components/ui/auth-guard";
 import { SensitiveValue } from "@/components/ui/sensitive-value";
 import { useClients } from "@/lib/use-clients";
@@ -29,6 +37,65 @@ export default function ClientReturnsPage() {
   const companyId = session.company.id;
 
   const { clients, loading, refresh } = useClients(companyId);
+
+  const [scheduledReturns, setScheduledReturns] = useState<ClientReturnSchedule[]>([]);
+  const [dueSoonCount, setDueSoonCount] = useState(0);
+  const [loadingScheduled, setLoadingScheduled] = useState(true);
+  const [busyReturnId, setBusyReturnId] = useState<string | null>(null);
+
+  const loadScheduledReturns = useCallback(async () => {
+    setLoadingScheduled(true);
+    try {
+      const res = await listClientReturns();
+      setScheduledReturns(res.returns ?? []);
+      setDueSoonCount(res.dueSoonCount ?? 0);
+    } catch {
+      // Falha silenciosa para manter a lista heurística acessível
+    } finally {
+      setLoadingScheduled(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadScheduledReturns();
+  }, [loadScheduledReturns]);
+
+  const handleManualReturnReminder = async (item: ClientReturnSchedule) => {
+    setBusyReturnId(item.id);
+    try {
+      await sendClientReturnReminder(item.id);
+      toast.success(`Lembrete de retorno enviado para ${item.clientName}!`);
+      await loadScheduledReturns();
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "Não foi possível enviar o lembrete via WhatsApp.",
+      );
+    } finally {
+      setBusyReturnId(null);
+    }
+  };
+
+  const handleUpdateReturnStatus = async (
+    item: ClientReturnSchedule,
+    nextStatus: "COMPLETED" | "CANCELED",
+  ) => {
+    setBusyReturnId(item.id);
+    try {
+      await updateClientReturn(item.id, { status: nextStatus });
+      toast.success(
+        nextStatus === "COMPLETED"
+          ? "Retorno marcado como concluído!"
+          : "Retorno cancelado.",
+      );
+      await loadScheduledReturns();
+    } catch {
+      toast.error("Não foi possível atualizar o status do retorno.");
+    } finally {
+      setBusyReturnId(null);
+    }
+  };
 
   const [minDays, setMinDays] = useState<number>(15);
   const [maxDays, setMaxDays] = useState<number>(30);
@@ -107,15 +174,155 @@ export default function ClientReturnsPage() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => void refresh()}
-            disabled={loading}
+            onClick={() => {
+              void refresh();
+              void loadScheduledReturns();
+            }}
+            disabled={loading || loadingScheduled}
             className="grid size-9 place-items-center rounded-xl border border-border-subtle bg-surface text-ink-secondary hover:text-ink disabled:opacity-50 transition-colors"
             title="Atualizar lista"
           >
-            <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+            <RefreshCw size={14} className={loading || loadingScheduled ? "animate-spin" : ""} />
           </button>
         </div>
       </div>
+
+      {/* Retornos Programados no Fechamento */}
+      <section className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-base font-bold text-ink flex items-center gap-2">
+              <CalendarClock className="size-4 text-accent" />
+              Retornos Programados / Próximas Sessões
+              {dueSoonCount > 0 && (
+                <span className="inline-flex items-center rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold text-accent-ink tabular-nums">
+                  {dueSoonCount} próximo(s)
+                </span>
+              )}
+            </h3>
+            <p className="text-xs text-ink-muted mt-0.5">
+              Retornos cadastrados ao finalizar atendimentos ou fechar comandas (pré-agendados ou com lembrete automático via WhatsApp).
+            </p>
+          </div>
+        </div>
+
+        {loadingScheduled ? (
+          <div className="flex items-center gap-2 py-4 text-xs text-ink-muted">
+            <Loader2 className="size-4 animate-spin" />
+            Carregando retornos programados...
+          </div>
+        ) : scheduledReturns.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-border-subtle p-4 text-xs text-ink-muted">
+            Nenhum retorno programado ainda. Ative o switch{" "}
+            <strong className="text-ink">&quot;Programar retorno / próxima sessão?&quot;</strong>{" "}
+            ao fechar uma comanda ou finalizar um atendimento.
+          </p>
+        ) : (
+          <div className="divide-y divide-border-subtle">
+            {scheduledReturns.map((item) => {
+              const isBusy = busyReturnId === item.id;
+              const statusLabel =
+                item.status === "PREBOOKED"
+                  ? "Pré-agendado"
+                  : item.status === "REMINDED"
+                    ? "Lembrete enviado"
+                    : item.status === "COMPLETED"
+                      ? "Concluído"
+                      : item.status === "CANCELED"
+                        ? "Cancelado"
+                        : "Lembrete agendado";
+              const statusClass =
+                item.status === "PREBOOKED" || item.status === "COMPLETED"
+                  ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                  : item.status === "REMINDED"
+                    ? "bg-sky-500/10 text-sky-700 dark:text-sky-300"
+                    : item.status === "CANCELED"
+                      ? "bg-rose-500/10 text-rose-700 dark:text-rose-300"
+                      : "bg-amber-500/10 text-amber-700 dark:text-amber-300";
+              const [y, m, d] = item.targetDate.split("-");
+              const formattedTarget = y && m && d ? `${d}/${m}/${y}` : item.targetDate;
+
+              return (
+                <div
+                  key={item.id}
+                  className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-sm text-ink">
+                        {item.clientName}
+                      </span>
+                      <span
+                        className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${statusClass}`}
+                      >
+                        {statusLabel}
+                      </span>
+                    </div>
+                    <p className="text-xs text-ink-secondary">
+                      {item.serviceName}
+                      {item.collaboratorName ? ` · ${item.collaboratorName}` : ""} ·{" "}
+                      <strong className="text-ink">
+                        {formattedTarget}
+                        {item.preferredTime ? ` às ${item.preferredTime}` : ""}
+                      </strong>
+                    </p>
+                    {item.notes && (
+                      <p className="text-xs text-ink-secondary bg-subtle/50 rounded-lg px-2.5 py-1.5 border border-border-subtle">
+                        <span className="font-semibold text-ink">Observação:</span>{" "}
+                        {item.notes}
+                      </p>
+                    )}
+                    {item.fallbackReason && (
+                      <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                        Convertido para lembrete: {item.fallbackReason}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {item.status !== "CANCELED" && item.status !== "COMPLETED" && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleManualReturnReminder(item)}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                        >
+                          {isBusy ? (
+                            <Loader2 size={13} className="animate-spin" />
+                          ) : (
+                            <MessageCircle size={13} />
+                          )}
+                          Enviar lembrete
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleUpdateReturnStatus(item, "COMPLETED")}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-border-subtle bg-surface px-2.5 py-1.5 text-xs font-medium text-ink-secondary hover:text-ink disabled:opacity-50"
+                          title="Marcar como concluído"
+                        >
+                          <CheckCircle2 size={13} />
+                          Concluir
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleUpdateReturnStatus(item, "CANCELED")}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-border-subtle bg-surface px-2.5 py-1.5 text-xs font-medium text-ink-secondary hover:text-rose-600 disabled:opacity-50"
+                          title="Cancelar retorno"
+                        >
+                          <XCircle size={13} />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       {/* 3 KPIs */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -229,7 +436,7 @@ export default function ClientReturnsPage() {
               <tbody className="divide-y divide-border-subtle/50">
                 {returnClients.map((client) => {
                   const phoneDigits = client.phone.replace(/\D/g, "");
-                  const returnText = `Olá ${client.name}! Já se passaram ${client.daysAgo} dias desde o seu último atendimento de ${client.lastService} no ${session.company.companyName}. ✨\n\nQue tal garantir seu horário para a manutenção e retoque nesta semana? Vamos reservar sua vaga?`;
+                  const returnText = `Olá ${client.name}! Já se passaram ${client.daysAgo} dias desde o seu último atendimento de ${client.lastService} no ${session.company.companyName}. \n\nQue tal garantir seu horário para a manutenção e retoque nesta semana? Vamos reservar sua vaga?`;
                   const lastVisitDate = formatDateTimeInTimezone(
                     client.lastVisitAt!,
                     timezone,

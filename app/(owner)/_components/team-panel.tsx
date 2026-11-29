@@ -12,7 +12,7 @@ import {
   Plus,
   Search,
   SlidersHorizontal,
-  Sparkles,
+  MessageSquareText,
   Star,
   TrendingUp,
   Trophy,
@@ -261,7 +261,7 @@ export function TeamPanel() {
             href="/owner/meu-plano"
             className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-xs font-bold text-accent-ink hover:bg-accent-hover transition-colors shrink-0"
           >
-            <Sparkles size={13} />
+            <MessageSquareText size={13} />
             <span>Fazer upgrade</span>
           </Link>
         </div>

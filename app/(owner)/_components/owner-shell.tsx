@@ -12,6 +12,7 @@ import {
   type WhatsAppConnectionUpdatedDetail,
 } from "@/lib/whatsapp-connection";
 import { whatsappInboxApi } from "@/lib/whatsapp-inbox";
+import { listClientReturns } from "@/lib/client-returns";
 import { Popover } from "@base-ui/react/popover";
 
 import type { ReactNode } from "react";
@@ -36,7 +37,7 @@ import {
   Settings,
   Sun,
   Moon,
-  Sparkles,
+  MessageSquareText,
   UserPlus,
   Users,
   Wallet,
@@ -294,6 +295,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
   const [whatsappLoading, setWhatsappLoading] = useState(true);
   const [whatsappRefresh, setWhatsappRefresh] = useState(0);
   const [whatsappUnreadCount, setWhatsappUnreadCount] = useState(0);
+  const [returnsDueCount, setReturnsDueCount] = useState(0);
 
   const isAgendaPage =
     pathname === "/owner/appointments" || pathname === "/owner/agenda";
@@ -360,13 +362,21 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
         return;
       }
       try {
-        const res = await whatsappInboxApi.listConversations();
+        const [res, returnsRes] = await Promise.all([
+          whatsappInboxApi.listConversations().catch(() => null),
+          listClientReturns().catch(() => null),
+        ]);
         if (!active) return;
-        const totalUnread = (res.conversations ?? []).reduce(
-          (sum, conv) => sum + (conv.unreadCount > 0 ? conv.unreadCount : 0),
-          0,
-        );
-        setWhatsappUnreadCount(totalUnread);
+        if (res) {
+          const totalUnread = (res.conversations ?? []).reduce(
+            (sum, conv) => sum + (conv.unreadCount > 0 ? conv.unreadCount : 0),
+            0,
+          );
+          setWhatsappUnreadCount(totalUnread);
+        }
+        if (returnsRes) {
+          setReturnsDueCount(returnsRes.dueSoonCount ?? 0);
+        }
       } catch {
         // Falha silenciosa para não impactar a navegação global
       }
@@ -416,7 +426,8 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
         key: string;
         label: string;
         icon: typeof CalendarDays;
-        items: Array<{ href?: string; label: string }>;
+        badge?: number;
+        items: Array<{ href?: string; label: string; badge?: number }>;
       }
     | {
         kind: "link";
@@ -424,6 +435,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
         href: string;
         label: string;
         icon: typeof CalendarDays;
+        badge?: number;
       };
 
   const navSections: Array<{
@@ -452,11 +464,12 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
           key: "clients",
           label: product.clients,
           icon: Users,
+          badge: returnsDueCount,
           items: [
             { href: "/owner/clients", label: product.clientBase },
             { href: "/owner/clients/churn", label: product.inactiveClients },
             { href: "/owner/clients/birthdays", label: product.birthdays },
-            { href: "/owner/clients/returns", label: product.returns },
+            { href: "/owner/clients/returns", label: product.returns, badge: returnsDueCount },
             { href: "/owner/clients/loyalty", label: product.loyalty },
             { href: "/owner/clube", label: product.club },
           ],
@@ -643,7 +656,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
       className={[
         mode === "dark" ? "dark" : "",
         `dashboard-shell owner-font-scope ${fontClassName} min-h-dvh flex flex-col overflow-x-clip bg-canvas text-ink transition-colors duration-200`,
-        isAgendaPage ? "h-dvh overflow-hidden" : "",
+        isAgendaPage || isWhatsAppInboxPage ? "h-dvh overflow-hidden" : "",
       ]
         .filter(Boolean)
         .join(" ")}
@@ -774,7 +787,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                 }`}
               >
                 <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-border-subtle bg-subtle text-accent">
-                  <Sparkles className="size-5" aria-hidden="true" />
+                  <MessageSquareText className="size-5" aria-hidden="true" />
                 </span>
                 <span className="min-w-0 flex-1 truncate">{navLabels.assistant}</span>
               </Link>
@@ -1007,7 +1020,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                     : "size-7 border border-border-subtle bg-subtle"
                 }`}
               >
-                <Sparkles className="size-4" aria-hidden="true" />
+                <MessageSquareText className="size-4" aria-hidden="true" />
               </span>
               {!collapsed && (
                 <span className="min-w-0 flex-1 truncate">{navLabels.assistant}</span>
@@ -1150,7 +1163,12 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                               className="size-1.5 shrink-0 rounded-full bg-accent"
                             />
                           )}
-                          <span className="truncate">{item.label}</span>
+                          <span className="truncate flex-1">{item.label}</span>
+                          {item.badge !== undefined && item.badge > 0 && (
+                            <span className="inline-flex min-w-[18px] h-[18px] shrink-0 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold leading-none text-accent-ink tabular-nums">
+                              {item.badge > 99 ? "99+" : item.badge}
+                            </span>
+                          )}
                         </Link>
                       ) : (
                         <span
@@ -1183,7 +1201,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                           <Popover.Trigger
                             aria-label={entry.label}
                             title={entry.label}
-                            className={`mx-auto flex size-9 cursor-pointer items-center justify-center rounded-lg transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                            className={`relative mx-auto flex size-9 cursor-pointer items-center justify-center rounded-lg transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                               isSelected || flyoutOpen
                                 ? sidebarActive
                                 : sidebarInactive
@@ -1195,6 +1213,11 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                               }`}
                               aria-hidden="true"
                             />
+                            {entry.badge !== undefined && entry.badge > 0 && (
+                              <span className="absolute -top-1 -right-1 inline-flex min-w-[16px] h-[16px] items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold leading-none text-accent-ink tabular-nums shadow-xs">
+                                {entry.badge > 99 ? "99+" : entry.badge}
+                              </span>
+                            )}
                           </Popover.Trigger>
                           <Popover.Portal>
                             <Popover.Positioner
@@ -1238,6 +1261,11 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                           <span className="min-w-0 flex-1 whitespace-nowrap text-left">
                             {entry.label}
                           </span>
+                          {entry.badge !== undefined && entry.badge > 0 && (
+                            <span className="inline-flex min-w-[18px] h-[18px] shrink-0 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold leading-none text-accent-ink tabular-nums">
+                              {entry.badge > 99 ? "99+" : entry.badge}
+                            </span>
+                          )}
                           <ChevronDown
                             className={`h-3.5 w-3.5 shrink-0 text-ink-muted transition-transform duration-150 ${
                               expanded ? "rotate-180" : ""

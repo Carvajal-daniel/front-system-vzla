@@ -12,7 +12,7 @@ import {
   KeyRound,
   Loader2,
   ShieldCheck,
-  Sparkles,
+  MessageSquareText,
   Unlink,
   X,
 } from "lucide-react";
@@ -467,7 +467,7 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h4 className="flex items-center gap-2 text-base font-bold text-ink">
-                  <Sparkles className="size-5 text-accent" aria-hidden />
+                  <MessageSquareText className="size-5 text-accent" aria-hidden />
                   Asaas Pix &amp; Assinaturas
                 </h4>
                 <p className="mt-1 text-xs text-ink-muted">
@@ -506,7 +506,7 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
                 variant="outline"
                 className="w-full cursor-pointer disabled:cursor-not-allowed disabled:opacity-55 sm:w-auto"
               >
-                <Sparkles className="size-4" aria-hidden />
+                <MessageSquareText className="size-4" aria-hidden />
                 {isAsaasConnected ? "Recriar / Atualizar Conta Asaas" : "Ativar Conta Asaas Automática"}
               </Button>
             </div>
@@ -782,7 +782,7 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
                     </>
                   ) : (
                     <>
-                      <Sparkles className="size-4" aria-hidden />
+                      <MessageSquareText className="size-4" aria-hidden />
                       Ativar Pix agora
                     </>
                   )}

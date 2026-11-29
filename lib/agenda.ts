@@ -133,7 +133,9 @@ export function overlapsScheduleBlock(
   blocks: readonly ScheduleBlock[], startsAt: number, endsAt: number, collaboratorId?: string,
 ) {
   return blocks.some((block) =>
-    (!collaboratorId || !block.collaboratorId || block.collaboratorId === collaboratorId) &&
+    // Bloqueio individual (com collaboratorId) só bloqueia o profissional dono dele;
+    // bloqueios da empresa (collaboratorId nulo) bloqueiam toda a agenda.
+    (!block.collaboratorId || (Boolean(collaboratorId) && block.collaboratorId === collaboratorId)) &&
     Date.parse(block.startsAt) < endsAt && Date.parse(block.endsAt) > startsAt,
   );
 }

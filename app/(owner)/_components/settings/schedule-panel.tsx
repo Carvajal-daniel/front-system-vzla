@@ -16,9 +16,9 @@ type Shift = { start: string; end: string };
 type ScheduleDay = { dayOfWeek: number; isOpen: boolean; shifts: Shift[] };
 const timeInput = "h-11 w-[132px] rounded-lg border border-border-strong bg-surface px-3 text-sm tabular-nums text-ink focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/25 disabled:opacity-60";
 const presets = [
-  { label: "09â€“18h", start: "09:00", end: "18:00" },
-  { label: "08â€“20h", start: "08:00", end: "20:00" },
-  { label: "08â€“22h", start: "08:00", end: "22:00" },
+  { label: "09–18h", start: "09:00", end: "18:00" },
+  { label: "08–20h", start: "08:00", end: "20:00" },
+  { label: "08–22h", start: "08:00", end: "22:00" },
 ] as const;
 
 function minutes(value: string) {
@@ -143,12 +143,12 @@ export function ScheduleSettingsPanel() {
         </form>
       </div>      <form className="space-y-4" onSubmit={submitSchedule}>
         <div className="flex flex-wrap items-center gap-2 border-b border-border-subtle pb-4">
-          <span className="mr-1 text-sm font-medium text-ink-secondary">{es ? "Aplicar horario" : "Atalhos de horÃ¡rio"}</span>
+          <span className="mr-1 text-sm font-medium text-ink-secondary">{es ? "Aplicar horario" : "Atalhos de horário"}</span>
           {presets.map((preset) => <Button key={preset.label} type="button" variant="outline" className="min-h-10" onClick={() => applyPreset(preset.start, preset.end)}>{preset.label}</Button>)}
           <Button type="button" variant="outline" className="min-h-10" disabled={!schedule.find((day) => day.isOpen)} onClick={() => {
             const firstOpen = schedule.find((day) => day.isOpen);
             if (firstOpen) setSchedule((current) => current.map((day) => ({ ...day, isOpen: firstOpen.isOpen, shifts: firstOpen.shifts.map((shift) => ({ ...shift })) })));
-          }}><Copy className="size-4" aria-hidden="true" />{es ? "Copiar primer dÃ­a a todos" : "Copiar primeiro dia para todos"}</Button>
+          }}><Copy className="size-4" aria-hidden="true" />{es ? "Copiar primer día a todos" : "Copiar primeiro dia para todos"}</Button>
         </div>
 
         <div className="sticky top-14 z-10 hidden grid-cols-[180px_132px_24px_132px_minmax(120px,auto)_minmax(280px,1fr)] items-center gap-2 border-b border-border-subtle bg-surface/95 px-4 py-2 backdrop-blur-sm xl:grid">
@@ -184,7 +184,7 @@ export function ScheduleSettingsPanel() {
               </div>
             </article>;
           })}
-        </div>        {invalid && <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{es ? "Corrige los horarios indicados antes de guardar." : "Corrija os horÃ¡rios indicados antes de salvar."}</p>}
+        </div>        {invalid && <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{es ? "Corrige los horarios indicados antes de guardar." : "Corrija os horários indicados antes de salvar."}</p>}
         <div className="flex justify-end"><Save state={scheduleSave} disabled={invalid} /></div>
       </form>
     </Card>

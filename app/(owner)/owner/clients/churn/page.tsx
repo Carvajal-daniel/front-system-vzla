@@ -3,13 +3,13 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
-  Brain,
+  ChartNoAxesCombined,
   Check,
   Loader2,
   Radar,
   RefreshCw,
   RotateCcw,
-  Sparkles,
+  MessageSquareText,
   Star,
   UserX,
   Users,
@@ -643,7 +643,7 @@ export default function RecoveryPage() {
                         {isAnalyzing ? (
                           <Loader2 size={13} className="animate-spin shrink-0" />
                         ) : (
-                          <Brain size={13} className="shrink-0 text-accent" />
+                          <ChartNoAxesCombined size={13} className="shrink-0 text-accent" />
                         )}
                         <span className="truncate">
                           {isAnalyzing ? text.analyzingReasons : text.analyzeReasons}
@@ -665,7 +665,7 @@ export default function RecoveryPage() {
                         }
                         className="inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-accent px-2.5 py-1.5 text-[11px] font-bold text-accent-ink hover:bg-accent-hover transition-colors shadow-2xs disabled:cursor-not-allowed disabled:opacity-60"
                       >
-                        <Sparkles size={13} className="shrink-0" />
+                        <MessageSquareText size={13} className="shrink-0" />
                         <span className="truncate">{text.generate}</span>
                       </button>
                     </div>
@@ -682,7 +682,7 @@ export default function RecoveryPage() {
                   <div className="rounded-xl border border-accent/30 bg-accent/5 p-3.5 space-y-2 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 font-bold text-accent">
-                        <Brain size={14} />
+                        <ChartNoAxesCombined size={14} />
                         {text.analysisTitle}
                       </span>
                       <span className="rounded-full bg-surface px-2 py-0.5 text-[10px] font-semibold text-ink-muted border border-border-subtle">

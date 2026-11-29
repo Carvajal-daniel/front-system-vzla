@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, ShieldCheck, Sparkles, Star } from "lucide-react";
+import { ExternalLink, ShieldCheck, MessageSquareText, Star } from "lucide-react";
 import { apiRequest } from "@/lib/api-client";
 import { defaultCompanySettings } from "@/lib/company-settings";
 import { formatDateTimeInTimezone } from "@/lib/format";
@@ -46,7 +46,7 @@ export function SatisfactionSettings({ registerSave }: {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [invitationReviews, setInvitationReviews] = useState<Review[]>([]);
   const [expanded, setExpanded] = useState(false);
-  const [stars, setStars] = useState<number>();
+  const [stars, setBarChart3] = useState<number>();
   const [limit, setLimit] = useState(5);
   const [revision, setRevision] = useState(0);
   const [reviewsError, setReviewsError] = useState("");
@@ -262,7 +262,7 @@ export function SatisfactionSettings({ registerSave }: {
               onClick={() => {
                 if (stars !== value || reviewsError) setRevision((current) => current + 1);
                 setReviewsError("");
-                setStars(value);
+                setBarChart3(value);
                 setLimit(5);
               }}>
               {value === undefined ? "Todas" : `${value} ★`}
@@ -291,7 +291,7 @@ export function SatisfactionSettings({ registerSave }: {
       <h2 className="text-title-sm font-bold text-ink">Diagnóstico local</h2>
       <Button className="cursor-pointer" disabled={!!pending || !settings.rating} onClick={() => void run("analysis", async () => {
         setAnalysis(await apiRequest<Analysis>("/companies/me/reviews/analysis", { method: "POST", body: { locale } }));
-      })}><Sparkles className="size-4" />{pending === "analysis" ? (es ? "Analizando…" : "Analisando…") : es ? "Analizar evaluaciones" : "Analisar avaliações"}</Button>
+      })}><MessageSquareText className="size-4" />{pending === "analysis" ? (es ? "Analizando…" : "Analisando…") : es ? "Analizar evaluaciones" : "Analisar avaliações"}</Button>
       {analysis && ([
         [es ? "Puntos fuertes" : "Pontos Fortes", analysis.strengths],
         [es ? "Puntos de atención" : "Pontos de Atenção", analysis.concerns],

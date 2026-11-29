@@ -152,6 +152,9 @@ export function ClubPlanDialog({
   const [grace, setGrace] = useState(String(plan?.gracePeriodDays ?? 3));
   const [limited, setLimited] = useState(plan?.maxMonthlyUses != null);
   const [limit, setLimit] = useState(String(plan?.maxMonthlyUses ?? 4));
+  const [allowDependents, setAllowDependents] = useState(
+    plan?.allowMultipleBookingsPerDay ?? false,
+  );
   const [active, setActive] = useState(plan?.active ?? true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -219,6 +222,7 @@ export function ClubPlanDialog({
             allowedDaysOfWeek: days?.length === 7 ? null : days,
             gracePeriodDays: Number(grace),
             maxMonthlyUses: limited ? Number(limit) : null,
+            allowMultipleBookingsPerDay: allowDependents,
             active,
           },
         },
@@ -511,6 +515,16 @@ export function ClubPlanDialog({
                   </label>
                 </div>
               )}
+
+              <ModernSwitch
+                checked={allowDependents}
+                disabled={busy}
+                label={text("Permitir múltiplos agendamentos para dependentes")}
+                description={text(
+                  "Libera um segundo agendamento no mesmo dia para dependentes (ex: Combo Pai & Filho) exigindo o nome do dependente.",
+                )}
+                onChange={setAllowDependents}
+              />
 
               <ModernSwitch
                 checked={active}

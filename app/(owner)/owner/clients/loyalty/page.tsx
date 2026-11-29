@@ -13,7 +13,7 @@ import {
   RefreshCw,
   Search,
   Settings,
-  Sparkles,
+  MessageSquareText,
   Users,
   X,
 } from "lucide-react";

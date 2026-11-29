@@ -7,7 +7,7 @@ import {
   CheckCircle2,
   Crown,
   Loader2,
-  Sparkles,
+  MessageSquareText,
   X,
 } from "lucide-react";
 import {
@@ -231,7 +231,7 @@ export function ClubTab({
           <div className="flex items-start justify-between gap-2">
             <div>
               <span className="inline-flex items-center gap-1 text-xs font-semibold text-accent">
-                <Sparkles className="size-3.5" aria-hidden="true" />
+                <MessageSquareText className="size-3.5" aria-hidden="true" />
                 Finalizar adesão
               </span>
               <h2 className="text-base font-bold text-ink">

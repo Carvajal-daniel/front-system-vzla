@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, Bot, CheckCircle2, Loader2 } from "lucide-react";
+import { AlertTriangle, Headset, CheckCircle2, Loader2, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/lib/api-client";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { deactivateCollaborator } from "@/lib/types/team";
+import { useSession } from "@/components/ui/auth-guard";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
@@ -35,21 +36,26 @@ export function DeactivationModal({
   onClose,
   onDeactivated,
 }: DeactivationModalProps) {
+  const { session } = useSession();
   const { t } = useLocale();
   const cp = t.owner.collaboratorProfile;
+  const hasAutoAbsenceWhatsApp =
+    session.company.entitlements?.autoProfessionalAbsenceNotification ?? false;
 
   const [selectedReason, setSelectedReason] =
     useState<StructuredDeactivationReason>("ILLNESS");
   const [notes, setNotes] = useState("");
-  const [queueAiReschedule, setQueueAiReschedule] = useState(true);
+  const [queueAiReschedule, setQueueAiReschedule] = useState(
+    hasAutoAbsenceWhatsApp,
+  );
   const [deactivating, setDeactivating] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setSelectedReason("ILLNESS");
     setNotes("");
-    setQueueAiReschedule(true);
-  }, [open, collaboratorId]);
+    setQueueAiReschedule(hasAutoAbsenceWhatsApp);
+  }, [open, collaboratorId, hasAutoAbsenceWhatsApp]);
 
   const reasonOptions: Array<{
     value: StructuredDeactivationReason;
@@ -74,7 +80,8 @@ export function DeactivationModal({
 
       const res = await deactivateCollaborator(collaboratorId, {
         reason: formattedReason,
-        queueAiReschedule: futureCount > 0 ? queueAiReschedule : false,
+        queueAiReschedule:
+          futureCount > 0 && hasAutoAbsenceWhatsApp ? queueAiReschedule : false,
       });
 
       onClose();
@@ -125,20 +132,33 @@ export function DeactivationModal({
               </span>
             </div>
 
-            <label className="flex items-start gap-3 rounded-xl border border-border-subtle bg-surface p-3 cursor-pointer">
+            <label
+              className={`flex items-start gap-3 rounded-xl border border-border-subtle bg-surface p-3 ${
+                hasAutoAbsenceWhatsApp ? "cursor-pointer" : "cursor-not-allowed opacity-85"
+              }`}
+            >
               <input
                 type="checkbox"
-                checked={queueAiReschedule}
+                disabled={!hasAutoAbsenceWhatsApp}
+                checked={hasAutoAbsenceWhatsApp ? queueAiReschedule : false}
                 onChange={(e) => setQueueAiReschedule(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded accent-accent cursor-pointer"
+                className="mt-0.5 h-4 w-4 rounded accent-accent cursor-pointer disabled:cursor-not-allowed"
               />
               <div className="space-y-1">
-                <p className="text-xs font-semibold text-ink inline-flex items-center gap-1.5">
-                  <Bot className="h-3.5 w-3.5 text-accent shrink-0" />
-                  {cp.deactivateQueueAiLabel}
+                <p className="text-xs font-semibold text-ink inline-flex flex-wrap items-center gap-1.5">
+                  <Headset className="h-3.5 w-3.5 text-accent shrink-0" />
+                  <span>{cp.deactivateQueueAiLabel}</span>
+                  {!hasAutoAbsenceWhatsApp && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold tracking-wide text-amber-700 dark:text-amber-300">
+                      <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                      PRO
+                    </span>
+                  )}
                 </p>
                 <p className="text-[11px] leading-relaxed text-ink-muted">
-                  {cp.deactivateQueueAiDescription}
+                  {hasAutoAbsenceWhatsApp
+                    ? cp.deactivateQueueAiDescription
+                    : "Recurso exclusivo do plano Pro. O profissional será desligado normalmente, sem disparo automático de WhatsApp aos clientes."}
                 </p>
               </div>
             </label>

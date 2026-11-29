@@ -15,7 +15,7 @@ function ReviewForm() {
   const { token } = useParams<{ token: string }>();
   const { locale } = useLocale();
   const es = locale === "es";
-  const [stars, setStars] = useState(0);
+  const [stars, setBarChart3] = useState(0);
   const [comment, setComment] = useState("");
   const [pending, setPending] = useState(false);
   const [sent, setSent] = useState(false);
@@ -42,7 +42,7 @@ function ReviewForm() {
             <div className="flex gap-2">
               {[1, 2, 3, 4, 5].map((value) => <label key={value}
                 className="grid size-11 cursor-pointer place-items-center rounded-xl border border-border-subtle has-checked:border-accent has-checked:bg-accent-soft has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent">
-                <input type="radio" className="sr-only" name="rating" value={value} checked={stars === value} onChange={() => setStars(value)} aria-label={`${value} / 5`} required />
+                <input type="radio" className="sr-only" name="rating" value={value} checked={stars === value} onChange={() => setBarChart3(value)} aria-label={`${value} / 5`} required />
                 <Star aria-hidden="true" className={`size-5 text-amber-600 ${value <= stars ? "fill-amber-400" : ""}`} />
               </label>)}
             </div>

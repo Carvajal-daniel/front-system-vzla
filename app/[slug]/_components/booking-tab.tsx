@@ -12,7 +12,7 @@ import {
   Loader2,
   Scissors,
   ShieldCheck,
-  Sparkles,
+  MessageSquareText,
   User,
   Users,
 } from "lucide-react";
@@ -639,7 +639,7 @@ export function BookingTab({
                 Sinal isento
               </span>
               <span className="inline-flex items-center gap-1 rounded-lg bg-amber-500/15 px-2.5 py-1 text-xs font-semibold text-amber-800 dark:text-amber-200">
-                <Sparkles className="size-3.5" aria-hidden="true" />
+                <MessageSquareText className="size-3.5" aria-hidden="true" />
                 Serviços inclusos saem por R$ 0,00
               </span>
             </div>
@@ -1031,7 +1031,7 @@ export function BookingTab({
                         aria-hidden="true"
                       />
                     ) : (
-                      <Sparkles className="size-4" aria-hidden="true" />
+                      <MessageSquareText className="size-4" aria-hidden="true" />
                     )}
                     Entrar na Fila de Espera Inteligente
                   </button>

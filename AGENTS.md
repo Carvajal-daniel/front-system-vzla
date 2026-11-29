@@ -7,3 +7,9 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## Codificação e edição de arquivos
+
+- Todos os arquivos devem permanecer em UTF-8 sem BOM.
+- Edite arquivos com a ferramenta nativa de edição ou patch. Não reescreva arquivos por scripts de shell, PowerShell, `sed`, redirecionamentos ou substituições em massa.
+- Rode `npm run check:encoding` antes de cada commit.

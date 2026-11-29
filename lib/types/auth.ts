@@ -19,6 +19,12 @@ export interface CompanyOperatingDaySchedule {
   shifts?: { start: string; end: string }[];
 }
 
+export type CanonicalPlanKey = "STARTER" | "PRO" | "SCALE";
+
+export interface CompanyEntitlements {
+  autoProfessionalAbsenceNotification: boolean;
+}
+
 export interface Company {
   id: string;
   companyName: string;
@@ -28,6 +34,8 @@ export interface Company {
   avatarUrl?: string | null;
   operatingDays?: string | null;
   operatingSchedule?: CompanyOperatingDaySchedule[] | null;
+  planKey?: CanonicalPlanKey;
+  entitlements?: CompanyEntitlements;
 }
 
 /**

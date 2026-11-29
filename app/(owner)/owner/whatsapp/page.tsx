@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
-  Bot,
+  Headset,
   CalendarCheck2,
   CheckCircle2,
   Clock,
@@ -187,6 +187,9 @@ export default function WhatsAppInboxPage() {
   const [simulating, setSimulating] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
+  const shouldFollowMessagesRef = useRef(true);
+  const [showLatestMessageButton, setShowLatestMessageButton] = useState(false);
 
   const loadConversations = useCallback(
     async (silent = false) => {
@@ -294,8 +297,29 @@ export default function WhatsAppInboxPage() {
   }, [loadConversations, loadMessages, selectedId]);
 
   useEffect(() => {
+    shouldFollowMessagesRef.current = true;
+    setShowLatestMessageButton(false);
+    messagesEndRef.current?.scrollIntoView({ behavior: "auto" });
+  }, [selectedId]);
+
+  useEffect(() => {
+    if (!shouldFollowMessagesRef.current) {
+      setShowLatestMessageButton(true);
+      return;
+    }
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages.length, selectedId]);
+    setShowLatestMessageButton(false);
+  }, [messages.length]);
+
+  function handleMessagesScroll() {
+    const container = messagesContainerRef.current;
+    if (!container) return;
+    const atBottom =
+      container.scrollHeight - container.scrollTop - container.clientHeight <
+      48;
+    shouldFollowMessagesRef.current = atBottom;
+    setShowLatestMessageButton(!atBottom);
+  }
 
   async function handleSendManualMessage(event: React.FormEvent) {
     event.preventDefault();
@@ -390,18 +414,18 @@ export default function WhatsAppInboxPage() {
       toast.success(
         targetMode === "AI"
           ? es
-            ? "IA reactivada para esta conversación."
-            : "IA reativada para esta conversa!"
+            ? "Atención automática reactivada para esta conversación."
+            : "Atendimento autom\u00e1tico reativado para esta conversa."
           : es
-            ? "Conversación asumida: IA pausada."
-            : "Conversa assumida: IA pausada para atendimento manual.",
+            ? "Atención manual activada."
+            : "Atendimento manual ativado.",
       );
     } catch (error) {
       toast.error(
         error instanceof ApiError
           ? error.message
           : es
-            ? "No fue posible cambiar el estado de la IA."
+            ? "No fue posible cambiar el modo de atenci\u00f3n."
             : "Não foi possível alterar o status da IA nesta conversa.",
       );
     } finally {
@@ -436,8 +460,8 @@ export default function WhatsAppInboxPage() {
       if (bookedAction) {
         toast.success(
           es
-            ? "¡El agente IA creó una cita real en la agenda!"
-            : "O agente de IA criou um agendamento real na agenda!",
+            ? "¡El horario se agregó a la agenda!"
+            : "O hor\u00e1rio foi adicionado \u00e0 agenda!",
         );
       } else {
         toast.success(
@@ -526,7 +550,7 @@ export default function WhatsAppInboxPage() {
       </div>
 
       {/* Container 2 Colunas: Lista de Conversas + Chat */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden rounded-2xl border border-border-subtle bg-surface lg:grid-cols-[340px_minmax(0,1fr)]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)] overflow-hidden rounded-2xl border border-border-subtle bg-surface lg:grid-cols-[340px_minmax(0,1fr)]">
         {/* Coluna Esquerda: Lista de Conversas */}
         <aside className={`${mobileShowConversation ? "hidden" : "flex"} min-h-0 flex-col border-b border-border-subtle lg:flex lg:border-r lg:border-b-0`}>
           <div className="space-y-2.5 border-b border-border-subtle p-3">
@@ -633,7 +657,7 @@ export default function WhatsAppInboxPage() {
                       <div className="flex items-center justify-between gap-2 pt-0.5">
                         <StatusDot
                           tone={isAi ? "success" : "warning"}
-                          label={isAi ? (es ? "IA activa" : "IA ativa") : "Manual"}
+                          label={isAi ? "Automático" : "Manual"}
                           className="text-xs text-ink-secondary"
                         />
 
@@ -652,7 +676,7 @@ export default function WhatsAppInboxPage() {
         </aside>
 
         {/* Coluna Direita: Chat em Tempo Real com composer fixo na base */}
-        <section className={`${mobileShowConversation ? "flex" : "hidden"} min-h-0 flex-col bg-canvas/30 lg:flex`}>
+        <section className={`${mobileShowConversation ? "flex" : "hidden"} h-full min-h-0 flex-col bg-canvas/30 lg:flex`}>
           {!activeConversation ? (
             <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
               <div className="mb-3 grid size-14 place-items-center rounded-2xl border border-border-subtle bg-subtle text-ink-secondary">
@@ -665,8 +689,8 @@ export default function WhatsAppInboxPage() {
               </h2>
               <p className="mt-1 max-w-sm text-xs text-ink-muted">
                 {es
-                  ? "Aquí verás todo el historial de mensajes, las citas creadas por la IA y podrás responder manualmente cuando quieras."
-                  : "Aqui você acompanha o histórico de mensagens, vê os agendamentos criados pela IA e pode assumir o atendimento a qualquer momento."}
+                  ? "Aquí verás todo el historial de mensajes, el historial de mensajes y podrás responder manualmente cuando quieras."
+                  : "Aqui você acompanha o histórico de mensagens, vê o hist\u00f3rico de mensagens e pode assumir o atendimento a qualquer momento."}
               </p>
               <Button
                 type="button"
@@ -727,9 +751,9 @@ export default function WhatsAppInboxPage() {
                     {togglingMode && activeIsPaused ? (
                       <Loader2 size={13} className="animate-spin" aria-hidden="true" />
                     ) : (
-                      <Bot size={13} aria-hidden="true" />
+                      <Headset size={13} aria-hidden="true" />
                     )}
-                    <span>IA</span>
+                    <span>Automático</span>
                   </button>
                   <button
                     type="button"
@@ -753,7 +777,11 @@ export default function WhatsAppInboxPage() {
               </div>
 
               {/* Lista de Mensagens */}
-              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+              <div
+                ref={messagesContainerRef}
+                onScroll={handleMessagesScroll}
+                className="relative min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4"
+              >
                 {loadingMessages ? (
                   <div className="flex items-center justify-center py-12 text-xs text-ink-muted">
                     <Loader2 className="mr-2 size-4 animate-spin text-accent" />
@@ -793,16 +821,13 @@ export default function WhatsAppInboxPage() {
                                 </span>
                               ) : isAi ? (
                                 <>
-                                  <Bot
+                                  <Headset
                                     size={12}
                                     className="text-accent"
                                     aria-hidden="true"
                                   />
                                   <span>
-                                    Agente IA
-                                    {msg.metadata?.aiProvider
-                                      ? ` · ${msg.metadata.aiProvider}`
-                                      : ""}
+                                    Atendimento automático
                                   </span>
                                 </>
                               ) : (
@@ -829,7 +854,7 @@ export default function WhatsAppInboxPage() {
                           </div>
                         </div>
 
-                        {/* Eventos da IA como linhas centralizadas pequenas com ícone e link "Ver agenda" */}
+                        {/* Eventos do atendimento como linhas centralizadas pequenas com ícone e link "Ver agenda" */}
                         {validActions.length > 0 && (
                           <div className="space-y-1">
                             {validActions.map((action, idx) => {
@@ -892,6 +917,19 @@ export default function WhatsAppInboxPage() {
                   })
                 )}
                 <div ref={messagesEndRef} />
+                {showLatestMessageButton && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      shouldFollowMessagesRef.current = true;
+                      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+                      setShowLatestMessageButton(false);
+                    }}
+                    className="sticky bottom-2 left-1/2 z-10 mx-auto block rounded-full border border-border-subtle bg-surface px-3 py-2 text-xs font-semibold text-ink shadow-md"
+                  >
+                    Ir para a última mensagem
+                  </button>
+                )}
               </div>
 
               {/* Composer fixo na base */}
@@ -938,14 +976,14 @@ export default function WhatsAppInboxPage() {
       {simulatorOpen && (
         <AgendaDialog
           centered
-          title="Simulador de Cliente (WhatsApp IA)"
+          title="Simulador de cliente (WhatsApp)"
           onClose={() => setSimulatorOpen(false)}
         >
           <form onSubmit={handleSimulateInbound} className="space-y-4">
             <p className="text-xs text-ink-muted">
               {es
-                ? "Envía un mensaje como si fueras un cliente real. El backend ejecutará el pipeline completo: cliente, agente IA y agenda real."
-                : "Envie uma mensagem como se fosse um cliente real no WhatsApp. O backend executará todo o pipeline real da IA e da agenda."}
+                ? "Envía un mensaje como si fueras un cliente real. Revisarás el recorrido de atención y la agenda."
+                : "Envie uma mensagem como se fosse um cliente real no WhatsApp. Você poderá conferir o atendimento e a agenda."}
             </p>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

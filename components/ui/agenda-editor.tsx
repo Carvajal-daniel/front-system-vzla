@@ -14,7 +14,7 @@ import {
   LoaderCircle,
   Plus,
   ShieldAlert,
-  Sparkles,
+  MessageSquareText,
   UserPlus,
   Users,
   X,

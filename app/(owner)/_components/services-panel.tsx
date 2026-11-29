@@ -11,7 +11,7 @@ import {
   Power,
   Scissors,
   Search,
-  Sparkles,
+  MessageSquareText,
   Trash2,
   Wrench,
 } from "lucide-react";
@@ -836,7 +836,7 @@ export function ServicesPanel() {
                 {generatingDesc ? (
                   <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
                 ) : (
-                  <Sparkles className="h-3 w-3" aria-hidden="true" />
+                  <MessageSquareText className="h-3 w-3" aria-hidden="true" />
                 )}
                 <span>
                   {generatingDesc
@@ -844,8 +844,8 @@ export function ServicesPanel() {
                       ? "Generando..."
                       : "Gerando..."
                     : locale === "es"
-                      ? "✨ Generar con IA"
-                      : "✨ Gerar com IA"}
+                      ? " Generar con IA"
+                      : " Gerar com IA"}
                 </span>
               </button>
             </div>

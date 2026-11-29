@@ -25,12 +25,12 @@ import {
   Receipt,
   RefreshCw,
   RotateCcw,
-  Sparkles,
+  MessageSquareText,
   Square,
   SquarePen,
   TrendingUp,
   Users,
-  Wand2,
+  Lightbulb,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useSession } from "@/components/ui/auth-guard";
@@ -475,7 +475,7 @@ export function CopilotoClient() {
 
   const tabs: Array<{ id: CopilotTab; label: string; icon: typeof BookOpen; count?: number }> = [
     { id: "ask", label: "Perguntar", icon: BookOpen },
-    { id: "create", label: "Criar", icon: Wand2, count: insights.length },
+    { id: "create", label: "Criar", icon: Lightbulb, count: insights.length },
     { id: "analyze", label: "Analisar", icon: BarChart3 },
   ];
 
@@ -700,7 +700,7 @@ export function CopilotoClient() {
                       onClick={() => setActiveInsight(insight)}
                       className="min-h-11 cursor-pointer gap-1.5 text-xs font-semibold sm:min-h-9"
                     >
-                      <Sparkles className="size-3.5 text-accent" aria-hidden="true" />
+                      <MessageSquareText className="size-3.5 text-accent" aria-hidden="true" />
                       <span>Criar com o {NAV_LABELS.assistant}</span>
                     </Button>
                   </div>
@@ -817,7 +817,7 @@ export function CopilotoClient() {
                 className="pointer-events-none absolute -inset-3 rounded-full bg-accent/8 blur-xl"
               />
               <span className="relative grid size-14 place-items-center rounded-2xl border border-border-subtle bg-surface text-accent shadow-xs">
-                <Sparkles className="size-6" aria-hidden="true" />
+                <MessageSquareText className="size-6" aria-hidden="true" />
               </span>
             </div>
 
@@ -960,7 +960,7 @@ export function CopilotoClient() {
                       className="group/msg flex items-start gap-3"
                     >
                       <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg border border-border-subtle bg-surface text-accent shadow-xs">
-                        <Sparkles className="size-3.5" aria-hidden="true" />
+                        <MessageSquareText className="size-3.5" aria-hidden="true" />
                       </span>
 
                       <div className="min-w-0 flex-1 space-y-2">

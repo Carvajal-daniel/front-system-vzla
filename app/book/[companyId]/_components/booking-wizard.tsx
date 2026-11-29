@@ -9,7 +9,7 @@ import {
   Globe2,
   Loader2,
   Scissors,
-  Sparkles,
+  MessageSquareText,
   User,
 } from "lucide-react";
 import { ApiError, apiRequest } from "@/lib/api-client";
@@ -467,7 +467,7 @@ export function BookingWizard({ company, services, initialSettings = defaultComp
                 className="flex w-full min-h-16 items-center gap-3 rounded-2xl border-2 border-accent/30 bg-accent-soft/40 p-4 text-left transition-colors hover:border-accent cursor-pointer"
               >
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink">
-                  <Sparkles className="h-5 w-5" aria-hidden="true" />
+                  <MessageSquareText className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-ink">

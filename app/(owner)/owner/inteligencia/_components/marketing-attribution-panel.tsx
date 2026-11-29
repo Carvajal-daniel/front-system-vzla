@@ -9,7 +9,7 @@ import {
   Link2,
   MessageSquare,
   Scissors,
-  Sparkles,
+  MessageSquareText,
   TrendingUp,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -173,7 +173,7 @@ export function MarketingAttributionPanel({
       <section className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-sm font-bold text-ink">
-            <Sparkles className="size-4 text-accent" />
+            <MessageSquareText className="size-4 text-accent" />
             Leads Mornos (Última mensagem real)
           </h2>
           <span className="text-xs text-ink-muted">

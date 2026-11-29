@@ -11,7 +11,7 @@ import {
   Loader2,
   MessageSquare,
   RefreshCw,
-  Sparkles,
+  MessageSquareText,
   TrendingUp,
   UserCheck,
   Zap,
@@ -478,7 +478,7 @@ export default function OwnerInteligenciaPage() {
       <div className="flex flex-col gap-3 rounded-xl border border-border-subtle bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3 min-w-0">
           <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-border-subtle bg-subtle text-accent">
-            <Sparkles className="size-[18px]" aria-hidden="true" />
+            <MessageSquareText className="size-[18px]" aria-hidden="true" />
           </span>
           <div className="min-w-0">
             <p className="text-sm font-semibold text-ink">
