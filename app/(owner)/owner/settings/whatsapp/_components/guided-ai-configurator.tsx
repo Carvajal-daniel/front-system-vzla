@@ -11,7 +11,6 @@ import {
   MessageSquareText,
   Repeat,
   Save,
-  Sparkles,
   UserRoundCog,
 } from "lucide-react";
 import { AgendaDialog } from "@/components/ui/agenda-controls";
@@ -58,11 +57,11 @@ export function GuidedAiConfigurator({
     index: string;
     title: string;
     subtitle: string;
-    icon: typeof Sparkles;
+    icon: typeof MessageSquareText;
   }> = [
     {
       id: "presentation",
-      index: "01",
+      index: "1",
       title: es
         ? "Nombre y presentación del asistente"
         : "Nome e apresentação do atendente",
@@ -81,11 +80,11 @@ export function GuidedAiConfigurator({
         : es
           ? "Define nombre, tono y vista previa en burbuja de WhatsApp"
           : "Defina nome, tom de voz e veja o preview ao vivo no WhatsApp",
-      icon: Sparkles,
+      icon: MessageSquareText,
     },
     {
       id: "recurring",
-      index: "02",
+      index: "2",
       title: es
         ? "Sugerencia para clientes recurrentes"
         : "Sugestão para clientes recorrentes",
@@ -105,7 +104,7 @@ export function GuidedAiConfigurator({
     },
     {
       id: "policies",
-      index: "03",
+      index: "3",
       title: es
         ? "Pagos y reglas de atraso / cancelación"
         : "Formas de pagamento e regras de cancelamento/atraso",
@@ -118,7 +117,7 @@ export function GuidedAiConfigurator({
     },
     {
       id: "plans",
-      index: "04",
+      index: "4",
       title: es
         ? "Divulgación de planes de suscripción"
         : "Divulgação de planos de assinatura",
@@ -138,7 +137,7 @@ export function GuidedAiConfigurator({
     },
     {
       id: "handoff",
-      index: "05",
+      index: "5",
       title: es
         ? "Cuándo transferir a atención humana"
         : "Quando transferir para atendimento humano",
@@ -154,7 +153,7 @@ export function GuidedAiConfigurator({
     },
     {
       id: "extra",
-      index: "06",
+      index: "6",
       title: es ? "Instrucciones extras libres" : "Instruções extras livres",
       subtitle: config.extraInstructions
         ? `${config.extraInstructions.slice(0, 68)}${
@@ -235,14 +234,10 @@ export function GuidedAiConfigurator({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-bold text-ink">
-              {es
-                ? "Configurador Guiado de la Recepcionista IA"
-                : "Configurador Guiado da Recepcionista IA"}
+              {es ? "Personalización" : "Personalização"}
             </h2>
             <p className="mt-0.5 text-xs text-ink-muted">
-              {es
-                ? "Personaliza cada tema sin escribir prompts desde cero. Al guardar, se compila automáticamente para tu agente."
-                : "Personalize cada tópico sem precisar escrever prompts do zero. Ao salvar, compilamos automaticamente para o seu agente."}
+              {es ? "Ajusta los temas del servicio automático." : "Ajuste os temas do atendimento automático."}
             </p>
           </div>
 
@@ -270,7 +265,7 @@ export function GuidedAiConfigurator({
       </div>
 
       {/* Lista clicável dos 6 tópicos: cartões neutros, título em até 2 linhas, índice discreto */}
-      <div data-motion="stagger" className="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <div data-motion="stagger" className="grid grid-cols-1 gap-2">
         {topics.map((topic) => {
           const Icon = topic.icon;
           const done = isTopicConfigured(config, topic.id);
@@ -279,7 +274,7 @@ export function GuidedAiConfigurator({
               key={topic.id}
               type="button"
               onClick={() => openTopic(topic.id)}
-              className="group flex min-h-20 items-start justify-between gap-3 rounded-2xl border border-border-subtle bg-surface p-4 text-left transition-[color,background-color,border-color] hover:border-border-strong hover:bg-subtle/40 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className="group flex min-h-16 items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface p-3.5 text-left transition-[color,background-color,border-color] hover:border-border-strong hover:bg-subtle/40 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               <div className="flex min-w-0 items-start gap-3">
                 <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-border-subtle bg-subtle text-ink-secondary">

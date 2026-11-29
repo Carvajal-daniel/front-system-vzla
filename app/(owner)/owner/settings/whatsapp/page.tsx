@@ -93,7 +93,7 @@ export default function WhatsAppSettingsPage() {
   const [activeSubTab, setActiveSubTab] = useState<
     "channels" | "receptionist" | "reminders" | "inbox"
   >("channels");
-  // Etapa 5: Pesquisa de satisfaÃ§Ã£o automÃ¡tica (+10 min) e link Google Meu NegÃ³cio
+  // Etapa 5: Pesquisa de satisfaÃƒÂ§ÃƒÂ£o automÃƒÂ¡tica (+10 min) e link Google Meu NegÃƒÂ³cio
   const [surveyEnabled, setSurveyEnabled] = useState(true);
   const [googleReviewUrl, setGoogleReviewUrl] = useState("");
   const [savingSurveySettings, setSavingSurveySettings] = useState(false);
@@ -120,10 +120,10 @@ export default function WhatsAppSettingsPage() {
   );
   const [savingSettings, setSavingSettings] = useState(false);
 
-  // Contatos silenciados (nÃ£o clientes) persistidos localmente por empresa
+  // Contatos silenciados (nÃƒÂ£o clientes) persistidos localmente por empresa
   const [mutedContacts, setMutedContacts] = useState<MutedContactItem[]>([]);
 
-  // Bloco secundÃ¡rio Datafy (Campanhas em Massa)
+  // Bloco secundÃƒÂ¡rio Datafy (Campanhas em Massa)
   const [showDatafy, setShowDatafy] = useState(false);
   const [datafyEnabled, setDatafyEnabled] = useState(false);
   const [datafyInstanceId, setDatafyInstanceId] = useState("");
@@ -140,7 +140,7 @@ export default function WhatsAppSettingsPage() {
         setMutedContacts(parsed);
       }
     } catch {
-      // Ignora conteÃºdo invÃ¡lido no storage local
+      // Ignora conteÃƒÂºdo invÃƒÂ¡lido no storage local
     }
   }, [companyId]);
 
@@ -204,7 +204,7 @@ export default function WhatsAppSettingsPage() {
             ? error.message
             : es
               ? "No fue posible cargar el estado de WhatsApp."
-              : "NÃ£o foi possÃ­vel carregar o status do WhatsApp.";
+              : "NÃƒÂ£o foi possÃƒÂ­vel carregar o status do WhatsApp.";
         toast.error(message);
       } finally {
         setLoading(false);
@@ -255,7 +255,7 @@ export default function WhatsAppSettingsPage() {
             setWizardOpen(true);
             toast.success(
               es
-                ? "Â¡WhatsApp conectado con Ã©xito!"
+                ? "Ã‚Â¡WhatsApp conectado con ÃƒÂ©xito!"
                 : "WhatsApp conectado com sucesso!",
             );
           }
@@ -287,7 +287,7 @@ export default function WhatsAppSettingsPage() {
         setConnectResult(null);
         await loadAll(false);
         toast.success(
-          es ? "WhatsApp ya estÃ¡ conectado." : "WhatsApp jÃ¡ estÃ¡ conectado.",
+          es ? "WhatsApp ya estÃƒÂ¡ conectado." : "WhatsApp jÃƒÂ¡ estÃƒÂ¡ conectado.",
         );
       } else {
         setConnectResult(response);
@@ -297,8 +297,8 @@ export default function WhatsAppSettingsPage() {
         error instanceof ApiError
           ? error.message
           : es
-            ? "No fue posible iniciar la conexiÃ³n de WhatsApp."
-            : "NÃ£o foi possÃ­vel iniciar a conexÃ£o do WhatsApp.",
+            ? "No fue posible iniciar la conexiÃƒÂ³n de WhatsApp."
+            : "NÃƒÂ£o foi possÃƒÂ­vel iniciar a conexÃƒÂ£o do WhatsApp.",
       );
     } finally {
       setConnecting(false);
@@ -321,7 +321,7 @@ export default function WhatsAppSettingsPage() {
           ? error.message
           : es
             ? "No fue posible desconectar WhatsApp."
-            : "NÃ£o foi possÃ­vel desconectar o WhatsApp.",
+            : "NÃƒÂ£o foi possÃƒÂ­vel desconectar o WhatsApp.",
       );
     } finally {
       setDisconnecting(false);
@@ -344,16 +344,16 @@ export default function WhatsAppSettingsPage() {
       toast.success(
         params.successMessage ??
           (es
-            ? "ConfiguraciÃ³n de la Recepcionista IA guardada."
-            : "ConfiguraÃ§Ãµes da Recepcionista IA salvas!"),
+            ? "ConfiguraciÃƒÂ³n de la Recepcionista IA guardada."
+            : "ConfiguraÃƒÂ§ÃƒÂµes da Recepcionista IA salvas!"),
       );
     } catch (error) {
       toast.error(
         error instanceof ApiError
           ? error.message
           : es
-            ? "No fue posible guardar la configuraciÃ³n."
-            : "NÃ£o foi possÃ­vel salvar as configuraÃ§Ãµes.",
+            ? "No fue posible guardar la configuraciÃƒÂ³n."
+            : "NÃƒÂ£o foi possÃƒÂ­vel salvar as configuraÃƒÂ§ÃƒÂµes.",
       );
     } finally {
       setSavingSettings(false);
@@ -397,7 +397,7 @@ export default function WhatsAppSettingsPage() {
       nextConfig,
       successMessage: es
         ? "Tema guardado y compilado en tu agente IA."
-        : "TÃ³pico salvo e compilado na sua Recepcionista IA!",
+        : "TÃƒÂ³pico salvo e compilado na sua Recepcionista IA!",
     });
   }
 
@@ -410,7 +410,7 @@ export default function WhatsAppSettingsPage() {
     const next = [newItem, ...mutedContacts];
     persistMutedContacts(next);
 
-    // Se jÃ¡ existir conversa com esse nÃºmero no Inbox, pausa a IA imediatamente (24h)
+    // Se jÃƒÂ¡ existir conversa com esse nÃƒÂºmero no Inbox, pausa a IA imediatamente (24h)
     const targetDigits = normalizePhoneDigits(input.phone);
     const matchingConv = conversations.find((conv) => {
       const convDigits = normalizePhoneDigits(conv.phone);
@@ -426,7 +426,7 @@ export default function WhatsAppSettingsPage() {
         await whatsappInboxApi.pauseAi(matchingConv.id, 1440);
         await loadAll(false);
       } catch {
-        // MantÃ©m o contato registrado mesmo se a pausa imediata falhar
+        // MantÃƒÂ©m o contato registrado mesmo se a pausa imediata falhar
       }
     }
 
@@ -466,7 +466,7 @@ export default function WhatsAppSettingsPage() {
           ? error.message
           : es
             ? "No fue posible guardar las credenciales de Datafy."
-            : "NÃ£o foi possÃ­vel salvar as credenciais da Datafy.",
+            : "NÃƒÂ£o foi possÃƒÂ­vel salvar as credenciais da Datafy.",
       );
     } finally {
       setSavingDatafy(false);
@@ -481,7 +481,7 @@ export default function WhatsAppSettingsPage() {
       });
       syncFromState(updated);
       toast.info(
-        es ? "Canal de campaÃ±as desactivado." : "Canal de campanhas desativado.",
+        es ? "Canal de campaÃƒÂ±as desactivado." : "Canal de campanhas desativado.",
       );
     } catch (error) {
       toast.error(
@@ -489,7 +489,7 @@ export default function WhatsAppSettingsPage() {
           ? error.message
           : es
             ? "No fue posible desactivar Datafy."
-            : "NÃ£o foi possÃ­vel desativar a Datafy.",
+            : "NÃƒÂ£o foi possÃƒÂ­vel desativar a Datafy.",
       );
     } finally {
       setSavingDatafy(false);
@@ -510,7 +510,7 @@ export default function WhatsAppSettingsPage() {
   return (
     <div className="w-full space-y-6 sm:space-y-8">
 
-      {/* CabeÃ§alho */}
+      {/* CabeÃƒÂ§alho */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
           <h1 className="flex items-center gap-2.5 text-xl sm:text-2xl font-bold tracking-tight text-ink">
@@ -542,21 +542,21 @@ export default function WhatsAppSettingsPage() {
           <Loader2 className="size-8 animate-spin text-accent" />
           <p className="mt-3 text-xs text-ink-muted">
             {es
-              ? "Cargando estado de canales y mÃ©tricas..."
-              : "Carregando status dos canais e mÃ©tricas..."}
+              ? "Cargando estado de canales y mÃƒÂ©tricas..."
+              : "Carregando status dos canais e mÃƒÂ©tricas..."}
           </p>
         </div>
       ) : (
         <div className="space-y-6">
-          {/* Sub-abas unificadas na mesma pÃ¡gina (Etapa 2) */}
+          {/* Sub-abas unificadas na mesma pÃƒÂ¡gina (Etapa 2) */}
           <nav
             role="tablist"
-            aria-label="SeÃ§Ãµes de WhatsApp"
+            aria-label="SeÃƒÂ§ÃƒÂµes de WhatsApp"
             className="flex min-w-0 gap-1.5 overflow-x-auto rounded-2xl border border-border-subtle bg-surface p-1.5 shadow-xs [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {(
               [
-                { id: "channels", label: "ConexÃ£o & Canais" },
+                { id: "channels", label: "ConexÃƒÂ£o & Canais" },
                 { id: "receptionist", label: "Recepcionista" },
                 { id: "reminders", label: "Lembretes & Regras" },
                 { id: "inbox", label: "Inbox & Atendimento" },
@@ -589,7 +589,7 @@ export default function WhatsAppSettingsPage() {
             ))}
           </nav>
 
-          {/* 1. Cards de VisÃ£o Geral no topo */}
+          {/* 1. Cards de VisÃƒÂ£o Geral no topo */}
           <WhatsAppOverviewCards
             es={es}
             status={currentEvolutionStatus}
@@ -598,7 +598,7 @@ export default function WhatsAppSettingsPage() {
             humanQueueCount={humanQueueCount}
           />
 
-          {/* ABA 1: ConexÃ£o & Canais (Evolution API vs. API Oficial Datafy / YCloud) */}
+          {/* ABA 1: ConexÃƒÂ£o & Canais (Evolution API vs. API Oficial Datafy / YCloud) */}
           {activeSubTab === "channels" && (
             <div role="tabpanel" className="space-y-6">
             <div className="space-y-6">
@@ -649,102 +649,44 @@ export default function WhatsAppSettingsPage() {
 
           {/* ABA 2: Recepcionista IA (com toggle simples "Apenas Lembretes (Pausar IA)") */}
           {activeSubTab === "receptionist" && (
-            <div className="space-y-6">
-              <section className="rounded-2xl border border-border-subtle bg-surface p-5 sm:p-6 shadow-xs">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <div className="flex items-start gap-3">
-                    <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-border-subtle bg-subtle text-ink-secondary">
-                      <Bot size={20} aria-hidden="true" />
-                    </span>
-                    <div className="space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <h2 className="text-sm sm:text-base font-bold text-ink">
-                          Recepcionista IA (Piloto AutomÃ¡tico)
-                        </h2>
-                        {billingUsage && (
-                          <div className="inline-flex items-center gap-2 rounded-full border border-border-subtle bg-subtle px-2.5 py-0.5 text-xs font-semibold text-ink tabular-nums">
-                            <span>
-                              {aiUsed}/{aiLimit} {es ? "sesiones IA" : "sessÃµes IA"}
-                            </span>
-                            <span className="h-1.5 w-12 overflow-hidden rounded-full bg-surface border border-border-subtle">
-                              <span
-                                className={`block h-full rounded-full ${
-                                  aiPercent >= 100
-                                    ? "bg-[var(--status-danger)]"
-                                    : aiPercent >= 80
-                                      ? "bg-[var(--status-warning)]"
-                                      : "bg-accent"
-                                }`}
-                                style={{ width: `${Math.min(100, aiPercent)}%` }}
-                              />
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                      <p className="text-xs text-ink-muted">
-                        Atendimento natural 24/7 sem menus numÃ©ricos. Ative &ldquo;Apenas Lembretes (Pausar IA)&rdquo; caso queira manter somente lembretes transacionais.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-3">
-                    <Link
-                      href="/owner/whatsapp"
-                      className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 text-xs font-semibold text-ink hover:border-border-strong hover:bg-subtle transition-colors cursor-pointer sm:min-h-9"
-                    >
-                      <FlaskConical size={14} aria-hidden="true" />
-                      Testar no Simulador
-                    </Link>
-
-                    <label className="inline-flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border border-border-subtle bg-subtle/50 px-3 sm:min-h-9">
-                      <span className="text-xs font-semibold text-ink">
-                        Apenas Lembretes (Pausar IA)
-                      </span>
-                      <span className="relative inline-flex items-center shrink-0">
-                        <input
-                          type="checkbox"
-                          role="switch"
-                          aria-checked={!aiAutopilotEnabled}
-                          className="peer sr-only"
-                          disabled={savingSettings}
-                          checked={!aiAutopilotEnabled}
-                          onChange={(event) =>
-                            void handleToggleAutopilot(!event.target.checked)
-                          }
-                        />
-                        <span className="h-6 w-11 rounded-full bg-border-strong transition-colors peer-checked:bg-amber-500 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-surface after:transition-transform peer-checked:after:translate-x-5" />
-                      </span>
-                    </label>
-                  </div>
+            <div className="grid gap-4 lg:grid-cols-[380px_minmax(0,1fr)] lg:items-start">
+              <section className="space-y-5 rounded-2xl border border-border-subtle bg-surface p-5 lg:sticky lg:top-16">
+                <div>
+                  <h2 className="text-base font-semibold text-ink">Atendimento automático</h2>
+                  <p className="mt-1 text-sm text-ink-secondary">Responda mensagens recebidas automaticamente.</p>
                 </div>
+                <label className="flex min-h-12 cursor-pointer items-center justify-between gap-4 rounded-xl border border-border-subtle bg-subtle/50 px-3">
+                  <span className="text-sm font-medium text-ink">Responder mensagens automaticamente</span>
+                  <span className="relative inline-flex shrink-0 items-center">
+                    <input type="checkbox" role="switch" aria-checked={aiAutopilotEnabled} className="peer sr-only" disabled={savingSettings} checked={aiAutopilotEnabled} onChange={(event) => void handleToggleAutopilot(event.target.checked)} />
+                    <span className="h-6 w-11 rounded-full bg-border-strong transition-colors peer-checked:bg-accent after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-surface after:transition-transform peer-checked:after:translate-x-5" />
+                  </span>
+                </label>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-sm"><span className="text-ink-secondary">Uso do mês</span>{billingUsage && <span className="font-semibold tabular-nums text-ink">{aiUsed} / {aiLimit}</span>}</div>
+                  {billingUsage && <div className="h-2 overflow-hidden rounded-full bg-subtle"><div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, aiPercent)}%` }} /></div>}
+                </div>
+                <Link href="/owner/whatsapp" className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-border-subtle px-4 text-sm font-semibold text-ink hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"><FlaskConical size={16} aria-hidden="true" />Testar no simulador</Link>
               </section>
-
-              <GuidedAiConfigurator
-                es={es}
-                companyName={companyName}
-                config={guidedConfig}
-                saving={savingSettings}
-                onSaveConfig={handleSaveGuidedTopic}
-              />
+              <GuidedAiConfigurator es={es} companyName={companyName} config={guidedConfig} saving={savingSettings} onSaveConfig={handleSaveGuidedTopic} />
             </div>
           )}
-
-          {/* ABA 3: Lembretes & Regras (inclui Etapa 5: Pesquisa PÃ³s-Atendimento +10 min & Google Meu NegÃ³cio) */}
+          {/* ABA 3: Lembretes & Regras (inclui Etapa 5: Pesquisa PÃƒÂ³s-Atendimento +10 min & Google Meu NegÃƒÂ³cio) */}
           {activeSubTab === "reminders" && (
             <div className="space-y-4">
               <section className="space-y-4 rounded-2xl border border-border-subtle bg-surface p-5 sm:p-6 shadow-xs">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 className="text-base font-bold text-ink">
-                      Pesquisa de ExperiÃªncia PÃ³s-Atendimento (+10 min)
+                      Pesquisa de ExperiÃƒÂªncia PÃƒÂ³s-Atendimento (+10 min)
                     </h2>
                     <p className="mt-0.5 text-xs text-ink-muted">
-                      Enviada automaticamente 10 minutos apÃ³s concluir o atendimento (janela comercial 08h30â€“21h00, mÃ¡x. 1 pesquisa a cada 15 dias por cliente).
+                      Enviada automaticamente 10 minutos apÃƒÂ³s concluir o atendimento (janela comercial 08h30Ã¢â‚¬â€œ21h00, mÃƒÂ¡x. 1 pesquisa a cada 15 dias por cliente).
                     </p>
                   </div>
                   <label className="inline-flex min-h-10 cursor-pointer items-center gap-2.5 rounded-xl border border-border-subtle bg-subtle/50 px-3">
                     <span className="text-xs font-semibold text-ink">
-                      Pesquisa de satisfaÃ§Ã£o automÃ¡tica (10 min apÃ³s concluir)
+                      Pesquisa de satisfaÃƒÂ§ÃƒÂ£o automÃƒÂ¡tica (10 min apÃƒÂ³s concluir)
                     </span>
                     <span className="relative inline-flex items-center shrink-0">
                       <input
@@ -766,7 +708,7 @@ export default function WhatsAppSettingsPage() {
                     htmlFor="google-review-url-input"
                     className="text-xs font-semibold text-ink"
                   >
-                    Link de avaliaÃ§Ã£o do Google Meu NegÃ³cio (enviado quando o cliente der nota 4 ou 5)
+                    Link de avaliaÃƒÂ§ÃƒÂ£o do Google Meu NegÃƒÂ³cio (enviado quando o cliente der nota 4 ou 5)
                   </label>
                   <div className="flex flex-col gap-2 sm:flex-row">
                     <input
@@ -789,12 +731,12 @@ export default function WhatsAppSettingsPage() {
                           });
                           setSurveyEnabled(saved.enablePostVisitSurvey);
                           setGoogleReviewUrl(saved.googleReviewUrl ?? "");
-                          toast.success("ConfiguraÃ§Ãµes da pesquisa pÃ³s-atendimento salvas!");
+                          toast.success("ConfiguraÃƒÂ§ÃƒÂµes da pesquisa pÃƒÂ³s-atendimento salvas!");
                         } catch (err) {
                           toast.error(
                             err instanceof ApiError
                               ? err.message
-                              : "NÃ£o foi possÃ­vel salvar as configuraÃ§Ãµes da pesquisa.",
+                              : "NÃƒÂ£o foi possÃƒÂ­vel salvar as configuraÃƒÂ§ÃƒÂµes da pesquisa.",
                           );
                         } finally {
                           setSavingSurveySettings(false);
@@ -813,10 +755,10 @@ export default function WhatsAppSettingsPage() {
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 className="text-base font-bold text-ink">
-                      Lembretes AutomÃ¡ticos & Regras de Disparo
+                      Lembretes AutomÃƒÂ¡ticos & Regras de Disparo
                     </h2>
                     <p className="mt-0.5 text-xs text-ink-muted">
-                      Lembretes transacionais (24h e 2h antes do atendimento) continuam ativos mesmo quando a Recepcionista IA estiver pausada e nÃ£o consomem cota de SessÃµes de IA.
+                      Lembretes transacionais (24h e 2h antes do atendimento) continuam ativos mesmo quando a Recepcionista IA estiver pausada e nÃƒÂ£o consomem cota de SessÃƒÂµes de IA.
                     </p>
                   </div>
                   <StatusBadge
@@ -843,9 +785,9 @@ export default function WhatsAppSettingsPage() {
                     </p>
                   </div>
                   <div className="rounded-xl border border-border-subtle bg-canvas/40 p-3.5">
-                    <p className="font-semibold text-ink">ProteÃ§Ã£o Anti-Ban (Evolution)</p>
+                    <p className="font-semibold text-ink">ProteÃƒÂ§ÃƒÂ£o Anti-Ban (Evolution)</p>
                     <p className="mt-1 text-ink-secondary">
-                      MÃ¡x. 20 envios/hora e 80/dia com intervalo aleatÃ³rio de 15â€“45s.
+                      MÃƒÂ¡x. 20 envios/hora e 80/dia com intervalo aleatÃƒÂ³rio de 15Ã¢â‚¬â€œ45s.
                     </p>
                   </div>
                 </div>
@@ -855,7 +797,7 @@ export default function WhatsAppSettingsPage() {
                     href="/owner/settings"
                     className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-border-subtle bg-surface px-4 text-xs font-semibold text-ink hover:bg-subtle transition-colors"
                   >
-                    Personalizar templates de lembrete em ConfiguraÃ§Ãµes Gerais
+                    Personalizar templates de lembrete em ConfiguraÃƒÂ§ÃƒÂµes Gerais
                   </Link>
                 </div>
               </section>
@@ -870,7 +812,7 @@ export default function WhatsAppSettingsPage() {
                   Inbox & Atendimento em Tempo Real
                 </h2>
                 <p className="text-xs text-ink-muted">
-                  Acompanhe todas as mensagens enviadas pela IA, lembretes, agenda e clientes no histÃ³rico interno unificado â€” sem links externos.
+                  Acompanhe todas as mensagens enviadas pela IA, lembretes, agenda e clientes no histÃƒÂ³rico interno unificado Ã¢â‚¬â€ sem links externos.
                 </p>
               </div>
               <Link
