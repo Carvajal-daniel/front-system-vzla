@@ -245,8 +245,8 @@ export default function MeuPlanoPage() {
 
       {/* Painel de Consumo */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs space-y-2">
-          <p className="text-xs font-semibold text-ink-muted">Plano Atual</p>
+        <div className="rounded-2xl border border-accent/25 bg-surface p-5 shadow-xs space-y-2">
+          <div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-ink-muted">Plano Atual</p><StatusBadge tone="success" label="Ativo" /></div>
           <p className="text-2xl font-bold text-ink">{overview.currentPlan.name}</p>
           <p className="text-xs text-ink-secondary">
             Ciclo:{" "}
@@ -257,7 +257,7 @@ export default function MeuPlanoPage() {
             <strong>{formatDateBr(overview.currentPlan.currentPeriodEnd)}</strong>
           </p>
           {overview.currentPlan.scheduledDowngradePlan && (
-            <p className="text-xs font-medium text-amber-600">
+            <p className="rounded-lg border border-amber-500/25 bg-amber-500/10 p-2 text-xs font-medium text-amber-700 dark:text-amber-300">
               Downgrade agendado para {overview.currentPlan.scheduledDowngradePlan} no fim do ciclo.
             </p>
           )}
@@ -388,6 +388,7 @@ export default function MeuPlanoPage() {
                   </div>
                   {cycle === "ANNUAL" && (
                     <p className="mt-0.5 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
+                      <span className="mr-1 text-ink-muted line-through">{formatBrl(plan.monthlyPriceInCents)}/mês</span>
                       Cobrado anualmente ({formatBrl(plan.annualTotalInCents)}/ano)
                     </p>
                   )}
@@ -447,7 +448,7 @@ export default function MeuPlanoPage() {
                 >
                   {isCurrent
                     ? "Plano Atual"
-                    : `Escolher ${plan.displayName}`}
+                    : overview.plans.findIndex((item) => item.key === plan.key) > overview.plans.findIndex((item) => item.key === overview.currentPlan.key) ? `Fazer upgrade para ${plan.displayName}` : `Mudar para ${plan.displayName}`}
                 </Button>
               </div>
             </section>
@@ -467,71 +468,25 @@ export default function MeuPlanoPage() {
             Nenhuma fatura emitida ainda.
           </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-border-subtle text-ink-muted">
-                <tr>
-                  <th className="py-2.5 pr-4">Plano</th>
-                  <th className="py-2.5 pr-4">Método</th>
-                  <th className="py-2.5 pr-4">Valor</th>
-                  <th className="py-2.5 pr-4">Vencimento</th>
-                  <th className="py-2.5 pr-4">Status</th>
-                  <th className="py-2.5 text-right">Comprovante / Pix</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border-subtle/60">
-                {overview.invoices.map((inv) => (
-                  <tr key={inv.id}>
-                    <td className="py-3 pr-4 font-semibold text-ink">
-                      {inv.planKey} ({inv.billingCycle === "ANNUAL" ? "Anual" : "Mensal"})
-                    </td>
-                    <td className="py-3 pr-4 text-ink-secondary">{inv.paymentMethod}</td>
-                    <td className="py-3 pr-4 font-mono font-semibold text-ink">
-                      {formatBrl(inv.amountInCents)}
-                    </td>
-                    <td className="py-3 pr-4 text-ink-secondary">
-                      {formatDateBr(inv.dueDate)}
-                    </td>
-                    <td className="py-3 pr-4">
-                      <StatusBadge
-                        tone={
-                          inv.status === "RECEIVED" || inv.status === "CONFIRMED"
-                            ? "success"
-                            : inv.status === "OVERDUE"
-                              ? "danger"
-                              : "warning"
-                        }
-                        label={inv.status}
-                      />
-                    </td>
-                    <td className="py-3 text-right space-x-2">
-                      {inv.pixCopyPaste && inv.status === "PENDING" && (
-                        <button
-                          type="button"
-                          onClick={() => void copyPix(inv.pixCopyPaste!)}
-                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-border-subtle px-2.5 py-1 text-xs font-semibold text-ink hover:bg-subtle"
-                        >
-                          <Copy className="size-3" />
-                          Copiar Pix
-                        </button>
-                      )}
-                      {inv.invoiceUrl && (
-                        <a
-                          href={inv.invoiceUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline"
-                        >
-                          Fatura
-                          <ExternalLink className="size-3" />
-                        </a>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul className="space-y-3">
+            {overview.invoices.map((inv) => (
+              <li key={inv.id} className="grid gap-3 rounded-xl border border-border-subtle p-3 sm:grid-cols-[1fr_auto] sm:items-center">
+                <div className="grid gap-2 text-xs sm:grid-cols-4">
+                  <div><p className="text-ink-muted">Plano</p><p className="font-semibold text-ink">{inv.planKey} ? {inv.billingCycle === "ANNUAL" ? "Anual" : "Mensal"}</p></div>
+                  <div><p className="text-ink-muted">M?todo</p><p className="text-ink-secondary">{inv.paymentMethod}</p></div>
+                  <div><p className="text-ink-muted">Vencimento</p><p className="text-ink-secondary">{formatDateBr(inv.dueDate)}</p></div>
+                  <div><p className="text-ink-muted">Valor</p><p className="font-mono font-semibold text-ink">{formatBrl(inv.amountInCents)}</p></div>
+                </div>
+                <div className="flex items-center justify-between gap-3 sm:justify-end">
+                  <StatusBadge tone={inv.status === "RECEIVED" || inv.status === "CONFIRMED" ? "success" : inv.status === "OVERDUE" ? "danger" : "warning"} label={inv.status} />
+                  <div className="flex items-center gap-2">
+                    {inv.pixCopyPaste && inv.status === "PENDING" && <button type="button" onClick={() => void copyPix(inv.pixCopyPaste!)} className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-border-subtle px-2.5 py-1 text-xs font-semibold text-ink hover:bg-subtle"><Copy className="size-3" />Copiar Pix</button>}
+                    {inv.invoiceUrl && <a href={inv.invoiceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline">Fatura<ExternalLink className="size-3" /></a>}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 

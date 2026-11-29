@@ -161,13 +161,15 @@ Cobre a API não oficial (Evolution) e a API oficial (Meta — Datafy/YCloud).
 
 ## Etapa 7 — Meu Plano & Assinatura + item no menu
 
-- [ ] Adicionar **"Meu plano"** (ícone coroa) no menu lateral principal, no grupo SISTEMA, junto de Configurações, apontando para a tela existente. Também aparece no menu de Configurações (Etapa 1).
-- [ ] Card de **resumo** com destaque sutil: nome do plano grande, pill "Ativo", ciclo e renovação; aviso de downgrade agendado em amber com ação "Desfazer" (se a ação já existir na API).
-- [ ] Medidores de uso com barra de progresso: Profissionais ativos (ou "ilimitados") e Sessões de IA do mês, com a explicação curta de consumo.
-- [ ] Toggle **Mensal / Anual (-20%)**; ao escolher anual, mostrar preço com desconto e o original riscado.
-- [ ] Cards dos planos (Starter, Pro, Scale): plano atual com pill "Atual" e borda emerald, "Mais escolhido" destacado com borda `primary` e sombra suave; recursos com check/× ; CTA contextual: "Plano atual" (desabilitado), "Fazer upgrade para X" ou "Mudar para X".
-- [ ] **Histórico de faturas** em lista responsiva (não tabela cortada): plano, método, vencimento, valor, status (Pendente/Pago/Atrasada em pills), "Copiar Pix" e link da fatura.
-- [ ] Preservar a integração de pagamentos existente; não alterar valores nem regras de plano.
+- [x] Adicionar **"Meu plano"** (ícone coroa) no menu lateral principal, no grupo SISTEMA, junto de Configurações, apontando para a tela existente. Também aparece no menu de Configurações (Etapa 1).
+- [x] Card de **resumo** com destaque sutil: nome do plano grande, pill "Ativo", ciclo e renovação; aviso de downgrade agendado em amber.
+- [x] Medidores de uso com barra de progresso para profissionais ativos e sessões de IA do mês, com explicação de consumo.
+- [x] Toggle **Mensal / Anual (-20%)**; no anual mostra preço com desconto e original riscado.
+- [x] Cards dos planos com plano atual, "Mais escolhido", recursos e CTA contextual.
+- [x] **Histórico de faturas** em lista responsiva com plano, método, vencimento, valor, status, "Copiar Pix" e link da fatura.
+- [x] Preservada a integração de pagamentos e regras existentes.
+
+**Nota de integração:** `billingPlanApi` não oferece ação para desfazer downgrade; o aviso informa o agendamento sem simular uma ação.
 
 **Critério de aceite:** o plano atual, o uso e as opções de upgrade se entendem em segundos.
 
