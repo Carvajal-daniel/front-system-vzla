@@ -28,11 +28,11 @@ import {
   ChevronDown,
   LogOut,
   Menu,
+  MessageCircle,
   Package,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
-  Radar,
   Receipt,
   Settings,
   Sun,
@@ -531,11 +531,17 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
       label: navLabels.sections.analysis,
       entries: [
         {
-          kind: "link",
+          kind: "group",
           key: "intelligence",
-          href: "/owner/inteligencia",
           label: navLabels.intelligence,
-          icon: Radar,
+          icon: MessageCircle,
+          items: [
+            { href: "/owner/inteligencia", label: locale === "es" ? "Visión general" : "Visão geral" },
+            { href: "/owner/inteligencia/atendimento", label: locale === "es" ? "Atención" : "Atendimento" },
+            { href: "/owner/inteligencia/leads", label: "Leads" },
+            { href: "/owner/inteligencia/marketing", label: "Marketing" },
+            { href: "/owner/inteligencia/atividade", label: locale === "es" ? "Actividad" : "Atividade" },
+          ],
         },
         {
           kind: "group",
@@ -588,6 +594,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
     if (href.startsWith("/owner/settings?")) {
       return pathname === "/owner/settings" && (searchParams.get("tab") ?? "company") === new URLSearchParams(href.split("?")[1]).get("tab");
     }
+    if (href === "/owner/inteligencia") return pathname === href;
     // Garante que o calendário principal não fique ativo nas sub-páginas /list e /restore
     if (href === "/owner/appointments") {
       return isAgendaPage;
