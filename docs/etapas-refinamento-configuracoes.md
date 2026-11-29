@@ -202,13 +202,17 @@ Cobre a API não oficial (Evolution) e a API oficial (Meta — Datafy/YCloud).
 4. A busca é feita em uma lista **filtrada/paginada** (busca ativa, página 1, só ativos) em vez da base completa da empresa.
 5. O id/telefone vem formatado diferente (com/sem +55, espaços, parênteses).
 
+**Investigação e causa raiz (29/11/2026):** `Appointment` não tem `clientId` e o payload de criação também não o define. O menu da agenda sempre construía um id canônico (`c_<telefone>`), mesmo quando o cliente existente em `/v1/clients` tinha UUID. A página da ficha carregava a base, mas consultava somente esse id e não tentava casar telefone/nome; assim o cliente existia, mas não tinha o id sintético da URL. Agendamentos históricos também precisam de fallback por telefone e nome.
+
 **Tarefas:**
-- [ ] Reproduzir o bug e registrar a causa real encontrada.
-- [ ] Salvar `clientId` no agendamento quando ele for criado a partir de um cliente cadastrado (e tratar agendamentos antigos que não têm esse campo).
-- [ ] Ao abrir a ficha, resolver o cliente por: `clientId` → telefone normalizado (somente dígitos) → nome normalizado (trim + minúsculas). Comparar ids com `String(a) === String(b)`.
-- [ ] Buscar na **base completa**, não na lista filtrada da tela.
-- [ ] Na página da ficha, mostrar **skeleton/loading** enquanto os dados carregam; só exibir "Cliente não encontrado" depois do carregamento terminar sem resultado.
-- [ ] Se não achar de verdade, oferecer ação útil (ex.: "Cadastrar este cliente" com nome/telefone preenchidos) além do botão "Voltar para Base de Clientes".
+- [x] Reproduzir o bug e registrar a causa real encontrada.
+- [ ] Salvar `clientId` no agendamento quando criado a partir de cliente cadastrado; agendamentos antigos usam fallback enquanto o contrato da API não expõe `clientId`.
+- [x] Ao abrir a ficha, resolver primeiro pelo id da rota e, para agendamentos antigos, por telefone normalizado e nome normalizado.
+- [x] Buscar na **base completa** carregada pelo hook, não na lista filtrada da tela.
+- [x] Exibir carregamento enquanto a base está carregando e só então informar que não encontrou.
+- [x] Se não encontrar, oferecer "Cadastrar este cliente" com nome/telefone preenchidos e o retorno para a base.
+
+**Limite de contrato:** confirmei em `lib/types/appointment.ts` que `Appointment` e `CreateAppointmentPayload` não têm `clientId`. O frontend não contém o backend/schema da API, então não alterei o formato salvo com um campo que o contrato atual não garante aceitar; a associação persistente exige extensão compatível do endpoint de agendamentos.
 
 **Critério de aceite:** a ficha abre para todos os clientes existentes a partir do agendamento; "não encontrado" só aparece quando realmente não existe.
 

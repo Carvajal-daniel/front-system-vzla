@@ -748,7 +748,8 @@ export function AgendaAppointmentDetails({
                     <Menu.Item
                       onClick={() => {
                         const clientId = getCanonicalClientId(appointment.clientPhone, appointment.clientName);
-                        router.push(`/owner/clients/${clientId}`);
+                        const query = new URLSearchParams({ phone: appointment.clientPhone, name: appointment.clientName });
+                        router.push(`/owner/clients/${clientId}?${query.toString()}`);
                       }}
                       className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-ink outline-none data-highlighted:bg-subtle"
                     >

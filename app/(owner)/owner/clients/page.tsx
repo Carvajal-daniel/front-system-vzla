@@ -147,10 +147,14 @@ export default function ClientsPage() {
   );
   const numberFormatter = useMemo(() => new Intl.NumberFormat(locale), [locale]);
 
+  const searchParams = useSearchParams();
+  const actionParam = searchParams.get("action");
+  const actionName = searchParams.get("name") ?? "";
+  const actionPhone = searchParams.get("phone") ?? "";
   const [search, setSearch] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [filterType, setFilterType] = useState<(typeof clientFilters)[number]["value"] | "BIRTHDAYS">("ALL");
-  const [newClientModalOpen, setNewClientModalOpen] = useState(false);
+  const [newClientModalOpen, setNewClientModalOpen] = useState(actionParam === "new-client");
   const [editingClient, setEditingClient] = useState<ClientRecord | null>(null);
   const [payingClient, setPayingClient] = useState<ClientRecord | null>(null);
   const [deletingClient, setDeletingClient] = useState<ClientRecord | null>(null);
@@ -164,7 +168,7 @@ export default function ClientsPage() {
   } | null>(null);
   const [mergeOpen, setMergeOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
-  const [formData, setFormData] = useState(emptyForm);
+  const [formData, setFormData] = useState({ ...emptyForm, ...(actionParam === "new-client" ? { name: actionName, phone: actionPhone } : {}) });
   const [profileDraft, setProfileDraft] = useState<Record<string, string>>({});
   const [savingClient, setSavingClient] = useState(false);
   const profileLoad = useRef<AbortController | null>(null);
@@ -178,12 +182,8 @@ export default function ClientsPage() {
     rememberCompanyBookingPhone(companyId, session.phone);
   }, [companyId, session.phone]);
 
-  const searchParams = useSearchParams();
-  const actionParam = searchParams.get("action");
-
   useEffect(() => {
     if (actionParam === "new-client") {
-      setNewClientModalOpen(true);
       window.history.replaceState(null, "", "/owner/clients");
     }
   }, [actionParam]);

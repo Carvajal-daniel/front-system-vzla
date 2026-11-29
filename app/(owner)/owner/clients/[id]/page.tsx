@@ -4,7 +4,7 @@ import { ClientProfileFields } from "../../../_components/client-profile-fields"
 
 import { use, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   ArrowLeft,
@@ -41,7 +41,7 @@ import { useSession } from "@/components/ui/auth-guard";
 import { SensitiveValue } from "@/components/ui/sensitive-value";
 import { selectedClientFields } from "@/lib/company-settings";
 import { useCompanySettings } from "@/lib/use-company-settings";
-import { useClients } from "@/lib/use-clients";
+import { clientPhoneKey, useClients } from "@/lib/use-clients";
 import { useLoyalty } from "@/lib/use-loyalty";
 import { AgendaStatusBadge } from "@/components/ui/agenda-status";
 
@@ -59,6 +59,9 @@ export default function ClientProfilePage({
 }) {
   const { id: rawId } = use(params);
   const clientId = decodeURIComponent(rawId);
+  const searchParams = useSearchParams();
+  const appointmentPhone = searchParams.get("phone") ?? "";
+  const appointmentName = (searchParams.get("name") ?? "").trim().replace(/\s+/g, " ").toLocaleLowerCase();
 
   const { session } = useSession();
   const { locale, t } = useLocale();
@@ -69,12 +72,16 @@ export default function ClientProfilePage({
   const visibleFields = new Set(selectedClientFields(settings).map(({ id }) => id));
 
   const router = useRouter();
-  const { getClient, fetchClientById, saveClientDetails, toggleBlockClient, deleteClient, loading } =
+  const { clients, getClient, fetchClientById, saveClientDetails, toggleBlockClient, deleteClient, loading } =
     useClients(companyId);
   const { program, getClientLoyalty, addPoints, redeemReward } = useLoyalty(companyId);
 
-  const client = getClient(clientId);
-  const loyalty = getClientLoyalty(clientId);
+  const phoneKey = clientPhoneKey(appointmentPhone);
+  const client = getClient(clientId)
+    ?? clients.find((entry) => phoneKey && clientPhoneKey(entry.phone) === phoneKey)
+    ?? clients.find((entry) => appointmentName && entry.name.trim().replace(/\s+/g, " ").toLocaleLowerCase() === appointmentName);
+  const resolvedClientId = client?.id ?? clientId;
+  const loyalty = getClientLoyalty(resolvedClientId);
 
   const [activeTab, setActiveTab] = useState<"history" | "anamnesis" | "loyalty">("history");
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -107,7 +114,7 @@ export default function ClientProfilePage({
     if (savingEdit) return;
     setSavingEdit(true);
     try {
-      await saveClientDetails(clientId, {
+      await saveClientDetails(resolvedClientId, {
         name: editForm.name.trim(),
         phone: editForm.phone.trim(),
       });
@@ -136,6 +143,11 @@ export default function ClientProfilePage({
         <p className="text-xs text-ink-muted">
           O cliente solicitado não foi localizado na base da empresa.
         </p>
+        {searchParams.get("phone") && (
+          <Link href={`/owner/clients?action=new-client&name=${encodeURIComponent(searchParams.get("name") ?? "")}&phone=${encodeURIComponent(searchParams.get("phone") ?? "")}`} className="inline-flex items-center gap-2 rounded-xl border border-border-subtle bg-surface px-4 py-2 text-xs font-semibold text-ink hover:bg-subtle">
+            Cadastrar este cliente
+          </Link>
+        )}
         <Link
           href="/owner/clients"
           className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-accent-ink hover:bg-accent-hover transition-colors"
@@ -220,7 +232,7 @@ export default function ClientProfilePage({
             <button
               type="button"
               onClick={() => {
-                void toggleBlockClient(clientId)
+                void toggleBlockClient(resolvedClientId)
                   .then(() => {
                     toast.info(
                       client.isBlocked
@@ -531,7 +543,7 @@ export default function ClientProfilePage({
                 <button
                   type="button"
                   onClick={() => {
-                    addPoints(clientId, 1);
+                    addPoints(resolvedClientId, 1);
                     toast.success("+1 Ponto adicionado para o cliente!");
                   }}
                   className="flex items-center gap-1 rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:border-accent transition-colors"
@@ -544,7 +556,7 @@ export default function ClientProfilePage({
                   type="button"
                   disabled={loyalty.points < program.pointsRequired}
                   onClick={() => {
-                    redeemReward(clientId);
+                    redeemReward(resolvedClientId);
                     toast.success("Prêmio resgatado com sucesso!");
                   }}
                   className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 transition-colors shadow-xs"
