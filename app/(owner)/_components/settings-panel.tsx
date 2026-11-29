@@ -6,8 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Building2, CalendarClock, Users, KeyRound, Palette, Copy, QrCode, Bell, Package, Link2, Check, Eye, EyeOff, Bot, Crown } from "lucide-react";
 import { ApiError, apiRequest } from "@/lib/api-client";
-import { countryDefaults, addressFields, bookingIntervals, formatCompanyAddress, leadTimes, type BrazilianAddress, type VenezuelanAddress, type CompanyAddress, type CompanyCountry, type CompanyDocuments, type CompanySettings, type OwnerAppearance, type ReminderSettings } from "@/lib/company-settings";
-import { DEFAULT_CUSTOM_REMINDER_MESSAGES, REMINDER_VARIABLES, renderReminderMessage } from "@/lib/reminder-templates";
+import { countryDefaults, addressFields, bookingIntervals, formatCompanyAddress, leadTimes, type BrazilianAddress, type VenezuelanAddress, type CompanyAddress, type CompanyCountry, type CompanyDocuments, type CompanySettings, type OwnerAppearance } from "@/lib/company-settings";
 import { formatPhoneToE164, isValidInternationalPhone, stripNonDigits } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { applyDashboardTheme, THEME_PALETTES, useTheme } from "@/lib/theme-context";
@@ -30,6 +29,7 @@ import { Card, Field, Options, Save, SettingsSaveContext, useSave } from "./sett
 import type { SaveEntry } from "./settings-primitives";
 import { ScheduleSettingsPanel } from "./settings/schedule-panel";
 import { ClientFieldsPanel } from "./settings/client-fields-panel";
+import { RemindersPanel } from "./settings/reminders-panel";
 
 const settingsAreas = [
   { id: "company", pt: "Empresa", es: "Empresa", description: "Dados, endereço, fuso horário e moeda", descriptionEs: "Datos, dirección, zona horaria y moneda", Icon: Building2 },
@@ -646,125 +646,6 @@ function AgendaPanel({ publicLink = false, tab = "link" }: { publicLink?: boolea
     </>}
   </form>
   </>;
-}
-
-const reminderDefaults: ReminderSettings = { enabled: false, hours: 2, template: "buttons", message: DEFAULT_CUSTOM_REMINDER_MESSAGES["pt-BR"], externalUrl: "", servicePhone: "" };
-const reminderTemplates = ["buttons", "plain", "whatsapp", "external", "custom"] as const;
-
-function RemindersPanel() {
-  const { session } = useSession();
-  const { settings } = useCompanySettings(session.company.id, undefined, true, true);
-  const { locale } = useLocale();
-  const es = locale === "es";
-  const reminderLocale = es ? "es" : "pt-BR";
-  const save = useSave();
-  const [draft, setDraft] = useState<Partial<ReminderSettings>>({});
-  const [countryDraft, setCountryDraft] = useState<PhoneCountryCode>();
-  const editor = useRef<HTMLTextAreaElement>(null);
-  const current = { ...(settings.reminders ?? reminderDefaults), ...draft };
-  const apply = (patch: Partial<ReminderSettings>) => setDraft((previous) => ({ ...previous, ...patch }));
-  const defaultCustomMessage = DEFAULT_CUSTOM_REMINDER_MESSAGES[reminderLocale];
-  const customMessage = draft.message ?? (settings.reminders?.message || defaultCustomMessage);
-  const phone = current.servicePhone ?? "";
-  const country = countryDraft ?? ownerCountryCodes.find((code) => phone.startsWith(code)) ?? "+55";
-  const digits = phone.startsWith(country) ? phone.slice(country.length) : "";
-  const names = es ? ["Estándar con botones", "Texto simple", "Atención por WhatsApp", "Enlace externo", "Personalizado"]
-    : ["Padrão com Botões", "Texto Simples", "Atendimento via WhatsApp", "Link Externo", "Personalizado"];
-  const reminderPath = settings.slug?.trim() ? `/${encodeURIComponent(settings.slug.trim())}` : `/book/${session.company.id}`;
-  const appUrl = typeof window === "undefined" ? reminderPath : new URL(reminderPath, window.location.origin).href;
-  const preview = renderReminderMessage(
-    current.template,
-    {
-      clientName: "Ana",
-      companyName: session.company.companyName,
-      professionalName: "Rafa",
-      serviceName: es ? "Corte de cabello" : "Corte de cabelo",
-      date: "25/06",
-      time: "14:00",
-      appUrl,
-    },
-    { locale: reminderLocale, customMessage },
-  );
-  const actions: Record<ReminderSettings["template"], string[]> = {
-    buttons: [es ? "Confirmar" : "Confirmar", es ? "Cancelar" : "Cancelar"],
-    plain: [],
-    whatsapp: [es ? "Hablar con un agente…" : "Falar com atendente..."],
-    external: [es ? "Más información…" : "Saiba mais..."],
-    custom: [],
-  };
-
-  function insertVariable(token: string) {
-    const input = editor.current;
-    if (!input) return;
-    const start = input.selectionStart;
-    const end = input.selectionEnd;
-    apply({ message: customMessage.slice(0, start) + token + customMessage.slice(end) });
-    requestAnimationFrame(() => {
-      input.focus();
-      input.setSelectionRange(start + token.length, start + token.length);
-    });
-  }
-
-  return <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(15rem,0.72fr)]">
-    <Card title={es ? "Recordatorios de citas" : "Lembretes de agendamento"}>
-      <form className="space-y-4" onSubmit={(event) => {
-        event.preventDefault();
-        void save.run(async () => {
-          if (current.template === "whatsapp" && !isValidInternationalPhone(country, digits)) {
-            throw new Error(es ? "Ingresa un teléfono de atención válido." : "Informe um telefone de atendimento válido.");
-          }
-          const reminders = {
-            ...current, message: current.template === "custom" ? customMessage : current.message,
-            servicePhone: current.template === "whatsapp" ? formatPhoneToE164(country, digits) : "",
-          };
-          await saveCompanySettings(session.company.id, { reminders });
-          setDraft({});
-        });
-      }}>
-        <SettingRow label={es ? "Activar recordatorios de citas" : "Ativar lembretes de agendamento"}>
-          <input type="checkbox" role="switch" aria-label={es ? "Activar recordatorios de citas" : "Ativar lembretes de agendamento"} className="settings-switch" checked={current.enabled} onChange={(event) => apply({ enabled: event.target.checked })} />
-        </SettingRow>
-        <Options label={es ? "Anticipación" : "Antecedência"} values={[1, 2, 4, 24] as const} value={current.hours}
-          onChange={(hours) => apply({ hours })} render={(hours) => `${hours}h`} />
-        <Field label={es ? "Plantilla de mensaje" : "Modelo de mensagem"}>
-          <select className={field} value={current.template} onChange={(event) => apply({ template: event.target.value as ReminderSettings["template"] })}>
-            {reminderTemplates.map((id, index) => <option key={id} value={id}>{names[index]}</option>)}
-          </select>
-        </Field>
-        {current.template === "whatsapp" && <PhoneInput id="reminder-phone" required showFlags
-          label={es ? "Teléfono de atención" : "Telefone de Atendimento"} countryCode={country} countries={ownerCountryCodes} value={digits}
-          onCountryCodeChange={(next) => { setCountryDraft(next); apply({ servicePhone: digits ? next + digits : "" }); }}
-          onChange={(value) => apply({ servicePhone: value ? country + value : "" })} />}
-        {current.template === "external" && <Field label="Link (URL)">
-          <input className={field} type="url" required maxLength={2048} placeholder="https://" pattern="https://.*"
-            value={current.externalUrl} onChange={(event) => apply({ externalUrl: event.target.value })} />
-        </Field>}
-        {current.template === "custom" && <>
-          <Field label={es ? "Mensaje personalizado" : "Mensagem personalizada"}>
-            <textarea ref={editor} className={field + " py-2"} rows={10} required maxLength={1500} value={customMessage}
-              onChange={(event) => apply({ message: event.target.value })} />
-          </Field>
-          <div className="flex flex-wrap gap-2" role="group" aria-label={es ? "Insertar variable" : "Inserir variável"}>
-            {REMINDER_VARIABLES.map((variable) => <Button key={variable} type="button" variant="outline" className="min-h-9"
-              onClick={() => insertVariable(`{${variable}}`)}>{`{${variable}}`}</Button>)}
-          </div>
-        </>}
-        <Save state={save} disabled={!Object.keys(draft).length} />
-      </form>
-    </Card>
-    <Card title={es ? "Vista previa en WhatsApp" : "Prévia no WhatsApp"}>
-      <div className="rounded-xl bg-emerald-100 p-3 text-sm text-emerald-950 dark:bg-emerald-950 dark:text-emerald-50">
-        <p className="min-h-10 whitespace-pre-wrap break-words">{preview.split(/(\*[^*\n]+\*)/).map((part, index) =>
-          index % 2 ? <strong key={index}>{part.slice(1, -1)}</strong> : part)}</p>
-        {actions[current.template].length > 0 && <div className="mt-3 grid gap-1 border-t border-emerald-700/40 pt-2">
-          {actions[current.template].map((label) => <span key={label}
-            title={current.template === "external" ? current.externalUrl : current.template === "whatsapp" ? phone : undefined}
-            className="rounded-lg bg-emerald-50 px-3 py-2 text-center text-xs font-semibold dark:bg-emerald-900">{label}</span>)}
-        </div>}
-      </div>
-      <p className="text-xs text-ink-secondary">{es ? `Ejemplo de mensaje · ${current.hours} h antes` : `Exemplo de mensagem · ${current.hours}h antes`}</p>
-    </Card>
-  </div>;
 }
 
 function PackagesPanel() {

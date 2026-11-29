@@ -24,6 +24,20 @@ export function Field({ label, children }: { label: string; children: ReactNode 
   return <label className="grid min-w-0 gap-1.5 text-sm font-medium text-ink">{label}{children}</label>;
 }
 
+export function Toggle({
+  label,
+  checked,
+  onChange,
+  disabled = false,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  disabled?: boolean;
+}) {
+  return <input type="checkbox" role="switch" aria-label={label} checked={checked} disabled={disabled} className="settings-switch shrink-0 disabled:cursor-not-allowed disabled:opacity-50" onChange={(event) => onChange(event.target.checked)} />;
+}
+
 export function Options<T extends string | number>({ label, values, value, onChange, render }: {
   label: string;
   values: readonly T[];

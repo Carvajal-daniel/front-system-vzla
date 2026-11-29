@@ -111,13 +111,15 @@
 
 **Bug:** só é possível escolher "Padrão com Botões" no Modelo de mensagem; as outras opções não ficam selecionadas.
 
-- [ ] **Investigar primeiro** (e registrar a causa encontrada): o `value` do select está fixo/derivado de constante? Falta `onChange` atualizando o estado? Um `useEffect`/normalização está sobrescrevendo o valor? O valor salvo não bate com as opções (ex.: label vs id)?
-- [ ] Corrigir a causa raiz garantindo valor controlado por estado e persistido.
-- [ ] Redesign: trocar o `<select>` por **cards selecionáveis** (`role="radiogroup"`): Padrão com botões, Texto simples, Atendimento via WhatsApp, Link externo, Personalizado — cada um com título e descrição curta e check no selecionado.
-- [ ] Antecedência: chips `1h / 2h / 4h / 24h`.
-- [ ] Toggle "Ativar lembretes de agendamento" no cabeçalho do card; quando desligado, o restante fica esmaecido e desabilitado.
-- [ ] **Prévia do WhatsApp** ao lado (sticky no desktop) que **muda conforme o modelo**: com botões (Confirmar/Cancelar), texto simples ("Responda 1 para confirmar ou 2 para cancelar"), atendimento (botão para falar com a barbearia), link externo (link de confirmação) e personalizado (texto livre).
-- [ ] Modelo Personalizado: textarea + chips de variáveis (`{cliente}`, `{empresa}`, `{data}`, `{hora}`, `{profissional}`, `{servico}`) que inserem no texto; prévia ao vivo substituindo pelas variáveis de exemplo; `*texto*` vira negrito na prévia.
+**Investigação (29/11/2026):** o usuário confirmou que, ao selecionar um modelo, a seleção volta imediatamente. No código, o `<select>` recebia o valor de `current.template`, derivado da mistura entre `settings.reminders` e o objeto geral `draft`; não havia estado de seleção dedicado. Os IDs coincidem com as opções e havia `onChange`, então não era valor fixo nem label/id. **Causa raiz registrada:** a seleção dependia de um objeto derivado compartilhado com os demais campos, em vez de uma fonte de estado explícita para o modelo; a correção usa estado dedicado e persistirá o id escolhido.
+
+- [x] **Investigar primeiro** (e registrar a causa encontrada): o `value` do select está fixo/derivado de constante? Falta `onChange` atualizando o estado? Um `useEffect`/normalização está sobrescrevendo o valor? O valor salvo não bate com as opções (ex.: label vs id)?
+- [x] Corrigir a causa raiz garantindo valor controlado por estado e persistido.
+- [x] Redesign: trocar o `<select>` por **cards selecionáveis** (`role="radiogroup"`): Padrão com botões, Texto simples, Atendimento via WhatsApp, Link externo, Personalizado — cada um com título e descrição curta e check no selecionado.
+- [x] Antecedência: chips `1h / 2h / 4h / 24h`.
+- [x] Toggle "Ativar lembretes de agendamento" no cabeçalho do card; quando desligado, o restante fica esmaecido e desabilitado.
+- [x] **Prévia do WhatsApp** ao lado (sticky no desktop) que **muda conforme o modelo**: com botões (Confirmar/Cancelar), texto simples ("Responda 1 para confirmar ou 2 para cancelar"), atendimento (botão para falar com a barbearia), link externo (link de confirmação) e personalizado (texto livre).
+- [x] Modelo Personalizado: textarea + chips de variáveis (`{cliente}`, `{empresa}`, `{data}`, `{hora}`, `{profissional}`, `{servico}`) que inserem no texto; prévia ao vivo substituindo pelas variáveis de exemplo; `*texto*` vira negrito na prévia.
 
 **Critério de aceite:** as 5 opções são selecionáveis, persistem após recarregar e a prévia reflete a escolha.
 

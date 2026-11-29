@@ -10,7 +10,7 @@ import { agendaIntervals, type CompanySettings } from "@/lib/company-settings";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { apiRequest } from "@/lib/api-client";
 import { saveCompanySettings, useCompanySettings } from "@/lib/use-company-settings";
-import { Card, Save, useSave } from "../settings-primitives";
+import { Card, Save, Toggle, useSave } from "../settings-primitives";
 
 type Shift = { start: string; end: string };
 type ScheduleDay = { dayOfWeek: number; isOpen: boolean; shifts: Shift[] };
@@ -175,7 +175,7 @@ export function ScheduleSettingsPanel() {
             return <article key={day.dayOfWeek} className={`min-w-0 rounded-xl border p-3 transition-opacity sm:p-4 ${day.isOpen ? "border-border-subtle bg-surface" : "border-border-subtle bg-subtle/50 opacity-75"}`}>
               <div className="grid min-w-0 gap-3 sm:grid-cols-[9.25rem_minmax(0,1fr)] sm:items-start">
                 <label className="flex min-h-11 min-w-0 cursor-pointer items-center gap-2.5 text-sm font-semibold text-ink">
-                  <input type="checkbox" role="switch" aria-label={`${dayLabel}: ${day.isOpen ? (es ? "abierto" : "aberto") : (es ? "cerrado" : "fechado")}`} className="settings-switch shrink-0" checked={day.isOpen} onChange={(event) => updateDay(day.dayOfWeek, { isOpen: event.target.checked })} />
+                  <Toggle label={`${dayLabel}: ${day.isOpen ? (es ? "abierto" : "aberto") : (es ? "cerrado" : "fechado")}`} checked={day.isOpen} onChange={(checked) => updateDay(day.dayOfWeek, { isOpen: checked })} />
                   <span className="whitespace-nowrap">{dayLabel}</span>
                 </label>
                 {day.isOpen ? <div className="min-w-0 space-y-3">

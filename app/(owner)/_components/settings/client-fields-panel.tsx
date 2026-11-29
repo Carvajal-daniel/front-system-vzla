@@ -7,7 +7,7 @@ import { useSession } from "@/components/ui/auth-guard";
 import { clientFieldOptions, selectedClientFields, type CustomClientField } from "@/lib/company-settings";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { saveCompanySettings, useCompanySettings } from "@/lib/use-company-settings";
-import { Card, Save, useSave } from "../settings-primitives";
+import { Card, Save, Toggle, useSave } from "../settings-primitives";
 
 const fieldIcon = (id: string) => id === "birthDate" ? CalendarDays
   : id === "email" ? Mail
@@ -141,7 +141,7 @@ export function ClientFieldsPanel() {
             <p className="text-sm font-medium text-ink">{es ? "Activar recordatorio de cumpleaños en el CRM" : "Ativar radar de aniversariantes no CRM"}</p>
             {!hasBirthDate && <p className="mt-1 text-sm text-ink-secondary">{es ? "Añade el campo Fecha de nacimiento para usar el radar." : "Adicione o campo Data de Nascimento para usar o radar."}</p>}
           </div>
-          <input type="checkbox" role="switch" aria-label={es ? "Activar recordatorio de cumpleaños en el CRM" : "Ativar radar de aniversariantes no CRM"} checked={birthdayRadar} disabled={!hasBirthDate} className="settings-switch shrink-0 disabled:cursor-not-allowed disabled:opacity-50" onChange={(event) => setRadarDraft(event.target.checked)} />
+          <Toggle label={es ? "Activar recordatorio de cumpleaños en el CRM" : "Ativar radar de aniversariantes no CRM"} checked={birthdayRadar} disabled={!hasBirthDate} onChange={setRadarDraft} />
         </div>
       </section>
       <div className="flex justify-end"><Save state={save} disabled={!dirty} /></div>
