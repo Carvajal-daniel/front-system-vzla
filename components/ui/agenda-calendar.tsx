@@ -240,6 +240,7 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
   appointments,
   blocks,
   workSchedules,
+  workSchedulesByPerson,
   slotInterval = 30,
   staff,
   payments,
@@ -248,6 +249,7 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
   isOwner = false,
   onSelect,
   renderBlock,
+  onInspectCanceled,
   onRescheduleDrop,
   onRescheduleConflict,
   collaboratorId,
@@ -268,6 +270,7 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
   appointments: readonly Appointment[];
   blocks: ScheduleBlock[];
   workSchedules: readonly WorkScheduleSlot[];
+  workSchedulesByPerson?: ReadonlyMap<string, WorkScheduleSlot[]>;
   slotInterval?: number;
   staff: ReadonlyMap<string, AgendaPerson>;
   payments?: ReadonlyMap<string, AgendaPayment>;
@@ -276,6 +279,7 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
   isOwner?: boolean;
   onSelect: (date: string) => void;
   renderBlock: (appointment: Appointment, compact: boolean) => ReactNode;
+  onInspectCanceled?: (appointment: Appointment) => void;
   onRescheduleDrop?: (appointment: Appointment, targetDate: string, targetMinute: number, targetPersonId: string) => void;
   onRescheduleConflict: () => void;
   collaboratorId?: string;
@@ -367,17 +371,36 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
     ? dayPeople.map((person) => ({ key: person.id, day: selected, person }))
     : days.map((day) => ({ key: day, day, person: undefined }));
   const nowInstant = now || Date.now();
+
+  function getPersonDaySchedule(personId: string | undefined, day: string): WorkScheduleSlot | null | undefined {
+    if (!personId || !workSchedulesByPerson) return undefined;
+    const personSlots = workSchedulesByPerson.get(personId);
+    if (!personSlots || personSlots.length === 0) return undefined;
+    const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
+    return personSlots.find((s) => s.dayOfWeek === weekday) ?? null;
+  }
+
   const columns = columnSpecs.map(({ key, day, person }) => {
     const dayAppointments = byDay.get(day) ?? [];
     const columnBlocks = Array.isArray(blocks) ? blocks : [];
     const filteredBlocks = person
       ? columnBlocks.filter((row) => !row.collaboratorId || row.collaboratorId === person.id)
       : columnBlocks.filter((row) => !row.collaboratorId || (Boolean(collaboratorId) && row.collaboratorId === collaboratorId));
-    const rows = person
-      ? [...dayAppointments.filter((row) => row.collaboratorId === person.id), ...filteredBlocks]
-      : [...dayAppointments, ...filteredBlocks];
+    const columnAppointments = person
+      ? dayAppointments.filter((row) => row.collaboratorId === person.id)
+      : dayAppointments;
+    // Agendamentos cancelados não bloqueiam a célula nem ocupam largura: permanecem apenas como badge discreto.
+    const canceledAppointments = columnAppointments.filter((row) => row.status === "CANCELED");
+    const activeAppointments = columnAppointments.filter((row) => row.status !== "CANCELED");
+    const rows = [...activeAppointments, ...filteredBlocks];
 
     const dayInfo = companyDay(company, day);
+    const effectivePersonId = person?.id ?? collaboratorId;
+    const personSchedule = getPersonDaySchedule(effectivePersonId, day);
+    const isOffDuty =
+      personSchedule !== undefined &&
+      (!personSchedule || !personSchedule.isWorkingDay || !personSchedule.startTime || !personSchedule.endTime);
+
     // Identifica bloqueio individual ativo cobrindo o horário atual (se hoje) ou o expediente do dia selecionado.
     let activeBlock: ScheduleBlock | null = null;
     if (person) {
@@ -409,10 +432,13 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
       key,
       day,
       person,
-      personId: person?.id ?? collaboratorId,
+      personId: effectivePersonId,
+      personSchedule,
+      isOffDuty,
       activeBlock,
       ...dayInfo,
       events: layoutDay(rows, day, clock),
+      canceledEvents: layoutDay(canceledAppointments, day, clock),
     };
   });
   const defaultHours = { start: 8 * 60, end: 19 * 60 };
@@ -459,16 +485,50 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
     ? `calc(var(--agenda-hours-w) + ${columns.length} * 132px)`
     : `calc(var(--agenda-hours-w) + ${columns.length} * var(--agenda-day-col-w))`;
 
-  function dayRanges(day: string) {
+  function dayRanges(day: string, personId?: string) {
     const { closed, shifts } = companyDay(company, day);
     if (closed) return [];
-    return shifts.length ? shifts.map(({ start, end }) => ({
-      start: parseGridMinute(start), end: parseGridMinute(end),
-    })) : [{ start: starts, end: ends }];
+    const companyRanges = shifts.length
+      ? shifts.map(({ start, end }) => ({
+          start: parseGridMinute(start),
+          end: parseGridMinute(end),
+        }))
+      : [{ start: starts, end: ends }];
+
+    const personSchedule = getPersonDaySchedule(personId, day);
+    if (personSchedule === undefined) return companyRanges;
+    if (!personSchedule || !personSchedule.isWorkingDay || !personSchedule.startTime || !personSchedule.endTime) {
+      return [];
+    }
+
+    const workStart = parseGridMinute(personSchedule.startTime);
+    const workEnd = parseGridMinute(personSchedule.endTime);
+    if (!(workStart < workEnd)) return [];
+
+    const breakStart = parseGridMinute(personSchedule.breakStart ?? personSchedule.breakStartTime);
+    const breakEnd = parseGridMinute(personSchedule.breakEnd ?? personSchedule.breakEndTime);
+    const hasBreak = Number.isFinite(breakStart) && Number.isFinite(breakEnd) && breakStart < breakEnd;
+
+    const personSlices = hasBreak
+      ? [
+          { start: workStart, end: breakStart },
+          { start: breakEnd, end: workEnd },
+        ]
+      : [{ start: workStart, end: workEnd }];
+
+    const intersected: { start: number; end: number }[] = [];
+    for (const c of companyRanges) {
+      for (const p of personSlices) {
+        const s = Math.max(c.start, p.start);
+        const e = Math.min(c.end, p.end);
+        if (s < e) intersected.push({ start: s, end: e });
+      }
+    }
+    return intersected;
   }
 
-  function shiftAt(day: string, minute: number) {
-    return dayRanges(day).find(({ start, end }) => minute >= start && minute < end);
+  function shiftAt(day: string, minute: number, personId?: string) {
+    return dayRanges(day, personId).find(({ start, end }) => minute >= start && minute < end);
   }
 
   // Handlers globais de ponteiro para cálculo de arrasto e soltura
@@ -476,7 +536,13 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
     if (!isOwner || !blocksReady || e.button !== 0 || dragPendingRef.current) return;
     if ((e.target as Element).closest("[data-agenda-quick-action]")) return;
     // Trava operacional: bloqueia arraste de atendimentos finalizados/cancelados/no-show ou que já iniciaram (startsAt <= now).
-    if (appointment.status !== "PENDING" && appointment.status !== "CONFIRMED") return;
+    if (
+      appointment.status !== "PENDING" &&
+      appointment.status !== "PENDING_PAYMENT" &&
+      appointment.status !== "CONFIRMED"
+    ) {
+      return;
+    }
     if (Date.parse(appointment.startsAt) <= (now || Date.now())) return;
     setHoveredSlot(null);
     setHoveredEvent(null);
@@ -534,7 +600,7 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
 
       let snappedMinute = Math.round(rawMinute / slotInterval) * slotInterval;
       const duration = dragPendingRef.current.duration;
-      const ranges = dayRanges(targetDay);
+      const ranges = dayRanges(targetDay, targetPersonId);
       const firstSlot = Math.ceil((ranges[0]?.start ?? starts) / slotInterval) * slotInterval;
       const lastSlot = Math.floor(((ranges.at(-1)?.end ?? ends) - duration) / slotInterval) * slotInterval;
       snappedMinute = Math.max(firstSlot, Math.min(lastSlot, snappedMinute));
@@ -545,8 +611,12 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
       const isPast = targetStart <= Date.now();
       const isBlocked = overlapsScheduleBlock(blocks, targetStart, targetEnd, targetPersonId);
       const conflict = findAppointmentConflict(appointments, { id: appointment.id, collaboratorId: targetPersonId }, targetStart, targetEnd);
+      const targetPersonSchedule = getPersonDaySchedule(targetPersonId, targetDay);
+      const targetOffDuty =
+        targetPersonSchedule !== undefined &&
+        (!targetPersonSchedule || !targetPersonSchedule.isWorkingDay);
       const invalidReason = conflict ? copy.appointmentConflict(conflict.clientName)
-        : !ranges.length ? copy.closedDay : isBlocked || !fitsShift ? copy.blockedTime : isPast ? copy.pastTime : null;
+        : targetOffDuty ? "Ausente / Folga" : !ranges.length ? copy.closedDay : isBlocked || !fitsShift ? copy.blockedTime : isPast ? copy.pastTime : null;
 
       const target = {
         appointment: dragPendingRef.current.appointment,
@@ -595,7 +665,7 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
   }
 
   function availableSlot(day: string, minute: number, personId?: string, minimumStart = now) {
-    const closes = shiftAt(day, minute)?.end;
+    const closes = shiftAt(day, minute, personId)?.end;
     if (closes === undefined) return false;
     const start = Date.parse(localDayMinuteToUtcIso(day, minute, company.timezone));
     const end = Date.parse(localDayMinuteToUtcIso(day, Math.min(minute + slotInterval, closes), company.timezone));
@@ -603,7 +673,7 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
       && !overlapsScheduleBlock(blocks, start, end, personId)
       && !appointments.some((row) =>
         (!personId || row.collaboratorId === personId)
-        && (row.status === "PENDING" || row.status === "CONFIRMED" || row.status === "COMPLETED")
+        && (row.status === "PENDING" || row.status === "PENDING_PAYMENT" || row.status === "CONFIRMED" || row.status === "COMPLETED")
         && Date.parse(row.startsAt) < end && Date.parse(row.endsAt) > start,
       );
   }
@@ -616,7 +686,7 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
   function freeBounds(day: string, anchor: number, personId: string | undefined, minimumStart: number) {
     let first = anchor;
     let last = anchor;
-    const { start, end } = shiftAt(day, anchor) ?? { start: anchor, end: anchor };
+    const { start, end } = shiftAt(day, anchor, personId) ?? { start: anchor, end: anchor };
     while (first - slotInterval >= start && availableSlot(day, first - slotInterval, personId, minimumStart)) first -= slotInterval;
     while (last + slotInterval < end && availableSlot(day, last + slotInterval, personId, minimumStart)) last += slotInterval;
     return { first, last, closes: end };
@@ -637,15 +707,26 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
     <div style={{ minWidth: innerMinWidth }}>
       <div className="sticky top-0 z-20 grid border-b border-border-subtle bg-surface" style={gridStyle}>
         <div data-agenda-gutter aria-hidden="true" className="sticky left-0 z-30 border-r border-border-subtle bg-surface" />
-        {columns.map(({ key, day, closed, person, activeBlock }) => person ? (
+        {columns.map(({ key, day, closed, person, activeBlock, isOffDuty }) => person ? (
           <div
             key={key}
             className={`snap-start flex min-w-0 items-center gap-2 overflow-hidden border-l border-border-subtle px-2.5 py-2 ${
-              activeBlock ? "bg-rose-500/8 dark:bg-rose-950/30" : ""
+              activeBlock
+                ? "bg-rose-500/8 dark:bg-rose-950/30"
+                : isOffDuty
+                  ? "bg-subtle/75"
+                  : ""
             }`}
           >
             <ProfessionalAvatar person={person} className="size-7" />
-            <span className="min-w-0 flex-1 truncate text-xs font-semibold text-ink" title={person.name}>{person.name}</span>
+            <div className="min-w-0 flex-1">
+              <span className="block truncate text-xs font-semibold text-ink" title={person.name}>{person.name}</span>
+              {isOffDuty && !closed && (
+                <span className="inline-block rounded bg-subtle px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted border border-border-subtle">
+                  Folga
+                </span>
+              )}
+            </div>
             {isOwner && onCascadeDelay && onEmergencyAbsence && (
               <BarberOperationsMenu
                 person={person}
@@ -661,9 +742,14 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
             )}
           </div>
         ) : <button key={key} data-agenda-date={day} type="button" onClick={() => onSelect(day)} aria-pressed={day === selected}
-          className={`snap-start flex min-h-14 cursor-pointer items-center justify-center gap-2 border-l border-border-subtle px-2 text-sm transition-colors hover:bg-subtle ${closed ? `${closedSurface} text-ink-muted line-through` : "text-ink-secondary"}`}>
-          <span className="min-w-0 truncate capitalize" title={closed ? copy.closed : undefined}>{formatAgendaDay(day, locale, { weekday: "short" })}</span>
+          className={`snap-start flex min-h-14 cursor-pointer items-center justify-center gap-2 border-l border-border-subtle px-2 text-sm transition-colors hover:bg-subtle ${closed || isOffDuty ? `${closedSurface} text-ink-muted` : "text-ink-secondary"} ${closed ? "line-through" : ""}`}>
+          <span className="min-w-0 truncate capitalize" title={closed ? copy.closed : isOffDuty ? "Ausente / Folga" : undefined}>{formatAgendaDay(day, locale, { weekday: "short" })}</span>
           <strong className={`grid size-7 shrink-0 place-items-center rounded-lg tabular-nums ${day === today && !closed ? "bg-accent text-accent-ink" : day === selected ? "ring-1 ring-current" : ""}`}>{Number(day.slice(-2))}</strong>
+          {isOffDuty && !closed && (
+            <span className="rounded bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted border border-border-subtle">
+              Folga
+            </span>
+          )}
         </button>)}
       </div>
 
@@ -685,17 +771,20 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
           )}
         </div>
 
-        {columns.map(({ key, day, person, personId, closed, shifts, events: dayEvents }) => (
+        {columns.map(({ key, day, person, personId, closed, isOffDuty, shifts, events: dayEvents, canceledEvents }) => {
+          const columnDisabled = closed || isOffDuty;
+          return (
           <div
             key={key}
             data-agenda-column-day={day}
             data-agenda-column-key={key}
             data-agenda-column-person={person?.id}
-            className={`snap-start relative isolate border-l border-border-subtle ${isOwner ? "select-none" : ""} ${closed ? closedSurface : ""} ${
-              isOwner && !dragState ? hoveredSlot?.column === key ? "cursor-pointer" : "cursor-not-allowed" : ""
+            data-off-duty={isOffDuty || undefined}
+            className={`snap-start relative isolate border-l border-border-subtle ${isOwner ? "select-none" : ""} ${columnDisabled ? closedSurface : ""} ${
+              isOwner && !dragState ? hoveredSlot?.column === key && !columnDisabled ? "cursor-pointer" : "cursor-not-allowed" : ""
             }`}
             role={person ? "group" : undefined}
-            aria-label={person ? (closed ? `${person.name} · ${copy.closed}` : person.name) : closed ? copy.closed : undefined}
+            aria-label={person ? (closed ? `${person.name} · ${copy.closed}` : isOffDuty ? `${person.name} · Ausente / Folga` : person.name) : closed ? copy.closed : isOffDuty ? "Ausente / Folga" : undefined}
             style={{ height }}
             onPointerMove={(e) => {
               const origin = selectionOrigin.current;
@@ -706,11 +795,11 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
                 }
                 return;
               }
-              if (!isOwner || !blocksReady || closed || dragState !== null) {
+              if (!isOwner || !blocksReady || columnDisabled || dragState !== null) {
                 if (hoveredSlot) setHoveredSlot(null);
                 return;
               }
-              if ((e.target as HTMLElement).closest("[data-agenda-event-wrapper], [data-agenda-schedule-block]")) {
+              if ((e.target as HTMLElement).closest("[data-agenda-event-wrapper], [data-agenda-schedule-block], [data-agenda-canceled-badge]")) {
                 if (hoveredSlot) setHoveredSlot(null);
                 return;
               }
@@ -727,8 +816,8 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
               if (hoveredSlot) setHoveredSlot(null);
             }}
             onPointerDown={(e) => {
-              if (e.button !== 0 || !isOwner || !blocksReady || closed || !onEmptySlotSelect || selectionOrigin.current) return;
-              if ((e.target as HTMLElement).closest("[data-agenda-event-wrapper], [data-agenda-schedule-block]")) return;
+              if (e.button !== 0 || !isOwner || !blocksReady || columnDisabled || !onEmptySlotSelect || selectionOrigin.current) return;
+              if ((e.target as HTMLElement).closest("[data-agenda-event-wrapper], [data-agenda-schedule-block], [data-agenda-canceled-badge]")) return;
               const minute = minuteAtPointer(e);
               if (!availableSlot(day, minute, personId, Date.now())) return;
               e.currentTarget.setPointerCapture(e.pointerId);
@@ -741,7 +830,7 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
               if (origin?.pointerId !== e.pointerId) return;
               clearSelection();
               const minimumStart = Date.now();
-              if (!blocksReady || !availableSlot(day, origin.minute, personId, minimumStart)) return;
+              if (!blocksReady || columnDisabled || !availableSlot(day, origin.minute, personId, minimumStart)) return;
               const moved = Math.abs(e.clientY - origin.y) > 6;
               if (e.pointerType === "mouse" && moved) {
                 const { start, end } = selectionRange(origin.minute, minuteAtPointer(e), freeBounds(day, origin.minute, personId, minimumStart));
@@ -762,16 +851,24 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
               </div>
             )}
             {/* Feedback sutil de hover com ícone + e horário em slots livres */}
-            {blocksReady && hoveredSlot?.column === key && !dragState && availableSlot(day, hoveredSlot.minute, personId) && (
+            {blocksReady && !columnDisabled && hoveredSlot?.column === key && !dragState && availableSlot(day, hoveredSlot.minute, personId) && (
               <div
                 className="pointer-events-none absolute inset-x-1 z-5 flex items-center gap-1.5 rounded-lg border border-dashed border-accent/45 bg-accent/8 px-2 text-xs font-semibold text-accent"
                 style={{
                   top: (hoveredSlot.minute - starts) * pixelsPerMinute,
-                  height: Math.min(slotInterval, (shiftAt(day, hoveredSlot.minute)?.end ?? hoveredSlot.minute) - hoveredSlot.minute) * pixelsPerMinute,
+                  height: Math.min(slotInterval, (shiftAt(day, hoveredSlot.minute, personId)?.end ?? hoveredSlot.minute) - hoveredSlot.minute) * pixelsPerMinute,
                 }}
               >
                 <Plus size={13} className="shrink-0" />
                 <span className="tabular-nums">{formatMinute(hoveredSlot.minute)}</span>
+              </div>
+            )}
+
+            {isOffDuty && !closed && (
+              <div className="pointer-events-none sticky top-1/2 z-5 flex -translate-y-1/2 justify-center px-2">
+                <span className="rounded-md border border-border-subtle bg-surface/90 px-2.5 py-1 text-xs font-semibold text-ink-muted shadow-xs">
+                  Ausente / Folga
+                </span>
               </div>
             )}
 
@@ -942,11 +1039,38 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
                       +{extraCount}
                     </button>
                   ))}
+                  {canceledEvents.map(({ row, start }) => {
+                    if (!("serviceId" in row)) return null;
+                    const firstName = row.clientName.trim().split(/\s+/)[0] || row.clientName;
+                    const timeStr = formatTimeInTimezone(row.startsAt, company.timezone, locale);
+                    return (
+                      <div
+                        key={`canceled-${row.id}`}
+                        className="pointer-events-none absolute inset-x-1 z-15 flex justify-end pt-0.5"
+                        style={{ top: (start - starts) * pixelsPerMinute }}
+                      >
+                        <button
+                          type="button"
+                          data-agenda-canceled-badge={row.id}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onInspectCanceled?.(row);
+                          }}
+                          title={`Cancelado · ${timeStr} · ${row.clientName}${row.cancellationReason ? ` (${row.cancellationReason})` : ""}`}
+                          className="pointer-events-auto inline-flex max-w-full cursor-pointer items-center gap-1 rounded-md border border-border-subtle bg-surface/90 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted line-through shadow-xs backdrop-blur-xs transition-colors hover:border-border-strong hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+                        >
+                          <span className="size-1.5 shrink-0 rounded-full bg-[var(--status-danger)]" aria-hidden="true" />
+                          <span className="truncate">{timeStr} · {firstName}</span>
+                        </button>
+                      </div>
+                    );
+                  })}
                 </>
               );
             })()}
           </div>
-        ))}
+          );
+        })}
       </div>
     </div>
 

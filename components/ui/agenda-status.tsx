@@ -1,4 +1,4 @@
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, QrCode } from "lucide-react";
 import type { AppointmentStatus } from "@/lib/types/appointment";
 import {
   appointmentStatusTone,
@@ -6,7 +6,14 @@ import {
   StatusDot,
 } from "@/components/ui/status-badge";
 
-export const agendaStatuses = ["CONFIRMED", "PENDING", "CANCELED", "NO_SHOW", "COMPLETED"] as const;
+export const agendaStatuses = [
+  "CONFIRMED",
+  "PENDING_PAYMENT",
+  "PENDING",
+  "CANCELED",
+  "NO_SHOW",
+  "COMPLETED",
+] as const;
 
 export function AwaitingClosureBadge({ label, actionLabel, clientName, onClick, calendar = false }: {
   label: string;
@@ -40,6 +47,14 @@ export function AwaitingClosureBadge({ label, actionLabel, clientName, onClick, 
 }
 
 export function AgendaStatusBadge({ status, label }: { status: AppointmentStatus; label: string }) {
+  if (status === "PENDING_PAYMENT") {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/45 bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-800 whitespace-nowrap dark:border-amber-400/40 dark:bg-amber-500/20 dark:text-amber-200">
+        <QrCode className="size-3 shrink-0" aria-hidden="true" />
+        <span>{label}</span>
+      </span>
+    );
+  }
   return <StatusBadge tone={appointmentStatusTone(status)} label={label} />;
 }
 

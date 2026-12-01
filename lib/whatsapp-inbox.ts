@@ -8,6 +8,35 @@ export type WhatsAppConversationStatus =
 
 export type WhatsAppAssignedMode = "AI_AUTOPILOT" | "HUMAN";
 
+export type WhatsAppClientSegment =
+  | "NEW_CLIENT"
+  | "RETURNING_ONCE"
+  | "FREQUENT_CLIENT"
+  | "VIP_SUBSCRIBER"
+  | "CLUB_EXPIRED"
+  | "BLOCKED_CLIENT";
+
+export interface WhatsAppPendingPayment {
+  chargeId: string | null;
+  kind: "DEPOSIT" | "CLUB" | "CLUB_PIX" | "CLUB_CARD";
+  amountCents: number;
+  status:
+    | "PENDING"
+    | "PENDING_PAYMENT"
+    | "CONFIRMED"
+    | "EXPIRED"
+    | "CANCELED"
+    | "REFUNDED"
+    | "RETAINED";
+  expiresAt: string | null;
+  pixCopyPaste?: string | null;
+  checkoutUrl?: string | null;
+  environment?: "SANDBOX" | "PRODUCTION" | null;
+  referenceId?: string | null;
+  label?: string | null;
+  createdAt?: string | null;
+}
+
 export interface WhatsAppConversationItem {
   id: string;
   companyId: string;
@@ -16,22 +45,32 @@ export interface WhatsAppConversationItem {
   contactName: string | null;
   status: WhatsAppConversationStatus;
   assignedMode: WhatsAppAssignedMode;
+  isAiPaused?: boolean;
+  humanHandoff?: boolean;
   aiPausedUntil?: string | null;
   unreadCount: number;
   lastMessageAt: string;
   createdAt: string;
   updatedAt: string;
   lastMessagePreview?: string | null;
+  clientSegment?: WhatsAppClientSegment | null;
+  pendingPayment?: WhatsAppPendingPayment | null;
+  handoffReason?: string | null;
   messages?: WhatsAppMessageItem[];
 }
 
 export interface AiExecutedToolAction {
   tool:
     | "listar_servicos_e_profissionais"
+    | "consultar_planos_assinatura"
     | "consultar_horarios_livres"
+    | "consultar_meus_agendamentos"
     | "criar_agendamento"
     | "reagendar_agendamento"
-    | "cancelar_agendamento";
+    | "cancelar_agendamento"
+    | "gerar_pagamento_clube"
+    | "verificar_status_pagamento"
+    | "request_human_handoff";
   input: Record<string, unknown>;
   ok: boolean;
   summary: string;
@@ -49,6 +88,7 @@ export interface WhatsAppMessageItem {
   metadata: {
     aiProvider?: string;
     actions?: AiExecutedToolAction[];
+    handoffRequested?: { reason?: string } | null;
     deliveryProvider?: string;
     deliveryError?: string;
     kind?: string;

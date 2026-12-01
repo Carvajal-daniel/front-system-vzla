@@ -1,8 +1,10 @@
 
-import { apiRequest, ApiError } from "@/lib/api-client";
+import { apiRequest, ApiError, getApiBaseUrl } from "@/lib/api-client";
 
 export const paymentProviders = ["NONE", "ASAAS", "MERCADO_PAGO", "SANDBOX"] as const;
 export type PaymentProvider = (typeof paymentProviders)[number];
+export const paymentEnvironments = ["SANDBOX", "PRODUCTION"] as const;
+export type PaymentEnvironment = (typeof paymentEnvironments)[number];
 export const providerLabels: Record<PaymentProvider, string> = {
   NONE: "Sem gateway",
   ASAAS: "Asaas",
@@ -12,10 +14,30 @@ export const providerLabels: Record<PaymentProvider, string> = {
 
 export interface GatewaySettings {
   paymentProvider: PaymentProvider;
+  environment: PaymentEnvironment;
+  enablePixDeposit: boolean;
+  enableClubCheckout: boolean;
   staticPixKey: string | null;
   hasProviderApiKey: boolean;
   hasWebhookToken: boolean;
   webhookPath?: string;
+}
+
+export interface UpdateGatewayConfigInput {
+  paymentProvider: PaymentProvider;
+  environment?: PaymentEnvironment;
+  enablePixDeposit?: boolean;
+  enableClubCheckout?: boolean;
+  providerApiKey?: string;
+  webhookToken?: string;
+  staticPixKey?: string | null;
+}
+
+export interface SimulatePaymentApprovalResult {
+  processed: boolean;
+  idempotent: boolean;
+  outcome: string;
+  chargeId: string | null;
 }
 
 export interface PaymentConnectionStatus {
@@ -53,6 +75,53 @@ export interface AsaasExpressSubaccountResult {
 
 export function getPaymentConnectionStatus(signal?: AbortSignal) {
   return apiRequest<PaymentConnectionStatus>("/payments/connection-status", { signal });
+}
+
+export function getPaymentGatewayConfig(signal?: AbortSignal) {
+  return apiRequest<GatewaySettings>("/payments/config", { signal });
+}
+
+export function updatePaymentGatewayConfig(payload: UpdateGatewayConfigInput) {
+  return apiRequest<GatewaySettings>("/payments/config", {
+    method: "PUT",
+    body: payload,
+  });
+}
+
+export function getPaymentChargeStatus(chargeId: string, signal?: AbortSignal) {
+  return apiRequest<PixChargeStatus & { paidAt?: string | null }>(
+    `/payments/${encodeURIComponent(chargeId)}/status`,
+    { signal },
+  );
+}
+
+export function simulatePaymentApproval(chargeId: string) {
+  return apiRequest<SimulatePaymentApprovalResult>(
+    `/payments/${encodeURIComponent(chargeId)}/simulate-approval`,
+    { method: "POST" },
+  );
+}
+
+// Monta a URL completa do webhook unificado (POST /webhooks/payments/:provider) para cópia em 1 clique.
+export function getWebhookUrl(
+  provider: PaymentProvider,
+  companyId: string,
+  webhookPath?: string,
+): string {
+  const baseUrl = getApiBaseUrl();
+  if (webhookPath) {
+    return `${baseUrl}${webhookPath.startsWith("/") ? webhookPath : `/${webhookPath}`}`;
+  }
+  if (provider === "MERCADO_PAGO") {
+    return `${baseUrl}/webhooks/payments/mercado-pago?companyId=${encodeURIComponent(companyId)}`;
+  }
+  if (provider === "ASAAS") {
+    return `${baseUrl}/webhooks/payments/asaas`;
+  }
+  if (provider === "SANDBOX") {
+    return `${baseUrl}/webhooks/payments/sandbox`;
+  }
+  return `${baseUrl}/webhooks/payments/:provider`;
 }
 
 export function authorizeMercadoPagoOAuth() {

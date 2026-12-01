@@ -125,8 +125,8 @@ export function isAppointmentPaid(payment?: { collectedInCents: number; netInCen
   return !!payment && payment.collectedInCents > 0 && payment.collectedInCents >= payment.netInCents;
 }
 
-export function isReadyToComplete(appointment: Pick<Appointment, "status" | "startsAt">, now: number) {
-  return appointment.status === "CONFIRMED" && now >= Date.parse(appointment.startsAt);
+export function isReadyToComplete(appointment: Pick<Appointment, "status" | "endsAt">, now: number) {
+  return appointment.status === "CONFIRMED" && now >= Date.parse(appointment.endsAt);
 }
 
 export function overlapsScheduleBlock(
@@ -146,12 +146,18 @@ export function findAppointmentConflict(
 ) {
   return appointments.find((row) =>
     row.id !== appointment.id && row.collaboratorId === appointment.collaboratorId &&
-    (row.status === "PENDING" || row.status === "CONFIRMED" || row.status === "COMPLETED") &&
+    (row.status === "PENDING" || row.status === "PENDING_PAYMENT" || row.status === "CONFIRMED" || row.status === "COMPLETED") &&
     Date.parse(row.startsAt) < endsAt && Date.parse(row.endsAt) > startsAt,
   );
 }
 
-export function isUnpaidCompleted(appointment: Pick<Appointment, "status">, payment?: { openInCents: number }) {
+export function isUnpaidCompleted(
+  appointment: Pick<Appointment, "status" | "usesClubBenefit" | "servicePriceInCentsSnapshot">,
+  payment?: { openInCents: number },
+) {
+  if (appointment.usesClubBenefit || appointment.servicePriceInCentsSnapshot === 0) {
+    return false;
+  }
   return appointment.status === "COMPLETED" && (payment?.openInCents ?? 0) > 0;
 }
 
@@ -188,6 +194,40 @@ export function buildWhatsAppReminderDraft(
     dateStyle: "short",
     timeStyle: "short",
   }).format(startsAt);
+  const datePart = new Intl.DateTimeFormat(locale, {
+    timeZone: timezone,
+    dateStyle: "short",
+  }).format(startsAt);
+  const timePart = new Intl.DateTimeFormat(locale, {
+    timeZone: timezone,
+    timeStyle: "short",
+  }).format(startsAt);
+  const companySuffix = options?.companyName
+    ? locale === "es"
+      ? ` en ${options.companyName}`
+      : ` na ${options.companyName}`
+    : "";
+
+  if (appointment.status === "CANCELED") {
+    const reasonText = appointment.cancellationReason?.trim()
+      ? locale === "es"
+        ? ` Motivo: ${appointment.cancellationReason.trim()}.`
+        : ` Motivo: ${appointment.cancellationReason.trim()}.`
+      : "";
+    const message =
+      locale === "es"
+        ? `Hola, ${appointment.clientName}. Te informamos que tu cita de ${appointment.serviceNameSnapshot} el ${datePart} a las ${timePart}${companySuffix} fue cancelada.${reasonText} Cuando quieras reprogramar un nuevo horario, ¡estamos a tu disposición por aquí!`
+        : `Olá, ${appointment.clientName}. Informamos que o seu agendamento de ${appointment.serviceNameSnapshot} em ${datePart} às ${timePart}${companySuffix} foi cancelado.${reasonText} Quando quiser remarcar um novo horário, estamos à disposição por aqui!`;
+    return { phone, message };
+  }
+
+  if (appointment.status === "NO_SHOW") {
+    const message =
+      locale === "es"
+        ? `Hola, ${appointment.clientName}. Notamos que no pudiste asistir a tu cita de ${appointment.serviceNameSnapshot} el ${datePart} a las ${timePart}${companySuffix}. Si deseas reprogramar para otro día y horario, ¡solo escríbenos por aquí!`
+        : `Olá, ${appointment.clientName}. Notamos que você não pôde comparecer ao seu agendamento de ${appointment.serviceNameSnapshot} em ${datePart} às ${timePart}${companySuffix}. Caso queira remarcar para outro dia e horário, é só nos chamar por aqui!`;
+    return { phone, message };
+  }
 
   if (purpose === "placement") {
     const message =
@@ -199,14 +239,6 @@ export function buildWhatsAppReminderDraft(
 
   if (options?.companyName || options?.professionalName || options?.reminders) {
     const reminderLocale = locale === "es" ? "es" : "pt-BR";
-    const datePart = new Intl.DateTimeFormat(locale, {
-      timeZone: timezone,
-      dateStyle: "short",
-    }).format(startsAt);
-    const timePart = new Intl.DateTimeFormat(locale, {
-      timeZone: timezone,
-      timeStyle: "short",
-    }).format(startsAt);
     const message = renderReminderMessage(
       options.reminders?.template ?? "plain",
       {

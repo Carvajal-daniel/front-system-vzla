@@ -4,7 +4,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncE
 import type { FormEvent, InputHTMLAttributes, ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Building2, CalendarClock, Users, KeyRound, Palette, Copy, QrCode, Bell, Package, Link2, Check, ChevronDown, Eye, EyeOff } from "lucide-react";
+import { Building2, CalendarClock, Users, KeyRound, Palette, Copy, QrCode, Bell, Package, Link2, Check, ChevronDown, Eye, EyeOff, CreditCard } from "lucide-react";
 import { ApiError, apiRequest } from "@/lib/api-client";
 import { countryDefaults, addressFields, bookingIntervals, formatCompanyAddress, leadTimes, type BrazilianAddress, type VenezuelanAddress, type CompanyAddress, type CompanyCountry, type CompanyDocuments, type CompanySettings, type OwnerAppearance } from "@/lib/company-settings";
 import { formatPhoneToE164, isValidInternationalPhone, stripNonDigits } from "@/lib/format";
@@ -35,7 +35,8 @@ import { RemindersPanel } from "./settings/reminders-panel";
 const settingsAreas = [
   { id: "company", pt: "Empresa", es: "Empresa", description: "Dados, endereço, fuso horário e moeda", descriptionEs: "Datos, dirección, zona horaria y moneda", Icon: Building2 },
   { id: "hours", pt: "Horários", es: "Horarios", description: "Dias de funcionamento e intervalos", descriptionEs: "Días de atención e intervalos", Icon: CalendarClock },
-  { id: "online", pt: "Agendamento online", es: "Reservas en línea", description: "Link, regras e pagamento online", descriptionEs: "Enlace, reglas y pago en línea", Icon: Link2 },
+  { id: "online", pt: "Agendamento online", es: "Reservas en línea", description: "Link, regras e agendamento público", descriptionEs: "Enlace, reglas y reservas públicas", Icon: Link2 },
+  { id: "payments", pt: "Pagamentos & Pix Automático", es: "Pagos y Pix Automático", description: "Asaas, Mercado Pago, Sandbox, sinal Pix e Clube VIP na IA", descriptionEs: "Asaas, Mercado Pago, Sandbox, señal Pix y Club VIP en IA", Icon: CreditCard },
   { id: "clients", pt: "Clientes e avaliações", es: "Clientes y evaluaciones", description: "Dados de clientes e pesquisa de satisfação", descriptionEs: "Datos de clientes y encuesta de satisfacción", Icon: Users },
   { id: "communication", pt: "Comunicação", es: "Comunicación", description: "Lembretes enviados aos clientes", descriptionEs: "Recordatorios enviados a clientes", Icon: Bell },
   { id: "packages", pt: "Pacotes", es: "Paquetes", description: "Disponibilidade para vender pacotes", descriptionEs: "Disponibilidad para vender paquetes", Icon: Package },
@@ -49,7 +50,7 @@ const legacySettingsTabs: Record<string, { area: SettingsAreaId; tab?: SettingsT
   packages: { area: "packages" }, security: { area: "security" }, appearance: { area: "appearance" },
   region: { area: "company", tab: "region" },
   agenda: { area: "hours" }, booking: { area: "online", tab: "link" }, link: { area: "online", tab: "link" },
-  rules: { area: "online", tab: "rules" }, payment: { area: "online", tab: "payment" }, payments: { area: "online", tab: "payment" },
+  rules: { area: "online", tab: "rules" }, payment: { area: "payments", tab: "payment" }, payments: { area: "payments", tab: "payment" },
   clients: { area: "clients", tab: "clients" }, survey: { area: "clients", tab: "survey" },
   reminders: { area: "communication" },
 };
@@ -137,9 +138,10 @@ export function SettingsPanel() {
     </>; break;
     case "hours": areaContent = <ScheduleSettingsPanel />; break;
     case "online": areaContent = <>
-      <SettingsTabs active={activeTab === "payment" ? "payment" : activeTab === "rules" ? "rules" : "link"} onSelect={(tab) => selectTab(tab, tab === "payment" ? "payments" : tab)} labels={es ? ["Enlace", "Reglas", "Pago en línea"] : ["Link", "Regras", "Pagamento online"]} values={["link", "rules", "payment"]} />
+      <SettingsTabs active={activeTab === "payment" ? "payment" : activeTab === "rules" ? "rules" : "link"} onSelect={(tab) => selectTab(tab, tab === "payment" ? "payments" : tab)} labels={es ? ["Enlace", "Reglas", "Pagos y Pix Automático"] : ["Link", "Regras", "Pagamentos & Pix Automático"]} values={["link", "rules", "payment"]} />
       {activeTab === "payment" ? <PaymentSettingsArea /> : <AgendaPanel publicLink tab={activeTab === "rules" ? "rules" : "link"} />}
     </>; break;
+    case "payments": areaContent = <PaymentSettingsArea />; break;
     case "clients": areaContent = <>
       <SettingsTabs active={activeTab === "survey" ? "survey" : "clients"} onSelect={(tab) => selectTab(tab, tab)} labels={es ? ["Datos de clientes", "Encuesta de satisfacción"] : ["Dados de Clientes", "Pesquisa de Satisfação"]} values={["clients", "survey"]} />
       {activeTab === "survey" ? <SurveySettingsArea /> : <ClientFieldsPanel />}

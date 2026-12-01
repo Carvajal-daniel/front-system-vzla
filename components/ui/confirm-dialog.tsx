@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { AlertTriangle, HelpCircle, X } from "lucide-react";
 
 export interface ConfirmDialogProps {
   open: boolean;
   title: string;
   description?: string;
+  children?: ReactNode;
   confirmLabel?: string;
   cancelLabel?: string;
   variant?: "danger" | "warning" | "default";
@@ -21,6 +22,7 @@ export function ConfirmDialog({
   open,
   title,
   description,
+  children,
   confirmLabel = "Confirmar",
   cancelLabel = "Cancelar",
   variant = "warning",
@@ -68,11 +70,11 @@ export function ConfirmDialog({
       }}
     >
       <div
-        className="w-full max-w-md rounded-2xl border border-border-strong bg-surface p-5 shadow-2xl dark:border-slate-700/80 dark:bg-slate-900"
+        className="w-full max-w-md rounded-xl border border-border-strong bg-surface p-5 shadow-2xl dark:border-slate-700/80 dark:bg-slate-900"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-start gap-3.5">
-          <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${iconTone}`}>
+          <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${iconTone}`}>
             {variant === "default" ? <HelpCircle className="h-5 w-5" /> : <AlertTriangle className="h-5 w-5" />}
           </div>
           <div className="min-w-0 flex-1">
@@ -85,7 +87,7 @@ export function ConfirmDialog({
                 disabled={busy}
                 onClick={onCancel}
                 aria-label="Fechar"
-                className="rounded-lg p-1 text-ink-muted transition-colors hover:bg-subtle hover:text-ink disabled:opacity-50"
+                className="rounded-md p-1 text-ink-muted transition-colors hover:bg-subtle hover:text-ink disabled:opacity-50"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -95,6 +97,7 @@ export function ConfirmDialog({
                 {description}
               </p>
             )}
+            {children ? <div className="mt-3">{children}</div> : null}
           </div>
         </div>
 
@@ -103,7 +106,7 @@ export function ConfirmDialog({
             type="button"
             disabled={busy}
             onClick={onCancel}
-            className="min-h-10 cursor-pointer rounded-xl border border-border-strong bg-surface px-4 text-sm font-medium text-ink-secondary transition-colors hover:bg-subtle hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+            className="min-h-10 cursor-pointer rounded-lg border border-border-strong bg-surface px-4 text-sm font-medium text-ink-secondary transition-colors hover:bg-subtle hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
           >
             {cancelLabel}
           </button>
@@ -111,7 +114,7 @@ export function ConfirmDialog({
             type="button"
             disabled={busy}
             onClick={onConfirm}
-            className={`min-h-10 cursor-pointer rounded-xl px-4 text-sm font-semibold shadow-sm transition-colors disabled:cursor-not-allowed disabled:opacity-55 ${confirmTone}`}
+            className={`min-h-10 cursor-pointer rounded-lg px-4 text-sm font-semibold shadow-sm transition-colors disabled:cursor-not-allowed disabled:opacity-55 ${confirmTone}`}
           >
             {busy ? "Aguarde..." : confirmLabel}
           </button>

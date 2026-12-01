@@ -42,7 +42,7 @@ export function Modal({
           data-theme={mode}
           className={[
             mode === "dark" ? "dark" : "",
-            "fixed inset-x-0 bottom-0 z-50 max-h-[90dvh] w-full overflow-y-auto rounded-t-3xl border border-border-subtle bg-surface p-5 text-ink shadow-2xl outline-none duration-150 sm:inset-auto sm:top-1/2 sm:left-1/2 sm:w-[calc(100%-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:p-6 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+            "fixed inset-x-0 bottom-0 z-50 max-h-[90dvh] w-full overflow-y-auto rounded-t-xl border border-border-subtle bg-surface p-5 text-ink shadow-2xl outline-none duration-150 sm:inset-auto sm:top-1/2 sm:left-1/2 sm:w-[calc(100%-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl sm:p-6 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
             maxWidth,
           ]
             .filter(Boolean)
@@ -55,7 +55,7 @@ export function Modal({
             <Dialog.Close
               type="button"
               aria-label={t.common.close}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-subtle hover:text-ink transition-colors cursor-pointer"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-subtle hover:text-ink transition-colors cursor-pointer"
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </Dialog.Close>

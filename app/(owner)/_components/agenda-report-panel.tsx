@@ -50,6 +50,13 @@ const statusConfigs: Record<AppointmentStatus, StatusConfig> = {
     badgeClass: "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30",
     icon: Clock3,
   },
+  PENDING_PAYMENT: {
+    label: "Aguardando Pix",
+    color: "#D97706",
+    bgLight: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
+    badgeClass: "bg-amber-500/15 text-amber-800 dark:text-amber-200 border-amber-500/40",
+    icon: Clock,
+  },
   PENDING: {
     label: "Pendente",
     color: "#F59E0B",
@@ -180,6 +187,7 @@ export function AgendaReportPanel() {
     const counts: Record<AppointmentStatus, number> = {
       COMPLETED: 0,
       CONFIRMED: 0,
+      PENDING_PAYMENT: 0,
       PENDING: 0,
       CANCELED: 0,
       NO_SHOW: 0,

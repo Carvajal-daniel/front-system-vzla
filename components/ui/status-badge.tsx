@@ -16,6 +16,7 @@ export function appointmentStatusTone(status: AppointmentStatus): StatusTone {
     case "COMPLETED":
       return "success";
     case "PENDING":
+    case "PENDING_PAYMENT":
       return "warning";
     case "CANCELED":
     case "NO_SHOW":
@@ -94,7 +95,7 @@ export function StatusBadge({
   return (
     <span
       className={[
-        "inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-surface px-2.5 py-0.5 text-xs font-semibold text-ink whitespace-nowrap",
+        "inline-flex items-center gap-1.5 rounded-md border border-border-subtle bg-surface px-2.5 py-0.5 text-xs font-semibold text-ink whitespace-nowrap",
         className,
       ]
         .filter(Boolean)

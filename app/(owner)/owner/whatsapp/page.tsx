@@ -26,13 +26,24 @@ import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 import { agendaClock, parseAgendaDate } from "@/lib/agenda";
 import { ApiError } from "@/lib/api-client";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { getPaymentGatewayConfig } from "@/lib/online-payments";
 import {
   whatsappInboxApi,
   type AiExecutedToolAction,
   type WhatsAppAssignedMode,
+  type WhatsAppClientSegment,
   type WhatsAppConversationItem,
   type WhatsAppMessageItem,
 } from "@/lib/whatsapp-inbox";
+import {
+  AttendanceModeBadge,
+  ClientSegmentBadge,
+  HumanHandoffBanner,
+  PendingPaymentConversationCard,
+  extractLatestHandoffReason,
+  extractLatestPendingPaymentFromMessages,
+  resolveClientSegmentFallback,
+} from "./_components/conversation-receptionist-panels";
 
 const fieldClass =
   "h-10 w-full rounded-xl border border-border-subtle bg-canvas/50 px-3 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/25";
@@ -87,6 +98,10 @@ function formatToolLabel(
       return es ? "Cita reagendada" : "Agendamento reagendado";
     case "cancelar_agendamento":
       return es ? "Cita cancelada" : "Agendamento cancelado";
+    case "gerar_pagamento_clube":
+      return es ? "Cobro del Club VIP generado" : "Cobrança do Clube VIP gerada";
+    case "request_human_handoff":
+      return es ? "Transferido a atención humana" : "Transferido para atendimento humano";
     default:
       return null;
   }
@@ -178,6 +193,12 @@ export default function WhatsAppInboxPage() {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [togglingMode, setTogglingMode] = useState(false);
+  const [isSandboxMode, setIsSandboxMode] = useState(false);
+  const [segmentByConversationId, setSegmentByConversationId] = useState<
+    Record<string, WhatsAppClientSegment>
+  >({});
+  const resolvedSegmentRef = useRef<Map<string, WhatsAppClientSegment>>(new Map());
+  const [segmentRevision, setSegmentRevision] = useState(0);
 
   // Estado do Modal Simulador de Cliente (Modo Teste)
   const [simulatorOpen, setSimulatorOpen] = useState(false);
@@ -284,6 +305,47 @@ export default function WhatsAppInboxPage() {
     void loadMessages(selectedId, false);
   }, [selectedId, loadMessages]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    void getPaymentGatewayConfig(controller.signal)
+      .then((cfg) => {
+        if (!controller.signal.aborted) {
+          setIsSandboxMode(cfg.environment === "SANDBOX" || cfg.paymentProvider === "SANDBOX");
+        }
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    if (!activeConversation) return;
+    if (activeConversation.clientSegment) {
+      resolvedSegmentRef.current.set(activeConversation.id, activeConversation.clientSegment);
+      setSegmentByConversationId((prev) =>
+        prev[activeConversation.id] === activeConversation.clientSegment
+          ? prev
+          : { ...prev, [activeConversation.id]: activeConversation.clientSegment! },
+      );
+      return;
+    }
+    if (resolvedSegmentRef.current.has(activeConversation.id)) {
+      return;
+    }
+
+    const controller = new AbortController();
+    void resolveClientSegmentFallback(activeConversation, messages, controller.signal)
+      .then((segment) => {
+        if (controller.signal.aborted) return;
+        resolvedSegmentRef.current.set(activeConversation.id, segment);
+        setSegmentByConversationId((prev) => ({
+          ...prev,
+          [activeConversation.id]: segment,
+        }));
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [activeConversation, messages, segmentRevision]);
+
   // Atualização em tempo real leve (polling a cada 4s enquanto a aba está visível)
   useEffect(() => {
     const interval = setInterval(() => {
@@ -361,7 +423,8 @@ export default function WhatsAppInboxPage() {
   }
 
   function isConversationAiPaused(conv: WhatsAppConversationItem): boolean {
-    if (conv.status === "CONVERTED") return true;
+    if (typeof conv.isAiPaused === "boolean") return conv.isAiPaused;
+    if (conv.humanHandoff === true) return true;
     if (conv.assignedMode !== "AI_AUTOPILOT") return true;
     if (conv.aiPausedUntil) {
       const until = Date.parse(conv.aiPausedUntil);
@@ -385,14 +448,27 @@ export default function WhatsAppInboxPage() {
           ? await whatsappInboxApi.resumeAi(activeConversation.id)
           : await whatsappInboxApi.pauseAi(activeConversation.id);
 
-      // Faz merge apenas dos campos de estado atualizados para preservar messages e dados locais da conversa.
+      // Faz merge completo dos campos de estado retornados pelo backend para remover o banner imediatamente.
       setActiveConversation((prev) =>
         prev
           ? {
               ...prev,
               assignedMode: updated.assignedMode,
-              aiPausedUntil: updated.aiPausedUntil,
+              aiPausedUntil: updated.aiPausedUntil ?? null,
+              isAiPaused:
+                typeof updated.isAiPaused === "boolean"
+                  ? updated.isAiPaused
+                  : targetMode === "MANUAL",
+              humanHandoff:
+                typeof updated.humanHandoff === "boolean"
+                  ? updated.humanHandoff
+                  : targetMode === "MANUAL",
+              handoffReason:
+                targetMode === "AI" ? null : (updated.handoffReason ?? prev.handoffReason ?? null),
               status: updated.status,
+              clientSegment: updated.clientSegment ?? prev.clientSegment,
+              pendingPayment:
+                updated.pendingPayment !== undefined ? updated.pendingPayment : prev.pendingPayment,
               updatedAt: updated.updatedAt,
               ...(prev.messages ? { messages: prev.messages } : {}),
             }
@@ -404,13 +480,30 @@ export default function WhatsAppInboxPage() {
             ? {
                 ...c,
                 assignedMode: updated.assignedMode,
-                aiPausedUntil: updated.aiPausedUntil,
+                aiPausedUntil: updated.aiPausedUntil ?? null,
+                isAiPaused:
+                  typeof updated.isAiPaused === "boolean"
+                    ? updated.isAiPaused
+                    : targetMode === "MANUAL",
+                humanHandoff:
+                  typeof updated.humanHandoff === "boolean"
+                    ? updated.humanHandoff
+                    : targetMode === "MANUAL",
+                handoffReason:
+                  targetMode === "AI" ? null : (updated.handoffReason ?? c.handoffReason ?? null),
                 status: updated.status,
+                clientSegment: updated.clientSegment ?? c.clientSegment,
+                pendingPayment:
+                  updated.pendingPayment !== undefined ? updated.pendingPayment : c.pendingPayment,
                 updatedAt: updated.updatedAt,
               }
             : c,
         ),
       );
+      await Promise.all([
+        loadMessages(updated.id, true),
+        loadConversations(true),
+      ]);
       toast.success(
         targetMode === "AI"
           ? es
@@ -502,6 +595,23 @@ export default function WhatsAppInboxPage() {
   const activeIsPaused = activeConversation
     ? isConversationAiPaused(activeConversation)
     : false;
+  const activeSegment: WhatsAppClientSegment | null = activeConversation
+    ? activeConversation.clientSegment ?? segmentByConversationId[activeConversation.id] ?? null
+    : null;
+  const activeHandoffReason = useMemo(
+    () =>
+      activeConversation && activeIsPaused
+        ? extractLatestHandoffReason(activeConversation, messages)
+        : null,
+    [activeConversation, activeIsPaused, messages],
+  );
+  const activePendingPayment = useMemo(
+    () =>
+      activeConversation
+        ? extractLatestPendingPaymentFromMessages(activeConversation, messages)
+        : null,
+    [activeConversation, messages],
+  );
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 overflow-hidden">
@@ -577,8 +687,8 @@ export default function WhatsAppInboxPage() {
               {(
                 [
                   { id: "ALL", label: "Todas" },
-                  { id: "AI_AUTOPILOT", label: es ? "Automático" : "Automático" },
-                  { id: "HUMAN", label: "Manual" },
+                  { id: "AI_AUTOPILOT", label: es ? "IA Activa" : "IA Ativa" },
+                  { id: "HUMAN", label: es ? "Humano" : "Humano" },
                 ] as const
               ).map((tab) => (
                 <button
@@ -654,12 +764,21 @@ export default function WhatsAppInboxPage() {
                         {conv.lastMessagePreview || conv.phone}
                       </p>
 
-                      <div className="flex items-center justify-between gap-2 pt-0.5">
-                        <StatusDot
-                          tone={isAi ? "success" : "warning"}
-                          label={isAi ? "Automático" : "Manual"}
-                          className="text-xs text-ink-secondary"
-                        />
+                      <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <StatusDot
+                            tone={isAi ? "success" : "warning"}
+                            label={isAi ? (es ? "IA Activa" : "IA Ativa") : (es ? "Atención Humana" : "Atendimento Humano")}
+                            className="text-xs text-ink-secondary"
+                          />
+                          {(conv.clientSegment ?? segmentByConversationId[conv.id]) && (
+                            <ClientSegmentBadge
+                              segment={(conv.clientSegment ?? segmentByConversationId[conv.id])!}
+                              es={es}
+                              compact
+                            />
+                          )}
+                        </div>
 
                         {conv.unreadCount > 0 && (
                           <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-accent px-1.5 py-0.5 text-xs font-semibold text-accent-ink tabular-nums">
@@ -714,11 +833,15 @@ export default function WhatsAppInboxPage() {
                     )}
                   </span>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <p className="truncate text-sm font-bold text-ink">
                         {activeConversation.contactName ||
                           activeConversation.phone}
                       </p>
+                      {activeSegment && (
+                        <ClientSegmentBadge segment={activeSegment} es={es} />
+                      )}
+                      <AttendanceModeBadge isPaused={activeIsPaused} es={es} />
                       {activeConversation.status === "CONVERTED" && (
                         <StatusBadge tone="success" label="Agendado" />
                       )}
@@ -729,7 +852,7 @@ export default function WhatsAppInboxPage() {
                   </div>
                 </div>
 
-                {/* Controle segmentado IA | Manual */}
+                {/* Controle segmentado IA Ativa | Atendimento Humano */}
                 <div
                   role="group"
                   aria-label={
@@ -753,7 +876,7 @@ export default function WhatsAppInboxPage() {
                     ) : (
                       <Headset size={13} aria-hidden="true" />
                     )}
-                    <span>Automático</span>
+                    <span>{es ? "IA Activa" : "IA Ativa"}</span>
                   </button>
                   <button
                     type="button"
@@ -771,10 +894,38 @@ export default function WhatsAppInboxPage() {
                     ) : (
                       <UserRound size={13} aria-hidden="true" />
                     )}
-                    <span>Manual</span>
+                    <span>{es ? "Humano" : "Humano"}</span>
                   </button>
                 </div>
               </div>
+
+              {/* Banner discreto quando em Atendimento Humano para devolver o controle à Recepcionista IA */}
+              {activeIsPaused && (
+                <HumanHandoffBanner
+                  reason={activeHandoffReason}
+                  busy={togglingMode}
+                  es={es}
+                  onReactivateAi={() => void handleSelectConversationMode("AI")}
+                />
+              )}
+
+              {/* Card compacto para cobrança Pix / Clube VIP em PENDING_PAYMENT com timer de 15 min e simulador Sandbox */}
+              {activePendingPayment && (
+                <PendingPaymentConversationCard
+                  payment={activePendingPayment}
+                  isSandboxMode={isSandboxMode}
+                  es={es}
+                  onSimulatedSuccess={async () => {
+                    if (!activeConversation) return;
+                    resolvedSegmentRef.current.delete(activeConversation.id);
+                    setSegmentRevision((v) => v + 1);
+                    await Promise.all([
+                      loadMessages(activeConversation.id, true),
+                      loadConversations(true),
+                    ]);
+                  }}
+                />
+              )}
 
               {/* Lista de Mensagens */}
               <div

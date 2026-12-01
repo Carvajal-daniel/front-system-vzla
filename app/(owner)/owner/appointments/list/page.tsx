@@ -34,6 +34,7 @@ function formatIsoInTimezone(date: Date, timezone: string): string {
 const statusLabels: Record<AppointmentStatus, string> = {
   COMPLETED: "Concluído",
   CONFIRMED: "Confirmado",
+  PENDING_PAYMENT: "Aguardando Pix",
   PENDING: "Agendado / Pendente",
   CANCELED: "Cancelado",
   NO_SHOW: "Não Compareceu",
@@ -303,6 +304,7 @@ export default function AppointmentsListPage() {
             className={`${filterControl} w-full`}
           >
             <option value="ALL">Todos os Status</option>
+            <option value="PENDING_PAYMENT">Aguardando Pix</option>
             <option value="PENDING">Agendado / Pendente</option>
             <option value="CONFIRMED">Confirmado</option>
             <option value="COMPLETED">Concluído</option>

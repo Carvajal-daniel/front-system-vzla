@@ -137,29 +137,33 @@ export function AppointmentHoverCard({
 
   const settled = isAppointmentPaid(payment) || (appointment.status === "COMPLETED" && (payment?.openInCents ?? 0) === 0);
   const statusHint =
-    appointment.status === "CANCELED"
+    appointment.status === "PENDING_PAYMENT"
       ? locale === "es"
-        ? "Cita cancelada"
-        : "Agendamento cancelado"
-      : appointment.status === "NO_SHOW"
+        ? "Pre-reserva esperando pago de la señal vía Pix (plazo de 15 min)"
+        : "Pré-reserva aguardando pagamento do sinal via Pix (prazo de 15 min)"
+      : appointment.status === "CANCELED"
         ? locale === "es"
-          ? "El cliente no asistió a la cita"
-          : "Cliente não compareceu ao atendimento"
-        : settled
+          ? "Cita cancelada"
+          : "Agendamento cancelado"
+        : appointment.status === "NO_SHOW"
           ? locale === "es"
-            ? isOwner
-              ? "Atención finalizada y pagada"
-              : "Atención finalizada"
-            : isOwner
-              ? "Atendimento finalizado e pago"
-              : "Atendimento finalizado"
-          : isOwner
+            ? "El cliente no asistió a la cita"
+            : "Cliente não compareceu ao atendimento"
+          : settled
             ? locale === "es"
-              ? 'Finaliza el servicio haciendo clic en "Cobrar Ahora" y registra el pago'
-              : 'Finalize o serviço clicando em "Cobrar Agora" e efetue o pagamento'
-            : locale === "es"
-              ? "Concluye la atención después de realizar el servicio"
-              : "Conclua o atendimento após realizar o serviço";
+              ? isOwner
+                ? "Atención finalizada y pagada"
+                : "Atención finalizada"
+              : isOwner
+                ? "Atendimento finalizado e pago"
+                : "Atendimento finalizado"
+            : isOwner
+              ? locale === "es"
+                ? 'Finaliza el servicio haciendo clic en "Cobrar Ahora" y registra el pago'
+                : 'Finalize o serviço clicando em "Cobrar Agora" e efetue o pagamento'
+              : locale === "es"
+                ? "Concluye la atención después de realizar el servicio"
+                : "Conclua o atendimento após realizar o serviço";
 
   // Calcula posição fixed respeitando os limites do viewport para nunca cortar o card
   const cardWidth = 260;
@@ -186,10 +190,10 @@ export function AppointmentHoverCard({
       className={`${mode === "dark" ? "dark" : ""} w-[260px] overflow-hidden rounded-xl border border-border-strong bg-surface text-xs shadow-2xl`}
       style={{ position: "fixed", zIndex: 9999, top, left, pointerEvents: "none" }}
     >
-      {/* Cabeçalho neutro com status via StatusBadge */}
+      {/* Cabeçalho neutro com status via AgendaStatusBadge */}
       <div className="flex items-center justify-between gap-2 border-b border-border-subtle bg-subtle/60 px-3.5 py-2.5">
         <p className="min-w-0 truncate text-xs font-semibold text-ink">{appointment.clientName}</p>
-        <StatusBadge tone={appointmentStatusTone(appointment.status)} label={t.status[appointment.status]} />
+        <AgendaStatusBadge status={appointment.status} label={t.status[appointment.status]} />
       </div>
 
       {/* Corpo com informações estruturadas */}
@@ -227,14 +231,18 @@ function AgendaActions({ appointment, now, timezone, busy, actions, inline }: Ag
   const { locale, t } = useLocale();
   const { mode, palette } = useTheme();
   const hintId = useId();
-  const { status, startsAt } = appointment;
-  if (status !== "PENDING" && status !== "CONFIRMED") return null;
+  const { status, endsAt } = appointment;
+  if (status !== "PENDING" && status !== "PENDING_PAYMENT" && status !== "CONFIRMED") return null;
 
-  const startTimeMs = Date.parse(startsAt);
-  const blocked = !Number.isNaN(startTimeMs) && (now || Date.now()) < startTimeMs;
-  const hint = `Disponível apenas após a data e horário agendados (${formatScheduledDateTime(startsAt, timezone, locale)})`;
-  const endAction = () => { if (Number.isNaN(startTimeMs) || Date.now() >= startTimeMs) actions.onStatusChange("COMPLETED"); };
-  const options = status === "PENDING"
+  const endTimeMs = Date.parse(endsAt);
+  const blocked = !Number.isNaN(endTimeMs) && (now || Date.now()) < endTimeMs;
+  const formattedEndTime = formatTimeInTimezone(endsAt, timezone, locale);
+  const hint =
+    locale === "es"
+      ? `Disponible solo después de finalizar la atención (${formattedEndTime})`
+      : `Disponível apenas após o término do atendimento (${formattedEndTime})`;
+  const endAction = () => { if (Number.isNaN(endTimeMs) || Date.now() >= endTimeMs) actions.onStatusChange("COMPLETED"); };
+  const options = status === "PENDING" || status === "PENDING_PAYMENT"
     ? [{ name: t.common.actionConfirm, run: () => actions.onStatusChange("CONFIRMED") }]
     : [{ name: t.common.actionComplete, run: endAction, blocked, hint },
       { name: t.common.actionNoShow, run: () => actions.onStatusChange("NO_SHOW") }];
@@ -271,7 +279,10 @@ function AgendaActions({ appointment, now, timezone, busy, actions, inline }: Ag
 function AgendaPaymentState({ appointment, payment, paymentError, onPayments }: Pick<AgendaItemProps, "appointment" | "payment" | "paymentError" | "onPayments">) {
   const { locale, t } = useLocale();
   const copy = agendaStrings(locale);
-  if (!onPayments) return null;
+  const isClubCovered = Boolean(appointment.usesClubBenefit) || appointment.servicePriceInCentsSnapshot === 0;
+  if (!onPayments || appointment.status === "CANCELED" || appointment.status === "NO_SHOW" || (appointment.status === "COMPLETED" && isClubCovered)) {
+    return null;
+  }
   const settled = isAppointmentPaid(payment);
   const unpaidCompleted = isUnpaidCompleted(appointment, payment);
   const format = (amount: number) => formatPriceFromCents(amount, locale, payment?.currency);
@@ -315,15 +326,16 @@ export function WhatsAppLink({
     event.stopPropagation();
     if (sending) return;
     setSending(true);
+    const isCancelOrNoShow = appointment.status === "CANCELED" || appointment.status === "NO_SHOW";
     try {
       await dispatchInternalWhatsAppMessage({
         to: draft.phone,
         content: draft.message,
         originModule: "AGENDA",
-        purpose: "REMINDER",
+        purpose: isCancelOrNoShow ? "INDIVIDUAL" : "REMINDER",
         contactName: appointment.clientName,
       });
-      toast.success("Lembrete enviado via WhatsApp interno!");
+      toast.success(isCancelOrNoShow ? "Aviso enviado via WhatsApp interno!" : "Lembrete enviado via WhatsApp interno!");
     } catch (err) {
       toast.error(
         err instanceof ApiError
@@ -368,7 +380,11 @@ export const AgendaCard = memo(function AgendaCard({ onDetails, ...props }: Agen
       setHoverAnchor({ top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right });
     }}
     onPointerLeave={() => setHoverAnchor(null)}
-    className="group/card relative space-y-3 rounded-xl border border-border-subtle bg-surface p-3.5 shadow-xs sm:p-4">
+    className={`group/card relative space-y-3 rounded-xl border p-3.5 shadow-xs sm:p-4 ${
+      appointment.status === "PENDING_PAYMENT"
+        ? "border-amber-500/45 border-l-4 border-l-amber-500 bg-amber-500/[0.05] dark:border-amber-400/35 dark:border-l-amber-400 dark:bg-amber-500/10"
+        : "border-border-subtle bg-surface"
+    }`}>
     {hoverAnchor && (
       <AppointmentHoverCard
         appointment={appointment}
@@ -671,8 +687,8 @@ export function AgendaAppointmentDetails({
     }
   };
 
-  // Regra de negócio: o atendimento só pode ser finalizado após a data e horário agendados (startsAt)
-  const startsAtMs = Date.parse(appointment.startsAt);
+  // Regra de negócio: o atendimento só pode ser finalizado após o término previsto do serviço (endsAt)
+  const endsAtMs = Date.parse(appointment.endsAt);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -681,11 +697,13 @@ export function AgendaAppointmentDetails({
       setNowMs(Date.now());
     }, 15_000);
     return () => window.clearInterval(interval);
-  }, [appointment.startsAt]);
+  }, [appointment.endsAt]);
 
-  const isBeforeStart = !Number.isNaN(startsAtMs) && nowMs < startsAtMs;
-  const formattedSchedule = formatScheduledDateTime(appointment.startsAt, timezone, locale);
-  const blockedFinishMessage = `Disponível apenas após a data e horário agendados (${formattedSchedule})`;
+  const isBeforeEnd = !Number.isNaN(endsAtMs) && nowMs < endsAtMs;
+  const formattedEndTime = formatTimeInTimezone(appointment.endsAt, timezone, locale);
+  const blockedFinishMessage = isEs
+    ? `Disponible solo después de finalizar la atención (${formattedEndTime})`
+    : `Disponível apenas após o término do atendimento (${formattedEndTime})`;
 
   const whatsAppDraft = buildWhatsAppReminderDraft(appointment, locale, timezone, "reminder", {
     companyName: props.companyName,
@@ -720,7 +738,7 @@ export function AgendaAppointmentDetails({
         to: whatsAppDraft.phone,
         content: text,
         originModule: "AGENDA",
-        purpose: "REMINDER",
+        purpose: isCanceledOrNoShow ? "INDIVIDUAL" : "REMINDER",
         contactName: appointment.clientName,
       });
       toast.success("Mensagem enviada via WhatsApp interno!");
@@ -737,12 +755,21 @@ export function AgendaAppointmentDetails({
   };
 
   const handleCompleteAndInvoice = () => {
-    if (!Number.isNaN(startsAtMs) && Date.now() < startsAtMs) return;
+    if (!Number.isNaN(endsAtMs) && Date.now() < endsAtMs) return;
     actions.onStatusChange("COMPLETED");
   };
 
-  const canComplete = appointment.status !== "COMPLETED" && appointment.status !== "CANCELED";
-  const canRegisterPayment = Boolean(isOwner && onPayments && !isPaid && !isClubCovered);
+  const isCanceledOrNoShow = appointment.status === "CANCELED" || appointment.status === "NO_SHOW";
+  const canComplete = appointment.status === "CONFIRMED";
+  // Registrar Pagamento fica opcional apenas para cobrança pendente/avulsa e é ocultado em cancelados, no-show e concluídos cobertos pelo Clube VIP.
+  const canRegisterPayment = Boolean(
+    isOwner &&
+      onPayments &&
+      !isPaid &&
+      !isCanceledOrNoShow &&
+      !(appointment.status === "COMPLETED" && isClubCovered) &&
+      !isClubCovered,
+  );
   const canMarkNoShow =
     appointment.status !== "COMPLETED" &&
     appointment.status !== "NO_SHOW" &&
@@ -751,15 +778,15 @@ export function AgendaAppointmentDetails({
 
   const footerActions = (
     <div className="space-y-2">
-      {canComplete && isBeforeStart && (
+      {canComplete && isBeforeEnd && (
         <p className="flex items-center gap-1.5 text-xs text-ink-muted">
           <Clock size={13} className="shrink-0" aria-hidden="true" />
           <span>{blockedFinishMessage}</span>
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        {/* Primário sólido: Confirmar (se PENDING) ou Concluir Atendimento */}
-        {appointment.status === "PENDING" ? (
+        {/* Primário sólido: Confirmar (se PENDING / PENDING_PAYMENT) ou Concluir Atendimento */}
+        {appointment.status === "PENDING" || appointment.status === "PENDING_PAYMENT" ? (
           <button
             type="button"
             disabled={busy}
@@ -772,9 +799,9 @@ export function AgendaAppointmentDetails({
         ) : canComplete ? (
           <button
             type="button"
-            disabled={busy || isBeforeStart}
-            onClick={isBeforeStart ? undefined : handleCompleteAndInvoice}
-            title={isBeforeStart ? blockedFinishMessage : undefined}
+            disabled={busy || isBeforeEnd}
+            onClick={isBeforeEnd ? undefined : handleCompleteAndInvoice}
+            title={isBeforeEnd ? blockedFinishMessage : undefined}
             className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-ink shadow-xs transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-10 sm:flex-none"
           >
             <CheckCircle2 size={15} aria-hidden="true" />
@@ -908,7 +935,7 @@ export function AgendaAppointmentDetails({
     <AgendaDialog centered title="Detalhes do Agendamento" footer={footerActions} onClose={onClose}>
       <div className="space-y-4">
         {/* Cabeçalho estruturado: cliente + telefone, serviço, profissional, data/hora, status e valor UMA vez */}
-        <div className="space-y-3 rounded-2xl border border-border-subtle bg-subtle/40 p-4">
+        <div className="space-y-3 rounded-xl border border-border-subtle bg-subtle/40 p-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0 space-y-0.5">
               <div className="flex items-center gap-1.5">
@@ -943,10 +970,17 @@ export function AgendaAppointmentDetails({
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
-              <StatusBadge
-                tone={appointment.awaitingClosure ? "warning" : appointmentStatusTone(appointment.status)}
-                label={appointment.awaitingClosure ? copy.awaitingClosure : t.status[appointment.status]}
-              />
+              {appointment.awaitingClosure ? (
+                <StatusBadge
+                  tone="warning"
+                  label={copy.awaitingClosure}
+                />
+              ) : (
+                <AgendaStatusBadge
+                  status={appointment.status}
+                  label={t.status[appointment.status]}
+                />
+              )}
             </div>
           </div>
 
@@ -967,17 +1001,22 @@ export function AgendaAppointmentDetails({
                 </span>
               )}
               <span className="text-sm font-semibold text-ink tabular-nums">
-                {formatPriceFromCents(appointment.servicePriceInCentsSnapshot, locale, currency)}
+                {formatPriceFromCents(isClubCovered ? 0 : appointment.servicePriceInCentsSnapshot, locale, currency)}
               </span>
             </div>
           </div>
 
-          {/* Linha discreta de Clube VIP no cabeçalho, sem caixa verde */}
+          {/* Badge discreto de Clube VIP com valor zerado (R$ 0,00) */}
           {isClubCovered && (
-            <p className="flex items-center gap-1.5 border-t border-border-subtle pt-2.5 text-xs font-medium text-ink-secondary">
-              <Crown size={14} className="shrink-0 text-accent" aria-hidden="true" />
-              <span>Coberto pelo Clube VIP</span>
-            </p>
+            <div className="flex items-center justify-between gap-2 border-t border-border-subtle pt-2.5 text-xs">
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-accent/30 bg-accent-soft px-2 py-0.5 font-semibold text-accent">
+                <Crown size={13} className="shrink-0" aria-hidden="true" />
+                <span>Coberto pelo Clube VIP</span>
+              </span>
+              <span className="font-semibold text-ink-secondary tabular-nums">
+                {formatPriceFromCents(0, locale, currency)}
+              </span>
+            </div>
           )}
         </div>
 

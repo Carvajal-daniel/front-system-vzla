@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
+  Crown,
   DollarSign,
   Download,
   ExternalLink,
@@ -27,6 +28,7 @@ import { useLocale } from "@/lib/i18n/locale-context";
 import { useSession } from "@/components/ui/auth-guard";
 import { AgendaDialog } from "@/components/ui/agenda-controls";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { InternalWhatsAppModal } from "@/components/ui/internal-whatsapp-modal";
 import { SensitiveValue } from "@/components/ui/sensitive-value";
 import { ClientDataFields } from "@/components/ui/client-data-fields";
@@ -35,6 +37,7 @@ import { clientFields, selectedClientFields } from "@/lib/company-settings";
 import { useCompanySettings } from "@/lib/use-company-settings";
 import { ApiError, apiRequest } from "@/lib/api-client";
 import { dateValue, moneyCents, readCsv } from "@/lib/owner-spreadsheet";
+import { type ClubSubscription } from "@/lib/online-payments";
 import { paymentMethods, type PaymentMethod } from "@/lib/types/finance";
 import {
   clientPhoneKey, getClientDuplicateGroups, rememberCompanyBookingPhone,
@@ -50,7 +53,7 @@ const clientFilters = [
 ] as const;
 
 const clientCsvHeaders = ["Nome", "Telefone", "CPF_CI", "Email", "Nascimento", "Sexo"];
-const fieldClass = "h-10 w-full min-w-0 rounded-xl border border-border-subtle bg-canvas/40 px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-accent";
+const fieldClass = "h-10 w-full min-w-0 rounded-lg border border-border-subtle bg-canvas/40 px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-accent";
 const actionClass = "grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg border border-border-subtle bg-surface text-ink-secondary transition-colors hover:border-accent hover:text-accent focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40";
 const emptyForm = { name: "", phone: "", email: "", birthDate: "", document: "", notes: "", source: "", gender: "" as NonNullable<ClientInput["gender"]>, isBlocked: false };
 
@@ -161,6 +164,7 @@ export default function ClientsPage() {
   const [payingClient, setPayingClient] = useState<ClientRecord | null>(null);
   const [deletingClient, setDeletingClient] = useState<ClientRecord | null>(null);
   const [deletingBusy, setDeletingBusy] = useState(false);
+  const [clubSubscriptions, setClubSubscriptions] = useState<ClubSubscription[]>([]);
   const [whatsAppDraft, setWhatsAppDraft] = useState<{
     title: string;
     contactName: string;
@@ -183,6 +187,33 @@ export default function ClientsPage() {
   useEffect(() => {
     rememberCompanyBookingPhone(companyId, session.phone);
   }, [companyId, session.phone]);
+
+  // Carrega assinaturas do Clube VIP para alertar na exclusão de clientes assinantes
+  useEffect(() => {
+    if (!companyId) return;
+    const controller = new AbortController();
+    void apiRequest<ClubSubscription[]>("/client-subscriptions", { signal: controller.signal })
+      .then((list) => {
+        if (!controller.signal.aborted && Array.isArray(list)) {
+          setClubSubscriptions(list);
+        }
+      })
+      .catch(() => {
+        // Silencioso: assinaturas são um reforço informativo no modal de exclusão
+      });
+    return () => controller.abort();
+  }, [companyId]);
+
+  const deletingClientSubscription = useMemo(() => {
+    if (!deletingClient) return null;
+    const regId = getRegistrationClientId(deletingClient);
+    const matching = clubSubscriptions.filter(
+      (sub) =>
+        sub.status !== "CANCELED" &&
+        (sub.clientId === deletingClient.id || (regId ? sub.clientId === regId : false)),
+    );
+    return matching.find((sub) => sub.status === "ACTIVE") ?? matching[0] ?? null;
+  }, [clubSubscriptions, deletingClient, getRegistrationClientId]);
 
   useEffect(() => {
     if (actionParam === "new-client") {
@@ -399,20 +430,20 @@ export default function ClientsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" size="lg" variant="outline" onClick={() => setImportOpen(true)} className="rounded-xl border-border-subtle bg-surface text-xs font-semibold text-ink hover:border-accent">
+          <Button type="button" size="lg" variant="outline" onClick={() => setImportOpen(true)} className="rounded-lg border-border-subtle bg-surface text-xs font-semibold text-ink hover:border-accent">
             <FileUp aria-hidden="true" size={14} /> Importar planilha
           </Button>
 
-          <Button type="button" size="lg" variant="outline" onClick={() => setMergeOpen(true)} disabled={loading || duplicateCount === 0} className="rounded-xl border-border-subtle bg-surface text-xs font-semibold text-ink hover:border-accent">
+          <Button type="button" size="lg" variant="outline" onClick={() => setMergeOpen(true)} disabled={loading || duplicateCount === 0} className="rounded-lg border-border-subtle bg-surface text-xs font-semibold text-ink hover:border-accent">
             <GitMerge aria-hidden="true" size={14} /> Mesclar duplicados
-            {duplicateCount > 0 && <span className="rounded-full border border-border-subtle bg-subtle px-1.5 text-ink tabular-nums">{numberFormatter.format(duplicateCount)}</span>}
+            {duplicateCount > 0 && <span className="rounded-md border border-border-subtle bg-subtle px-1.5 text-ink tabular-nums">{numberFormatter.format(duplicateCount)}</span>}
           </Button>
 
           <button
             type="button"
             onClick={handleExportCsv}
             disabled={loading || filteredClients.length === 0}
-            className="flex h-9 items-center gap-2 whitespace-nowrap rounded-xl border border-border-subtle bg-surface px-3.5 text-xs font-semibold text-ink hover:border-accent transition-colors disabled:opacity-50 cursor-pointer shadow-xs"
+            className="flex h-9 items-center gap-2 whitespace-nowrap rounded-lg border border-border-subtle bg-surface px-3.5 text-xs font-semibold text-ink hover:border-accent transition-colors disabled:opacity-50 cursor-pointer shadow-xs"
           >
             <Download size={14} />
             Salvar em CSV
@@ -421,7 +452,7 @@ export default function ClientsPage() {
           <button
             type="button"
             onClick={() => openClientForm()}
-            className="flex h-9 items-center gap-2 whitespace-nowrap rounded-xl bg-accent px-3.5 text-xs font-semibold text-accent-ink hover:bg-accent-hover transition-colors cursor-pointer shadow-xs"
+            className="flex h-9 items-center gap-2 whitespace-nowrap rounded-lg bg-accent px-3.5 text-xs font-semibold text-accent-ink hover:bg-accent-hover transition-colors cursor-pointer shadow-xs"
           >
             <Plus size={14} />
             Novo Cliente
@@ -431,7 +462,7 @@ export default function ClientsPage() {
             type="button"
             onClick={() => void refresh()}
             disabled={loading}
-            className="grid size-9 place-items-center rounded-xl border border-border-subtle bg-surface text-ink-secondary hover:text-ink disabled:opacity-50 transition-colors"
+            className="grid size-9 place-items-center rounded-lg border border-border-subtle bg-surface text-ink-secondary hover:text-ink disabled:opacity-50 transition-colors"
             title="Atualizar lista"
           >
             <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
@@ -441,24 +472,24 @@ export default function ClientsPage() {
 
       {/* 3 KPIs */}
       <div data-motion="stagger" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="flex min-h-24 flex-col justify-between gap-2 rounded-2xl border border-blue-500/20 bg-blue-500/[0.06] px-4 py-3 shadow-xs dark:bg-blue-500/10">
+        <div className="flex min-h-24 flex-col justify-between gap-2 rounded-xl border border-blue-500/20 bg-blue-500/[0.06] px-4 py-3 shadow-xs dark:bg-blue-500/10">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-blue-700 dark:text-blue-300">
               Total de clientes
             </span>
-            <span className="grid size-7 place-items-center rounded-lg bg-blue-500/15 text-blue-600 dark:text-blue-300">
+            <span className="grid size-7 place-items-center rounded-md bg-blue-500/15 text-blue-600 dark:text-blue-300">
               <Users size={14} aria-hidden="true" />
             </span>
           </div>
           <div className="text-2xl font-bold tabular-nums text-ink">{kpis.totalClients}</div>
         </div>
 
-        <div className="flex min-h-24 flex-col justify-between gap-2 rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.06] px-4 py-3 shadow-xs dark:bg-emerald-500/10">
+        <div className="flex min-h-24 flex-col justify-between gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.06] px-4 py-3 shadow-xs dark:bg-emerald-500/10">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
               Clientes ativos nos últimos 30 dias
             </span>
-            <span className="grid size-7 place-items-center rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
+            <span className="grid size-7 place-items-center rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
               <UserCheck size={14} aria-hidden="true" />
             </span>
           </div>
@@ -467,12 +498,12 @@ export default function ClientsPage() {
           </div>
         </div>
 
-        <div className="flex min-h-24 flex-col justify-between gap-2 rounded-2xl border border-rose-500/20 bg-rose-500/[0.06] px-4 py-3 shadow-xs dark:bg-rose-500/10">
+        <div className="flex min-h-24 flex-col justify-between gap-2 rounded-xl border border-rose-500/20 bg-rose-500/[0.06] px-4 py-3 shadow-xs dark:bg-rose-500/10">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-rose-600 dark:text-rose-400">
               Total em débitos (fiado)
             </span>
-            <span className="grid size-7 place-items-center rounded-lg bg-rose-500/15 text-rose-600 dark:text-rose-300">
+            <span className="grid size-7 place-items-center rounded-md bg-rose-500/15 text-rose-600 dark:text-rose-300">
               <AlertTriangle size={14} aria-hidden="true" />
             </span>
           </div>
@@ -484,7 +515,7 @@ export default function ClientsPage() {
         </div>
       </div>
 
-      <section aria-label="Lista de clientes" className="@container overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs">
+      <section aria-label="Lista de clientes" className="@container overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-xs">
         <div className="grid grid-cols-1 items-center gap-2.5 border-b border-border-subtle px-3 py-3 @lg:grid-cols-[minmax(0,1fr)_auto] @3xl:grid-cols-[minmax(12rem,1fr)_auto_minmax(5rem,1fr)] @3xl:gap-4 @3xl:px-4">
           <div className="relative min-w-0 @lg:col-span-2 @lg:max-w-xs @3xl:col-span-1">
             <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
@@ -496,7 +527,7 @@ export default function ClientsPage() {
               placeholder={locale === "es" ? "Buscar por nombre o teléfono..." : "Buscar por nome ou telefone..."}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              className="h-10 w-full rounded-xl border border-border-subtle bg-canvas/40 pr-9 pl-9 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/25 [&::-webkit-search-cancel-button]:hidden"
+              className="h-10 w-full rounded-lg border border-border-subtle bg-canvas/40 pr-9 pl-9 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/25 [&::-webkit-search-cancel-button]:hidden"
             />
             {search && (
               <button
@@ -506,14 +537,14 @@ export default function ClientsPage() {
                   setSearch("");
                   searchInputRef.current?.focus();
                 }}
-                className="absolute right-1 top-1/2 grid size-8 -translate-y-1/2 cursor-pointer place-items-center rounded-lg text-ink-muted hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+                className="absolute right-1 top-1/2 grid size-8 -translate-y-1/2 cursor-pointer place-items-center rounded-md text-ink-muted hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
               >
                 <X aria-hidden="true" className="size-4" />
               </button>
             )}
           </div>
 
-          <div role="group" aria-label="Filtrar clientes" className="w-fit min-w-0 max-w-full overflow-x-auto rounded-xl border border-border-subtle bg-subtle p-0.5">
+          <div role="group" aria-label="Filtrar clientes" className="w-fit min-w-0 max-w-full overflow-x-auto rounded-lg border border-border-subtle bg-subtle p-0.5">
             <div className="flex w-max gap-0.5">
               {[...clientFilters, ...(settings.birthdayRadar ? [{ value: "BIRTHDAYS" as const, label: locale === "es" ? "Cumpleaños del mes" : "Aniversariantes do mês" }] : [])].map(({ value, label }) => (
                 <button
@@ -620,7 +651,7 @@ export default function ClientsPage() {
                             {numberFormatter.format(client.totalVisits)} {client.totalVisits === 1 ? "visita" : "visitas"}
                           </span>
                           {client.noShows > 0 && (
-                            <span className="inline-flex rounded-full border border-red-200 bg-red-500/10 px-1.5 text-[11px] font-medium whitespace-nowrap text-red-600 dark:border-red-500/30 dark:text-red-400">
+                            <span className="inline-flex rounded-md border border-red-200 bg-red-500/10 px-1.5 text-[11px] font-medium whitespace-nowrap text-red-600 dark:border-red-500/30 dark:text-red-400">
                               {numberFormatter.format(client.noShows)} {client.noShows === 1 ? "falta" : "faltas"}
                             </span>
                           )}
@@ -756,7 +787,7 @@ export default function ClientsPage() {
             <div className="space-y-4">
               <p className="text-sm text-ink-secondary">Confira cada grupo. O cadastro mais antigo reúne o histórico, as visitas e os saldos dos demais.</p>
               {duplicateGroups.map((group) => (
-                <div key={group[0].id} className="space-y-3 rounded-xl border border-border-subtle p-3">
+                <div key={group[0].id} className="space-y-3 rounded-lg border border-border-subtle p-3">
                   <ul className="divide-y divide-border-subtle">
                     {group.map((client, index) => (
                       <li key={client.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2 text-xs">
@@ -811,36 +842,63 @@ export default function ClientsPage() {
         />
       )}
 
-      {deletingClient && (
-        <AgendaDialog title="Excluir cliente?" onClose={() => !deletingBusy && setDeletingClient(null)} closeDisabled={deletingBusy}>
-          <p className="text-sm text-ink-secondary">
-            Tem certeza que deseja excluir <strong className="text-ink">{deletingClient.name}</strong>? Esta ação não pode ser desfeita.
-            Os registros contábeis de agendamentos e recebimentos históricos serão preservados.
-          </p>
-          <div className="mt-4 flex flex-wrap justify-end gap-2">
-            <Button type="button" variant="outline" disabled={deletingBusy} onClick={() => setDeletingClient(null)}>Cancelar</Button>
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={deletingBusy}
-              onClick={async () => {
-                setDeletingBusy(true);
-                try {
-                  await deleteClient(deletingClient);
-                  setDeletingClient(null);
-                  toast.success("Cliente excluído com sucesso.");
-                } catch (err) {
-                  toast.error(err instanceof Error ? err.message : "Não foi possível excluir o cliente.");
-                } finally {
-                  setDeletingBusy(false);
-                }
-              }}
-            >
-              {deletingBusy ? "Excluindo..." : "Excluir cliente"}
-            </Button>
+      <ConfirmDialog
+        open={Boolean(deletingClient)}
+        variant="danger"
+        title="Excluir cliente?"
+        description={
+          deletingClient
+            ? `Tem certeza que deseja excluir ${deletingClient.name}? Esta ação não pode ser desfeita. Os registros contábeis de agendamentos e recebimentos históricos serão preservados.`
+            : undefined
+        }
+        confirmLabel={deletingBusy ? "Excluindo..." : "Excluir cliente"}
+        cancelLabel="Cancelar"
+        busy={deletingBusy}
+        onCancel={() => {
+          if (!deletingBusy) setDeletingClient(null);
+        }}
+        onConfirm={() => {
+          if (!deletingClient) return;
+          void (async () => {
+            setDeletingBusy(true);
+            try {
+              const regId = getRegistrationClientId(deletingClient);
+              await deleteClient(deletingClient);
+              setClubSubscriptions((prev) =>
+                prev.filter(
+                  (sub) =>
+                    sub.clientId !== deletingClient.id &&
+                    (!regId || sub.clientId !== regId),
+                ),
+              );
+              setDeletingClient(null);
+              toast.success("Cliente excluído com sucesso.");
+            } catch (err) {
+              toast.error(err instanceof Error ? err.message : "Não foi possível excluir o cliente.");
+            } finally {
+              setDeletingBusy(false);
+            }
+          })();
+        }}
+      >
+        {deletingClientSubscription ? (
+          <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-800 dark:border-amber-400/30 dark:bg-amber-500/15 dark:text-amber-200">
+            <div className="flex items-start gap-2">
+              <Crown aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-300" />
+              <div className="space-y-1">
+                <p className="font-semibold">
+                  Assinatura do Clube VIP será perdida
+                </p>
+                <p>
+                  Este cliente possui assinatura no Clube VIP
+                  {deletingClientSubscription.planName ? ` (${deletingClientSubscription.planName})` : ""}.
+                  Ao excluir o cadastro, a assinatura será cancelada/perdida permanentemente.
+                </p>
+              </div>
+            </div>
           </div>
-        </AgendaDialog>
-      )}
+        ) : null}
+      </ConfirmDialog>
     </div>
   );
 }
@@ -897,7 +955,7 @@ function ClientImportDialog({ existingPhones, loading, onClose, onImport }: {
         </div>
         <label className="block space-y-1 text-xs font-semibold text-ink-secondary">
           <span>Arquivo CSV</span>
-          <input type="file" accept=".csv,text/csv" className="block w-full min-w-0 rounded-xl border border-border-subtle p-2 text-ink file:mr-2 file:rounded-md file:border-0 file:bg-subtle file:px-2 file:py-1 file:text-ink"
+          <input type="file" accept=".csv,text/csv" className="block w-full min-w-0 rounded-lg border border-border-subtle p-2 text-ink file:mr-2 file:rounded-md file:border-0 file:bg-subtle file:px-2 file:py-1 file:text-ink"
             onChange={(event) => void readFile(event.target.files?.[0])} />
         </label>
         {(fileError || previewError) && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{fileError || previewError}</p>}
@@ -908,7 +966,7 @@ function ClientImportDialog({ existingPhones, loading, onClose, onImport }: {
               Válidas: {preview.rows.length} · Telefones duplicados: {preview.duplicates} · Inválidas: {preview.invalid}
             </p>
             {preview.rows.length > 0 && (
-              <div className="max-h-60 overflow-auto rounded-xl border border-border-subtle" role="region" aria-label="Prévia dos clientes" tabIndex={0}>
+              <div className="max-h-60 overflow-auto rounded-lg border border-border-subtle" role="region" aria-label="Prévia dos clientes" tabIndex={0}>
                 <table className="w-full text-left text-xs">
                   <thead className="sticky top-0 bg-subtle text-ink-secondary">
                     <tr>{clientCsvHeaders.map((label) => <th scope="col" key={label} className="whitespace-nowrap px-3 py-2">{label}</th>)}</tr>
@@ -1037,7 +1095,7 @@ function ClientPaymentDialog({ client, timezone, currency, onClose, onChanged, o
   return (
     <AgendaDialog title="Registrar pagamento" onClose={onClose} closeDisabled={busy}>
       <form className="space-y-4" onSubmit={submit}>
-        <div className="rounded-xl border border-border-subtle bg-subtle p-3 text-sm">
+        <div className="rounded-lg border border-border-subtle bg-subtle p-3 text-sm">
           <p className="font-semibold text-ink">{client.name}</p>
           <p className="mt-1 text-ink-secondary">Saldo devedor <SensitiveValue>{money(client.pendingDebtCents)}</SensitiveValue></p>
           {available !== client.pendingDebtCents && (

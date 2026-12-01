@@ -35,7 +35,7 @@ import { AgendaMonthGrid, agendaRangeLabel, AgendaTimeGrid } from "./agenda-cale
 import { AgendaDialog, ProfessionalAvatar } from "./agenda-controls";
 import type { AgendaPerson } from "./agenda-controls";
 import { AgendaEditor, type AgendaEditorTab } from "./agenda-editor";
-import { PaidBadge } from "./agenda-status";
+import { AgendaStatusBadge, PaidBadge } from "./agenda-status";
 import { appointmentStatusTone, StatusDot } from "./status-badge";
 import { SmartWaitlistDrawer } from "./smart-waitlist-drawer";
 
@@ -592,7 +592,11 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
   const selectedPeople = useMemo(() => selectedPersonIds === null ? activePeople : activePeople.filter(({ id }) => selectedPersonIds.has(id)),
     [activePeople, selectedPersonIds]);
   const showTimeGrid = view === "day" || view === "week";
-  const [workSchedules, setWorkSchedules] = useState<{ people: AgendaPerson[]; slots: WorkScheduleSlot[] }>();
+  const [workSchedules, setWorkSchedules] = useState<{
+    people: AgendaPerson[];
+    slots: WorkScheduleSlot[];
+    byPerson: ReadonlyMap<string, WorkScheduleSlot[]>;
+  }>();
   useEffect(() => {
     if (!showTimeGrid) return;
     const controller = new AbortController();
@@ -604,7 +608,16 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
         .then((response) => Array.isArray(response) ? response : response.schedules ?? [])
         .catch(() => []),
     )).then((schedules) => {
-      if (!controller.signal.aborted) setWorkSchedules({ people: selectedPeople, slots: schedules.flat() });
+      if (controller.signal.aborted) return;
+      const byPerson = new Map<string, WorkScheduleSlot[]>();
+      if (isOwner) {
+        selectedPeople.forEach((person, idx) => {
+          byPerson.set(person.id, schedules[idx] ?? []);
+        });
+      } else if (selectedPeople[0]) {
+        byPerson.set(selectedPeople[0].id, schedules[0] ?? []);
+      }
+      setWorkSchedules({ people: selectedPeople, slots: schedules.flat(), byPerson });
     });
     return () => controller.abort();
   }, [isOwner, selectedPeople, showTimeGrid, refresh]);
@@ -682,11 +695,13 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
   // Contadores por estado para os pills da barra lateral (sem banners grandes no topo da grade).
   const statusChipCounts = useMemo(() => {
     let confirmed = 0;
+    let pendingPayment = 0;
     let completed = 0;
     let canceled = 0;
     let awaitingClosure = 0;
     for (const row of periodRows) {
       if (row.status === "CONFIRMED") confirmed += 1;
+      else if (row.status === "PENDING_PAYMENT") pendingPayment += 1;
       else if (row.status === "COMPLETED") completed += 1;
       else if (row.status === "CANCELED" || row.status === "NO_SHOW") canceled += 1;
       if (
@@ -697,7 +712,7 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
         awaitingClosure += 1;
       }
     }
-    return { confirmed, completed, canceled, awaitingClosure };
+    return { confirmed, pendingPayment, completed, canceled, awaitingClosure };
   }, [periodRows, canManagePayments, displayedPayments]);
   const shown = useMemo(() => periodRows.filter((row) => {
     if (status === "readyToComplete") return isReadyToComplete(row, now);
@@ -939,6 +954,10 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
   }
 
   async function offerPayment(row: Appointment) {
+    if (row.usesClubBenefit || row.servicePriceInCentsSnapshot === 0) {
+      toast.success(copy.completedSuccess);
+      return;
+    }
     const [payment] = await apiRequest<AgendaPayment[]>("/finance/appointments/payment-summary", {
       query: { ids: row.id },
     }).catch(() => []);
@@ -955,7 +974,7 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
     overridePhone?: string,
   ) {
     if (busy) return;
-    if (next === "COMPLETED" && Date.now() < Date.parse(row.startsAt)) return;
+    if (next === "COMPLETED" && Date.now() < Date.parse(row.endsAt)) return;
 
     const isConfirmingPending = isOwner && row.status === "PENDING" && next === "CONFIRMED";
     const effectivePhone = (overridePhone ?? row.clientPhone ?? "").trim();
@@ -1101,9 +1120,10 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
     const unpaidCompleted = showAlertActions && isUnpaidCompleted(row, payment);
     const needsCompletion =
       row.status === "CONFIRMED" &&
-      !Number.isNaN(Date.parse(row.startsAt)) &&
-      (now || Date.now()) >= Date.parse(row.startsAt);
+      !Number.isNaN(Date.parse(row.endsAt)) &&
+      (now || Date.now()) >= Date.parse(row.endsAt);
     const needsCharge = canManagePayments && (awaitingClosure || unpaidCompleted);
+    const isPendingPayment = row.status === "PENDING_PAYMENT";
     const isCompleted = row.status === "COMPLETED";
     const isCanceled = row.status === "CANCELED" || row.status === "NO_SHOW";
     const statusLabel = awaitingClosure ? copy.awaitingClosure : t.status[row.status];
@@ -1131,9 +1151,11 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
 
     const cardSurface = isCanceled
       ? "border-border-subtle bg-subtle/40 opacity-60"
-      : isCompleted
-        ? "border-border-subtle bg-subtle/60"
-        : "border-border-subtle bg-surface shadow-xs hover:border-border-strong";
+      : isPendingPayment
+        ? "border-amber-500/45 border-l-[3px] border-l-amber-500 bg-amber-500/[0.08] shadow-xs hover:border-amber-500/70 dark:border-amber-400/35 dark:border-l-amber-400 dark:bg-amber-500/12"
+        : isCompleted
+          ? "border-border-subtle bg-subtle/60"
+          : "border-border-subtle bg-surface shadow-xs hover:border-border-strong";
 
     return (
       <div
@@ -1196,7 +1218,11 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
                 {row.serviceNameSnapshot} · <span className="tabular-nums">{start}–{end}</span>
               </span>
               <span className="flex w-full shrink-0 flex-wrap items-center gap-x-2 gap-y-0.5 pt-0.5 text-xs leading-tight">
-                <StatusDot tone={statusTone} label={statusLabel} />
+                {isPendingPayment && !awaitingClosure ? (
+                  <AgendaStatusBadge status="PENDING_PAYMENT" label={statusLabel} />
+                ) : (
+                  <StatusDot tone={statusTone} label={statusLabel} />
+                )}
                 {paid && <PaidBadge compact label={copy.paid} />}
                 {needsCompletion && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
@@ -1397,6 +1423,13 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
   }[] = useMemo(
     () => [
       { value: "CONFIRMED", label: t.status.CONFIRMED, count: statusChipCounts.confirmed, tone: "success" },
+      {
+        value: "PENDING_PAYMENT",
+        label: t.status.PENDING_PAYMENT,
+        count: statusChipCounts.pendingPayment,
+        tone: "warning",
+        requiresAttention: statusChipCounts.pendingPayment > 0,
+      },
       { value: "COMPLETED", label: t.status.COMPLETED, count: statusChipCounts.completed, tone: "success" },
       { value: "CANCELED_OR_ABSENT", label: copy.canceled, count: statusChipCounts.canceled, tone: "danger" },
       ...(canManagePayments
@@ -1411,7 +1444,7 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
           ]
         : []),
     ],
-    [canManagePayments, copy.awaitingClosure, copy.canceled, statusChipCounts, t.status.COMPLETED, t.status.CONFIRMED],
+    [canManagePayments, copy.awaitingClosure, copy.canceled, statusChipCounts, t.status.COMPLETED, t.status.CONFIRMED, t.status.PENDING_PAYMENT],
   );
 
   const sidebar = (
@@ -1875,9 +1908,11 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
               </p>
             ) : <AgendaTimeGrid days={range.days} dayPeople={view === "day" ? selectedPeople : undefined} company={company} selected={focus} today={today} now={now} byDay={rowsByDay} slotInterval={settings.agendaInterval}
               workSchedules={workSchedules?.people === selectedPeople ? workSchedules.slots : []}
+              workSchedulesByPerson={workSchedules?.people === selectedPeople ? workSchedules.byPerson : undefined}
               appointments={status ? shown : main.rows} blocks={blocks} blocksReady={!schedule.loading && !schedule.error && !main.loading && !main.error} staff={staff}
               payments={displayedPayments} firstVisitClientIds={firstVisitClientIds}
               isOwner={isOwner} onSelect={(date) => { navigate(date); setView("day"); }} renderBlock={(row, compact) => renderEvent(row, compact, true, view === "week" ? "week" : "day")}
+              onInspectCanceled={openAppointmentDetails}
               onRescheduleDrop={handleRescheduleDrop} onRescheduleConflict={() => toast.warning(copy.professionalAlreadyBooked)}
               collaboratorId={gridPersonId} onEmptySlotSelect={handleEmptySlotSelect}
               onCascadeDelay={isOwner ? (person, delayMinutes) => setCascadeDelayConfirm({ person, delayMinutes }) : undefined}

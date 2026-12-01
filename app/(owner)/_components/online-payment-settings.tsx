@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   CreditCard,
   ExternalLink,
+  FlaskConical,
   Globe2,
   Loader2,
   QrCode,
@@ -15,7 +16,7 @@ import {
   Zap,
 } from "lucide-react";
 import type { OnlinePaymentSettings } from "@/lib/company-settings";
-import type { PaymentConnectionStatus } from "@/lib/online-payments";
+import { getPaymentGatewayConfig, type GatewaySettings, type PaymentConnectionStatus } from "@/lib/online-payments";
 import { toast } from "sonner";
 import { saveCompanySettings, useCompanySettings } from "@/lib/use-company-settings";
 import { useSession } from "@/components/ui/auth-guard";
@@ -46,6 +47,17 @@ export function OnlinePaymentSettingsPanel({ registerSave }: {
   const [saving, setSaving] = useState(false);
   const paymentForm = useRef<HTMLFormElement>(null);
   const [connectionStatus, setConnectionStatus] = useState<PaymentConnectionStatus | null>(null);
+  const [gatewayConfig, setGatewayConfig] = useState<GatewaySettings | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void getPaymentGatewayConfig(controller.signal)
+      .then((cfg) => {
+        if (!controller.signal.aborted) setGatewayConfig(cfg);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [connectionStatus]);
 
   const current = {
     enabled: false,
@@ -108,10 +120,15 @@ export function OnlinePaymentSettingsPanel({ registerSave }: {
   }> = [
     {
       id: "gateways",
-      label: "Gateways & Sandbox",
+      label: "Gateways, Sandbox & IA",
       shortLabel: "Gateways",
       icon: CreditCard,
-      badge: connectionStatus?.connected ? "Conectado" : undefined,
+      badge:
+        gatewayConfig?.environment === "SANDBOX" || connectionStatus?.provider === "SANDBOX"
+          ? "Sandbox"
+          : connectionStatus?.connected
+            ? "Conectado"
+            : undefined,
     },
     {
       id: "deposit",
@@ -129,17 +146,28 @@ export function OnlinePaymentSettingsPanel({ registerSave }: {
     },
   ];
 
+  const isSandboxMode =
+    gatewayConfig?.environment === "SANDBOX" || connectionStatus?.provider === "SANDBOX";
+
   return (
     <div className="space-y-6">
       {/* Cabeçalho */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-ink flex items-center gap-2">
-            <Globe2 className="size-6 text-accent" />
-            Pagamento Online e Cobrança de Sinal
-          </h2>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-ink flex items-center gap-2">
+              <Globe2 className="size-6 text-accent" />
+              Pagamentos &amp; Pix Automático
+            </h2>
+            {isSandboxMode && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:border-amber-400/35 dark:bg-amber-500/20 dark:text-amber-200">
+                <FlaskConical className="size-3.5 shrink-0" aria-hidden="true" />
+                Modo Sandbox / Teste
+              </span>
+            )}
+          </div>
           <p className="mt-1 text-xs sm:text-sm text-ink-muted">
-            Configure provedores de pagamento, adiantamento via PIX e regras automáticas de reembolso ou retenção.
+            Configure Asaas ou Mercado Pago, ambiente Sandbox/Produção, webhooks e regras de sinal Pix e Clube VIP na Recepcionista IA.
           </p>
         </div>
 

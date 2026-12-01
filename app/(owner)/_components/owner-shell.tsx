@@ -129,7 +129,7 @@ function QuickCreateDropdown({
             role="menu"
             className={`${
               align === "right" ? "motion-popover right-0" : "motion-popover-left left-0"
-            } absolute top-full mt-1.5 z-40 w-56 rounded-xl border border-border-subtle bg-surface p-1.5 shadow-xl text-xs space-y-0.5`}
+            } absolute top-full mt-1.5 z-40 w-56 rounded-lg border border-border-subtle bg-surface p-1.5 shadow-xl text-xs space-y-0.5`}
           >
             <Link
               href="/owner/appointments?action=new-appointment"
@@ -574,6 +574,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
             { href: "/owner/settings?tab=company", label: "Empresa" },
             { href: "/owner/settings?tab=hours", label: "Horários" },
             { href: "/owner/settings?tab=online", label: "Agendamento online" },
+            { href: "/owner/settings?tab=payments", label: locale === "es" ? "Pagos y Pix Automático" : "Pagamentos & Pix Automático" },
             { href: "/owner/settings?tab=clients", label: "Clientes e avaliações" },
             { href: "/owner/settings?tab=communication", label: "Comunicação" },
             { href: "/owner/services/packages?from=settings", label: "Pacotes" },
@@ -792,19 +793,19 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
             </div>
 
             {/* Bloco 1: Assistente + WhatsApp */}
-            <div className="space-y-3 border-b border-[var(--border-subtle)] p-4">
+            <div className="grid grid-cols-2 gap-2 border-b border-[var(--border-subtle)] p-4">
               <Link
                 href="/owner/copiloto"
                 onClick={() => setMobileMenuOpen(false)}
                 aria-current={copilotoActive ? "page" : undefined}
-                className={`flex min-h-12 items-center gap-3 rounded-xl border p-2 text-sm font-semibold transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                className={`flex min-h-11 min-w-0 items-center gap-2 rounded-lg border p-2 text-xs font-semibold transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                   copilotoActive
                     ? "border-[var(--border-strong)] bg-subtle text-ink shadow-xs"
                     : "border-[var(--border-subtle)] bg-surface text-ink hover:bg-subtle/70"
                 }`}
               >
-                <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-border-subtle bg-subtle text-accent">
-                  <Sparkles className="size-5" aria-hidden="true" />
+                <span className="grid size-7 shrink-0 place-items-center rounded-md border border-border-subtle bg-subtle text-accent">
+                  <Sparkles className="size-4" aria-hidden="true" />
                 </span>
                 <span className="min-w-0 flex-1 truncate">{navLabels.assistant}</span>
               </Link>
@@ -813,24 +814,27 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                 href="/owner/whatsapp"
                 onClick={() => setMobileMenuOpen(false)}
                 aria-current={inboxActive ? "page" : undefined}
-                className={`flex min-h-12 items-center gap-3 rounded-xl border p-2.5 text-sm font-semibold transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                title={`WhatsApp: ${whatsappConnected ? "Conectado" : whatsappStatus}`}
+                className={`flex min-h-11 min-w-0 items-center gap-2 rounded-lg border p-2 text-xs font-semibold transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                   inboxActive || whatsappSettingsActive
                     ? "border-[var(--border-strong)] bg-subtle text-ink shadow-xs"
                     : "border-[var(--border-subtle)] bg-surface text-ink hover:bg-subtle/70"
                 }`}
               >
-                <span className="relative grid size-8 shrink-0 place-items-center rounded-lg border border-border-subtle bg-subtle">
+                <span className="relative grid size-7 shrink-0 place-items-center rounded-md border border-border-subtle bg-subtle">
                   <WhatsAppIcon color="#25D366" className="size-4" />
                   {whatsappUnreadCount > 0 && (
-                    <span className="absolute -top-1.5 -right-1.5 inline-flex min-w-[18px] h-[18px] items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold leading-none text-accent-ink tabular-nums shadow-xs">
+                    <span className="absolute -top-1.5 -right-1.5 inline-flex min-w-[16px] h-[16px] items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold leading-none text-accent-ink tabular-nums shadow-xs">
                       {whatsappUnreadCount > 99 ? "99+" : whatsappUnreadCount}
                     </span>
                   )}
                 </span>
+                <span className="min-w-0 flex-1 truncate">WhatsApp</span>
                 <StatusDot
                   tone={whatsappTone}
                   label={whatsappConnected ? "Conectado" : whatsappStatus}
-                  className="min-w-0 flex-1 whitespace-nowrap"
+                  labelHidden
+                  className="shrink-0"
                 />
               </Link>
             </div>
@@ -1012,18 +1016,18 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
           }}
           className="owner-sidebar hidden overflow-hidden border-r border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-primary)] lg:fixed lg:top-14 lg:bottom-0 lg:z-30 lg:flex lg:flex-col [&_a]:cursor-pointer [&_button]:cursor-pointer"
         >
-          {/* Bloco 1: Assistente (40px, tile 28px) + WhatsApp em linha única de 36px */}
-          <div className={`space-y-1.5 border-b border-[var(--border-subtle)] ${collapsed ? "p-2" : "p-2"}`}>
+          {/* Bloco 1: Assistente + WhatsApp lado a lado quando expandida */}
+          <div className={`border-b border-[var(--border-subtle)] p-2 ${collapsed ? "space-y-1.5" : "grid grid-cols-2 gap-1.5"}`}>
             <Link
               href="/owner/copiloto"
               onClick={() => setFlyout(null)}
               aria-current={copilotoActive ? "page" : undefined}
-              title={collapsed ? navLabels.assistant : undefined}
+              title={navLabels.assistant}
               aria-label={navLabels.assistant}
-              className={`flex items-center rounded-xl border text-sm font-semibold transition-[color,background-color] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+              className={`flex items-center rounded-lg border text-xs font-semibold transition-[color,background-color] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                 collapsed
                   ? "mx-auto size-10 justify-center p-0"
-                  : "h-10 gap-2 px-1.5 pr-2.5"
+                  : "h-10 min-w-0 gap-1.5 px-2"
               } ${
                 copilotoActive
                   ? "border-[var(--border-strong)] bg-subtle text-ink shadow-xs"
@@ -1031,27 +1035,27 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
               }`}
             >
               <span
-                className={`grid shrink-0 place-items-center rounded-lg text-accent ${
+                className={`grid shrink-0 place-items-center rounded-md text-accent ${
                   collapsed
                     ? "size-8 bg-subtle"
-                    : "size-7 border border-border-subtle bg-subtle"
+                    : "size-6 border border-border-subtle bg-subtle"
                 }`}
               >
-                <Sparkles className="size-4" aria-hidden="true" />
+                <Sparkles className={collapsed ? "size-4" : "size-3.5"} aria-hidden="true" />
               </span>
               {!collapsed && (
                 <span className="min-w-0 flex-1 truncate">{navLabels.assistant}</span>
               )}
             </Link>
 
-            {/* WhatsApp na sidebar: card compacto e clicável com badge numérica sobreposta no ícone */}
+            {/* WhatsApp na sidebar: card compacto lado a lado com status e badge numérica */}
             {collapsed ? (
               <Link
                 href="/owner/whatsapp"
                 title={`WhatsApp: ${whatsappConnected ? "Conectado" : whatsappStatus}${whatsappUnreadCount > 0 ? ` (${whatsappUnreadCount} não lidas)` : ""}`}
                 aria-label={`WhatsApp: ${whatsappConnected ? "Conectado" : whatsappStatus}`}
                 onClick={() => setFlyout(null)}
-                className={`relative mx-auto flex size-10 cursor-pointer items-center justify-center rounded-xl border transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                className={`relative mx-auto flex size-10 cursor-pointer items-center justify-center rounded-lg border transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                   inboxActive || whatsappSettingsActive
                     ? sidebarActive
                     : sidebarInactive
@@ -1078,24 +1082,26 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                 onClick={() => setFlyout(null)}
                 aria-current={inboxActive ? "page" : undefined}
                 title={`Abrir Inbox do WhatsApp (${whatsappConnected ? "Conectado" : whatsappStatus})`}
-                className={`flex h-10 items-center gap-2.5 rounded-xl border px-2 transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                className={`flex h-10 min-w-0 items-center gap-1.5 rounded-lg border px-2 text-xs font-semibold transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                   inboxActive || whatsappSettingsActive
                     ? "border-[var(--border-strong)] bg-subtle text-ink shadow-xs"
                     : "border-[var(--border-subtle)] bg-surface text-ink hover:bg-subtle/70"
                 }`}
               >
-                <span className="relative grid size-7 shrink-0 place-items-center rounded-lg border border-border-subtle bg-subtle">
-                  <WhatsAppIcon color="#25D366" className="size-4" />
+                <span className="relative grid size-6 shrink-0 place-items-center rounded-md border border-border-subtle bg-subtle">
+                  <WhatsAppIcon color="#25D366" className="size-3.5" />
                   {whatsappUnreadCount > 0 && (
                     <span className="absolute -top-1.5 -right-1.5 inline-flex min-w-[16px] h-[16px] items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold leading-none text-accent-ink tabular-nums shadow-xs">
                       {whatsappUnreadCount > 99 ? "99+" : whatsappUnreadCount}
                     </span>
                   )}
                 </span>
+                <span className="min-w-0 flex-1 truncate">WhatsApp</span>
                 <StatusDot
                   tone={whatsappTone}
                   label={whatsappConnected ? "Conectado" : whatsappStatus}
-                  className="min-w-0 flex-1 whitespace-nowrap"
+                  labelHidden
+                  className="shrink-0"
                 />
               </Link>
             )}
@@ -1437,7 +1443,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={[
-                  "flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-xl border px-1 py-1.5 text-xs font-medium transition-[color,background-color] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent",
+                  "flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-lg border px-1 py-1.5 text-xs font-medium transition-[color,background-color] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent",
                   active
                     ? "border-[var(--border-strong)] bg-subtle text-ink font-semibold shadow-xs"
                     : "border-transparent text-[var(--ink-secondary)] hover:text-ink",

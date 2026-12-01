@@ -32,6 +32,14 @@ export const metadata: Metadata = {
   },
   description:
     "Plataforma de agendamento online e gestão operacional para barbearias e salões no Brasil e na Venezuela.",
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/fa.png", type: "image/png", sizes: "512x512" },
+    ],
+    shortcut: "/favicon.ico",
+    apple: "/fa.png",
+  },
 };
 
 export const viewport: Viewport = {
@@ -46,7 +54,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
-      lang="pt-BR "
+      lang="pt-BR"
       className={`${poppins.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-dvh flex flex-col bg-canvas text-ink">

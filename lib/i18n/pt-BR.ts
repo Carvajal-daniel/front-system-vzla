@@ -158,6 +158,7 @@ export const ptBR: Dictionary = {
   },
   status: {
     PENDING: "Pendente",
+    PENDING_PAYMENT: "Aguardando Pix",
     CONFIRMED: "Confirmado",
     COMPLETED: "Concluído",
     CANCELED: "Cancelado",

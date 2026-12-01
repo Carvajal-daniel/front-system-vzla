@@ -4,13 +4,22 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
+  Bot,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Copy,
+  Crown,
+  Eye,
+  EyeOff,
   ExternalLink,
   FlaskConical,
   KeyRound,
+  Link2,
   Loader2,
+  QrCode,
+  Save,
   ShieldCheck,
   MessageSquareText,
   Unlink,
@@ -20,7 +29,7 @@ import { toast } from "sonner";
 import { useSession } from "@/components/ui/auth-guard";
 import { Button } from "@/components/ui/button";
 import { StatusBadge, StatusDot } from "@/components/ui/status-badge";
-import { ApiError, apiRequest, getApiBaseUrl } from "@/lib/api-client";
+import { ApiError, getApiBaseUrl } from "@/lib/api-client";
 import { useCompanySettings } from "@/lib/use-company-settings";
 import {
   authorizeMercadoPagoOAuth,
@@ -28,10 +37,15 @@ import {
   createAsaasExpressSubaccount,
   disconnectMercadoPagoOAuth,
   getPaymentConnectionStatus,
+  getPaymentGatewayConfig,
+  getWebhookUrl,
   paymentError,
   providerLabels,
+  updatePaymentGatewayConfig,
   type GatewaySettings,
   type PaymentConnectionStatus,
+  type PaymentEnvironment,
+  type PaymentProvider,
 } from "@/lib/online-payments";
 
 const paymentFieldClass =
@@ -93,6 +107,20 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
   // Toggle Sandbox
   const [togglingSandbox, setTogglingSandbox] = useState(false);
 
+  // Configuração unificada de Gateway, Ambiente, Credenciais e Automação IA
+  const [selectedProvider, setSelectedProvider] = useState<PaymentProvider>("NONE");
+  const [selectedEnvironment, setSelectedEnvironment] = useState<PaymentEnvironment>("SANDBOX");
+  const [apiKeyInput, setApiKeyInput] = useState("");
+  const [showApiKey, setShowApiKey] = useState(false);
+  const [webhookTokenInput, setWebhookTokenInput] = useState("");
+  const [showWebhookToken, setShowWebhookToken] = useState(false);
+  const [enablePixDeposit, setEnablePixDeposit] = useState(true);
+  const [enableClubCheckout, setEnableClubCheckout] = useState(true);
+  const [savingGatewayForm, setSavingGatewayForm] = useState(false);
+  const [gatewayFormError, setGatewayFormError] = useState("");
+  const [savingAiToggle, setSavingAiToggle] = useState<"pix" | "club" | null>(null);
+  const [copiedWebhook, setCopiedWebhook] = useState(false);
+
   const loadPaymentData = useCallback(
     async (signal?: AbortSignal) => {
       setLoading(true);
@@ -100,11 +128,15 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
       try {
         const [connectionStatus, config] = await Promise.all([
           getPaymentConnectionStatus(signal),
-          apiRequest<GatewaySettings>("/payments/config", { signal }),
+          getPaymentGatewayConfig(signal),
         ]);
         if (signal?.aborted) return;
         setStatus(connectionStatus);
         setGatewayConfig(config);
+        setSelectedProvider(config.paymentProvider);
+        setSelectedEnvironment(config.paymentProvider === "SANDBOX" ? "SANDBOX" : config.environment ?? "SANDBOX");
+        setEnablePixDeposit(config.enablePixDeposit ?? true);
+        setEnableClubCheckout(config.enableClubCheckout ?? true);
         setManualStaticPixKey(config.staticPixKey ?? "");
         onStatusChange?.(connectionStatus);
       } catch {
@@ -254,12 +286,12 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
     setTogglingSandbox(true);
     const enabling = status.provider !== "SANDBOX";
     try {
-      await apiRequest<GatewaySettings>("/payments/config", {
-        method: "PUT",
-        body: {
-          paymentProvider: enabling ? "SANDBOX" : "NONE",
-          staticPixKey: gatewayConfig?.staticPixKey ?? null,
-        },
+      await updatePaymentGatewayConfig({
+        paymentProvider: enabling ? "SANDBOX" : "NONE",
+        environment: enabling ? "SANDBOX" : selectedEnvironment,
+        enablePixDeposit,
+        enableClubCheckout,
+        staticPixKey: gatewayConfig?.staticPixKey ?? null,
       });
       toast.success(
         enabling
@@ -274,9 +306,136 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
     }
   };
 
+  const handleSaveGatewayConfig = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (savingGatewayForm) return;
+    setGatewayFormError("");
+
+    const trimmedApiKey = apiKeyInput.trim();
+    const trimmedWebhookToken = webhookTokenInput.trim();
+    const effectiveEnv: PaymentEnvironment =
+      selectedProvider === "SANDBOX" ? "SANDBOX" : selectedEnvironment;
+
+    // Validação preventiva alinhada às regras do backend (/payments/config) antes de enviar.
+    if (selectedProvider === "ASAAS") {
+      const hasExisting = gatewayConfig?.paymentProvider === "ASAAS" && gatewayConfig.hasProviderApiKey;
+      if (!trimmedApiKey && !hasExisting) {
+        setGatewayFormError("Informe a API Key do Asaas (mínimo 12 caracteres).");
+        return;
+      }
+      if (trimmedApiKey && trimmedApiKey.length < 12) {
+        setGatewayFormError("A API Key do Asaas deve ter pelo menos 12 caracteres.");
+        return;
+      }
+    }
+
+    if (selectedProvider === "MERCADO_PAGO") {
+      const hasExistingKey = gatewayConfig?.paymentProvider === "MERCADO_PAGO" && gatewayConfig.hasProviderApiKey;
+      const hasExistingHook = gatewayConfig?.paymentProvider === "MERCADO_PAGO" && gatewayConfig.hasWebhookToken;
+      if ((!trimmedApiKey && !hasExistingKey) || (!trimmedWebhookToken && !hasExistingHook)) {
+        setGatewayFormError("Informe o Access Token e a chave secreta do webhook do Mercado Pago (ou conecte via OAuth abaixo).");
+        return;
+      }
+      if (trimmedApiKey && trimmedApiKey.length < 12) {
+        setGatewayFormError("O Access Token do Mercado Pago deve ter pelo menos 12 caracteres.");
+        return;
+      }
+      if (trimmedWebhookToken && trimmedWebhookToken.length < 32) {
+        setGatewayFormError("A chave secreta do webhook do Mercado Pago deve ter pelo menos 32 caracteres.");
+        return;
+      }
+    }
+
+    setSavingGatewayForm(true);
+    try {
+      await updatePaymentGatewayConfig({
+        paymentProvider: selectedProvider,
+        environment: effectiveEnv,
+        enablePixDeposit,
+        enableClubCheckout,
+        ...(trimmedApiKey ? { providerApiKey: trimmedApiKey } : {}),
+        ...(trimmedWebhookToken ? { webhookToken: trimmedWebhookToken } : {}),
+        staticPixKey: gatewayConfig?.staticPixKey ?? null,
+      });
+      setApiKeyInput("");
+      setWebhookTokenInput("");
+      toast.success("Configurações de pagamento e ambiente salvas com sucesso!");
+      await loadPaymentData();
+    } catch (error) {
+      const message = paymentError(error, "Não foi possível salvar a configuração do gateway.");
+      setGatewayFormError(message);
+      toast.error(message);
+    } finally {
+      setSavingGatewayForm(false);
+    }
+  };
+
+  // Persiste os toggles independentes da Recepcionista IA sem reenviar providerApiKey (evita PAYMENT_PROVIDER_IN_USE).
+  const handleToggleAiSetting = async (field: "pix" | "club", nextValue: boolean) => {
+    if (savingAiToggle) return;
+    const prevPix = enablePixDeposit;
+    const prevClub = enableClubCheckout;
+    const nextPix = field === "pix" ? nextValue : prevPix;
+    const nextClub = field === "club" ? nextValue : prevClub;
+
+    setEnablePixDeposit(nextPix);
+    setEnableClubCheckout(nextClub);
+    setSavingAiToggle(field);
+
+    try {
+      const updated = await updatePaymentGatewayConfig({
+        paymentProvider: gatewayConfig?.paymentProvider ?? selectedProvider,
+        environment: gatewayConfig?.environment ?? selectedEnvironment,
+        enablePixDeposit: nextPix,
+        enableClubCheckout: nextClub,
+      });
+      setGatewayConfig(updated);
+      toast.success(
+        field === "pix"
+          ? nextValue
+            ? "Cobrança automática de Sinal via Pix na IA ativada."
+            : "Cobrança automática de Sinal via Pix na IA desativada."
+          : nextValue
+            ? "Venda automática do Clube VIP via IA ativada."
+            : "Venda automática do Clube VIP via IA desativada.",
+      );
+    } catch (error) {
+      setEnablePixDeposit(prevPix);
+      setEnableClubCheckout(prevClub);
+      toast.error(paymentError(error, "Não foi possível atualizar a automação da Recepcionista IA."));
+    } finally {
+      setSavingAiToggle(null);
+    }
+  };
+
+  const handleCopyWebhookUrl = async () => {
+    const url = getWebhookUrl(
+      selectedProvider,
+      session.company.id,
+      selectedProvider === gatewayConfig?.paymentProvider ? gatewayConfig?.webhookPath : undefined,
+    );
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedWebhook(true);
+      toast.success("URL de Webhook copiada!");
+      window.setTimeout(() => setCopiedWebhook(false), 2000);
+    } catch {
+      toast.error("Não foi possível copiar automaticamente. Selecione e copie a URL.");
+    }
+  };
+
   const isMpConnected = status?.provider === "MERCADO_PAGO" && status.connected;
   const isAsaasConnected = status?.provider === "ASAAS" && status.connected;
   const isSandboxActive = status?.provider === "SANDBOX" && status.connected;
+  const isSandboxEnvironment =
+    gatewayConfig?.environment === "SANDBOX" || status?.provider === "SANDBOX";
+  const effectiveEnvironment: PaymentEnvironment =
+    selectedProvider === "SANDBOX" ? "SANDBOX" : selectedEnvironment;
+  const webhookUrlPreview = getWebhookUrl(
+    selectedProvider,
+    session.company.id,
+    selectedProvider === gatewayConfig?.paymentProvider ? gatewayConfig?.webhookPath : undefined,
+  );
   const mpOAuthAvailable = status ? status.capabilities.mercadoPagoOAuthAvailable : true;
   const asaasExpressAvailable = status ? status.capabilities.asaasExpressAvailable : true;
   const highlightFallbackOptions = Boolean(
@@ -343,13 +502,20 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
                     Recebimentos Online Ativos
                   </h3>
                   <StatusBadge tone="success" label={providerLabels[status.provider]} />
-                  <StatusDot tone={status.provider === "SANDBOX" ? "accent" : "success"} label={status.provider === "SANDBOX" ? "Modo de testes (sandbox)" : "Ao vivo"} />
+                  {isSandboxEnvironment ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:border-amber-400/35 dark:bg-amber-500/20 dark:text-amber-200">
+                      <FlaskConical className="size-3.5 shrink-0" aria-hidden="true" />
+                      Modo Sandbox / Teste
+                    </span>
+                  ) : (
+                    <StatusDot tone="success" label="Produção (ao vivo)" />
+                  )}
                 </div>
                 <p className="mt-0.5 text-xs text-ink-secondary">
                   {status.accountLabel
                     ? `Conta conectada: ${status.accountLabel}`
-                    : status.provider === "SANDBOX"
-                      ? "Modo de testes locais ativo — cobranças simuladas sem dinheiro real."
+                    : isSandboxEnvironment
+                      ? "Modo de testes ativo — cobranças e aprovações simuladas sem dinheiro real."
                       : "Sua conta está conectada e pronta para receber Pix e assinaturas."}
                 </p>
               </div>
@@ -370,17 +536,390 @@ export function PaymentGatewaySettings({ onStatusChange }: PaymentGatewaySetting
                 <h3 id="payment-hub-heading" className="text-sm font-bold text-ink">
                   Recebimentos Online Pendentes de Conexão
                 </h3>
-                <StatusDot tone="neutral" label="Aguardando configuração da plataforma" />
+                {isSandboxEnvironment ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:border-amber-400/35 dark:bg-amber-500/20 dark:text-amber-200">
+                    <FlaskConical className="size-3.5 shrink-0" aria-hidden="true" />
+                    Ambiente Sandbox / Teste
+                  </span>
+                ) : (
+                  <StatusDot tone="neutral" label="Aguardando configuração" />
+                )}
               </div>
               <p className="mt-0.5 text-xs text-ink-secondary">
-                Conecte sua conta do Mercado Pago em 1 clique ou ative uma conta Asaas automática para começar a cobrar sinais e assinaturas sem copiar chaves manualmente.
+                Conecte sua conta do Mercado Pago em 1 clique, configure sua API Key do Asaas ou ative o modo Sandbox para testes sem dinheiro real.
               </p>
             </div>
           </div>
         )}
       </div>
 
-      {/* Hub de Provedores */}
+      {/* Configuração do Gateway, Ambiente, Webhook e Automação da Recepcionista IA */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+        {/* Formulário de Gateway, Ambiente e Credenciais */}
+        <form
+          onSubmit={handleSaveGatewayConfig}
+          className="flex flex-col justify-between gap-4 rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs"
+        >
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h4 className="flex items-center gap-2 text-base font-bold text-ink">
+                  <KeyRound className="size-4 text-accent" aria-hidden="true" />
+                  Configuração do Gateway &amp; Ambiente
+                </h4>
+                <p className="mt-0.5 text-xs text-ink-muted">
+                  Defina o provedor ativo, alterne entre Sandbox e Produção e configure sua chave de API.
+                </p>
+              </div>
+              {effectiveEnvironment === "SANDBOX" ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-xs font-semibold text-amber-800 dark:border-amber-400/35 dark:bg-amber-500/20 dark:text-amber-200">
+                  <FlaskConical className="size-3.5 shrink-0" aria-hidden="true" />
+                  Modo de Teste (Sandbox)
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:border-emerald-400/35 dark:bg-emerald-500/15 dark:text-emerald-300">
+                  <CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" />
+                  Produção
+                </span>
+              )}
+            </div>
+
+            {/* Seletor de Gateway Ativo */}
+            <div className="space-y-1.5">
+              <span className="block text-xs font-semibold text-ink-secondary">
+                Gateway ativo
+              </span>
+              <div
+                role="radiogroup"
+                aria-label="Gateway de pagamento ativo"
+                className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+              >
+                {(
+                  [
+                    { id: "ASAAS", label: "Asaas" },
+                    { id: "MERCADO_PAGO", label: "Mercado Pago" },
+                    { id: "SANDBOX", label: "Sandbox" },
+                    { id: "NONE", label: "Desativado" },
+                  ] as const
+                ).map((option) => {
+                  const active = selectedProvider === option.id;
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => {
+                        setSelectedProvider(option.id);
+                        if (option.id === "SANDBOX") {
+                          setSelectedEnvironment("SANDBOX");
+                        }
+                        setGatewayFormError("");
+                      }}
+                      className={`min-h-10 cursor-pointer rounded-xl border px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
+                        active
+                          ? "border-accent bg-accent text-accent-ink shadow-xs"
+                          : "border-border-subtle bg-canvas/40 text-ink-secondary hover:border-border-strong hover:text-ink"
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Seletor de Ambiente (Sandbox / Teste vs. Produção) */}
+            <div className="space-y-2">
+              <span className="block text-xs font-semibold text-ink-secondary">
+                Ambiente de execução
+              </span>
+              <div
+                role="radiogroup"
+                aria-label="Ambiente de pagamento"
+                className="grid grid-cols-2 gap-2"
+              >
+                {(
+                  [
+                    {
+                      id: "SANDBOX" as const,
+                      label: "Sandbox / Teste",
+                      hint: "Simulação sem cobrança real",
+                    },
+                    {
+                      id: "PRODUCTION" as const,
+                      label: "Produção",
+                      hint: "Cobranças reais via Pix e Cartão",
+                    },
+                  ]
+                ).map((env) => {
+                  const isLockedToSandbox = selectedProvider === "SANDBOX" && env.id === "PRODUCTION";
+                  const active = effectiveEnvironment === env.id;
+                  return (
+                    <button
+                      key={env.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      disabled={isLockedToSandbox}
+                      onClick={() => setSelectedEnvironment(env.id)}
+                      className={`flex min-h-12 cursor-pointer flex-col items-start justify-center rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-45 ${
+                        active
+                          ? env.id === "SANDBOX"
+                            ? "border-amber-500/60 bg-amber-500/12 text-ink dark:border-amber-400/50 dark:bg-amber-500/20"
+                            : "border-emerald-500/55 bg-emerald-500/10 text-ink dark:border-emerald-400/45 dark:bg-emerald-500/15"
+                          : "border-border-subtle bg-canvas/40 text-ink-secondary hover:border-border-strong hover:text-ink"
+                      }`}
+                    >
+                      <span className="flex items-center gap-1.5 text-xs font-bold text-ink">
+                        {env.id === "SANDBOX" ? (
+                          <FlaskConical className="size-3.5 text-amber-600 dark:text-amber-300" aria-hidden="true" />
+                        ) : (
+                          <CheckCircle2 className="size-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                        )}
+                        {env.label}
+                      </span>
+                      <span className="mt-0.5 text-[11px] text-ink-muted">{env.hint}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {effectiveEnvironment === "SANDBOX" && (
+                <div className="flex items-start gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:border-amber-400/30 dark:bg-amber-500/15 dark:text-amber-200">
+                  <FlaskConical className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-300" aria-hidden="true" />
+                  <span>
+                    <strong>Ambiente de teste ativo:</strong> os Pix gerados na Agenda, Portal e WhatsApp podem ser aprovados manualmente pelo simulador sem movimentar valores reais.
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Chave de API / Token (oculta segredos salvos) */}
+            {(selectedProvider === "ASAAS" || selectedProvider === "MERCADO_PAGO") && (
+              <div className="space-y-3 rounded-xl border border-border-subtle bg-canvas/40 p-3.5">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label htmlFor="gateway-api-key" className="text-xs font-semibold text-ink">
+                      {selectedProvider === "ASAAS"
+                        ? "Chave de API do Asaas (API Key)"
+                        : "Access Token do Mercado Pago"}
+                    </label>
+                    {gatewayConfig?.paymentProvider === selectedProvider && gatewayConfig.hasProviderApiKey && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                        <CheckCircle2 className="size-3" aria-hidden="true" />
+                        Chave configurada
+                      </span>
+                    )}
+                  </div>
+                  <div className="relative">
+                    <input
+                      id="gateway-api-key"
+                      type={showApiKey ? "text" : "password"}
+                      value={apiKeyInput}
+                      onChange={(e) => setApiKeyInput(e.target.value)}
+                      autoComplete="new-password"
+                      placeholder={
+                        gatewayConfig?.paymentProvider === selectedProvider && gatewayConfig.hasProviderApiKey
+                          ? "•••••••••••••••••••• (preencha apenas para substituir)"
+                          : selectedProvider === "ASAAS"
+                            ? "$aact_..."
+                            : "APP_USR-..."
+                      }
+                      className={`${paymentFieldClass} pr-10 font-mono text-xs`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowApiKey((v) => !v)}
+                      aria-label={showApiKey ? "Ocultar chave" : "Mostrar chave"}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer rounded-lg p-1.5 text-ink-muted hover:bg-subtle hover:text-ink"
+                    >
+                      {showApiKey ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                {selectedProvider === "MERCADO_PAGO" && (
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label htmlFor="gateway-webhook-token" className="text-xs font-semibold text-ink">
+                        Chave secreta do Webhook (Mercado Pago)
+                      </label>
+                      {gatewayConfig?.paymentProvider === "MERCADO_PAGO" && gatewayConfig.hasWebhookToken && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                          <CheckCircle2 className="size-3" aria-hidden="true" />
+                          Token configurado
+                        </span>
+                      )}
+                    </div>
+                    <div className="relative">
+                      <input
+                        id="gateway-webhook-token"
+                        type={showWebhookToken ? "text" : "password"}
+                        value={webhookTokenInput}
+                        onChange={(e) => setWebhookTokenInput(e.target.value)}
+                        autoComplete="new-password"
+                        placeholder={
+                          gatewayConfig?.paymentProvider === "MERCADO_PAGO" && gatewayConfig.hasWebhookToken
+                            ? "•••••••••••••••••••• (preencha apenas para substituir)"
+                            : "Assinatura secreta (mín. 32 caracteres)"
+                        }
+                        className={`${paymentFieldClass} pr-10 font-mono text-xs`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowWebhookToken((v) => !v)}
+                        aria-label={showWebhookToken ? "Ocultar token do webhook" : "Mostrar token do webhook"}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer rounded-lg p-1.5 text-ink-muted hover:bg-subtle hover:text-ink"
+                      >
+                        {showWebhookToken ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* URL de Webhook (POST /webhooks/payments/:provider) com botão copiar em 1 clique */}
+            <div className="space-y-1.5 rounded-xl border border-border-subtle bg-subtle/50 p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+                  <Link2 className="size-3.5 text-accent" aria-hidden="true" />
+                  URL do Webhook (<code className="font-mono text-[11px]">POST /webhooks/payments/:provider</code>)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyWebhookUrl()}
+                  className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs font-semibold text-ink transition-colors hover:border-accent hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  {copiedWebhook ? (
+                    <>
+                      <Check className="size-3.5 text-[var(--status-success)]" aria-hidden="true" />
+                      Copiado
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="size-3.5" aria-hidden="true" />
+                      Copiar URL
+                    </>
+                  )}
+                </button>
+              </div>
+              <code className="block break-all rounded-lg border border-border-subtle bg-surface px-2.5 py-2 font-mono text-[11px] text-ink-secondary">
+                {webhookUrlPreview}
+              </code>
+              <p className="text-[11px] text-ink-muted">
+                Cadastre esta URL no painel do seu gateway para confirmar pagamentos Pix e assinaturas em tempo real.
+              </p>
+            </div>
+
+            {gatewayFormError && (
+              <p role="alert" className="rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] p-3 text-xs text-[var(--status-danger-ink)]">
+                {gatewayFormError}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border-subtle pt-3">
+            <Button
+              type="submit"
+              disabled={savingGatewayForm || loading}
+              className="min-h-10 cursor-pointer bg-accent text-xs font-semibold text-accent-ink hover:bg-accent-hover"
+            >
+              {savingGatewayForm ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  Salvando…
+                </>
+              ) : (
+                <>
+                  <Save className="size-4" aria-hidden="true" />
+                  Salvar configuração do gateway
+                </>
+              )}
+            </Button>
+          </div>
+        </form>
+
+        {/* Toggles Independentes da Recepcionista IA */}
+        <div className="flex flex-col justify-between gap-4 rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
+          <div className="space-y-4">
+            <div>
+              <h4 className="flex items-center gap-2 text-base font-bold text-ink">
+                <Bot className="size-4 text-accent" aria-hidden="true" />
+                Pagamentos Automáticos na Recepcionista IA
+              </h4>
+              <p className="mt-0.5 text-xs text-ink-muted">
+                Controle de forma independente o que a Recepcionista IA pode cobrar automaticamente pelo WhatsApp.
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              {/* Toggle 1: Sinal via Pix na IA */}
+              <div className="flex items-start justify-between gap-3 rounded-xl border border-border-subtle bg-canvas/40 p-3.5">
+                <div className="flex items-start gap-2.5">
+                  <div className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-amber-500/12 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
+                    <QrCode className="size-4" aria-hidden="true" />
+                  </div>
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-bold text-ink">
+                      Cobrança automática de Sinal via Pix na IA
+                    </p>
+                    <p className="text-[11px] leading-relaxed text-ink-secondary">
+                      Pré-reserva o horário por 15 minutos (<code className="font-mono">PENDING_PAYMENT</code>) e envia o código Pix Copia e Cola no WhatsApp para clientes não isentos.
+                    </p>
+                  </div>
+                </div>
+                <label className="flex shrink-0 cursor-pointer items-center pt-0.5">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    aria-label="Cobrança automática de Sinal via Pix na IA"
+                    checked={enablePixDeposit}
+                    disabled={loading || savingAiToggle !== null}
+                    onChange={(e) => void handleToggleAiSetting("pix", e.target.checked)}
+                    className="settings-switch disabled:cursor-not-allowed"
+                  />
+                </label>
+              </div>
+
+              {/* Toggle 2: Venda do Clube VIP via IA */}
+              <div className="flex items-start justify-between gap-3 rounded-xl border border-border-subtle bg-canvas/40 p-3.5">
+                <div className="flex items-start gap-2.5">
+                  <div className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-indigo-500/12 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
+                    <Crown className="size-4" aria-hidden="true" />
+                  </div>
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-bold text-ink">
+                      Venda automática do Clube VIP via IA (Pix + Link de Cartão)
+                    </p>
+                    <p className="text-[11px] leading-relaxed text-ink-secondary">
+                      Permite que a Recepcionista IA apresente o plano em destaque, ofereça renovação e gere cobrança Pix (1 mês) ou link recorrente de cartão.
+                    </p>
+                  </div>
+                </div>
+                <label className="flex shrink-0 cursor-pointer items-center pt-0.5">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    aria-label="Venda automática do Clube VIP via IA"
+                    checked={enableClubCheckout}
+                    disabled={loading || savingAiToggle !== null}
+                    onChange={(e) => void handleToggleAiSetting("club", e.target.checked)}
+                    className="settings-switch disabled:cursor-not-allowed"
+                  />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-border-subtle bg-subtle/40 px-3.5 py-2.5 text-[11px] text-ink-secondary">
+            Assinantes ativos do <strong>Clube VIP</strong> permanecem sempre isentos de sinal na agenda e na Recepcionista IA, mesmo em serviços fora da cobertura do plano.
+          </div>
+        </div>
+      </div>
+
+      {/* Hub de Provedores (Conexão Expressa 1-Clique) */}
       <div data-motion="stagger" className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Card Mercado Pago (1 Clique) */}
         <div className="flex flex-col justify-between gap-4 rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">

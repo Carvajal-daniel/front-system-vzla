@@ -149,6 +149,7 @@ export interface Dictionary {
   };
   status: {
     PENDING: string;
+    PENDING_PAYMENT: string;
     CONFIRMED: string;
     COMPLETED: string;
     CANCELED: string;

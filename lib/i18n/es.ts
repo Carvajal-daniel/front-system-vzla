@@ -158,6 +158,7 @@ export const es: Dictionary = {
   },
   status: {
     PENDING: "Pendiente",
+    PENDING_PAYMENT: "Esperando Pix",
     CONFIRMED: "Confirmado",
     COMPLETED: "Completado",
     CANCELED: "Cancelado",

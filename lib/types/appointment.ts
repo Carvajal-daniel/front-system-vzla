@@ -1,5 +1,6 @@
 export type AppointmentStatus =
   | "PENDING"
+  | "PENDING_PAYMENT"
   | "CONFIRMED"
   | "COMPLETED"
   | "CANCELED"
@@ -92,7 +93,7 @@ export interface AffectedAppointment {
   clientPhone: string;
   startsAt: string;
   endsAt: string;
-  status: "PENDING" | "CONFIRMED";
+  status: "PENDING" | "PENDING_PAYMENT" | "CONFIRMED";
 }
 
 export interface ScheduleBlock {

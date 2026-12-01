@@ -473,7 +473,12 @@ export function AgendaEditor({
     if (appointment) return null;
     const now = Date.now();
     return matchedClients.flatMap((client) => client.futureAppointments ?? [])
-      .filter((visit) => visit.status === "PENDING" || visit.status === "CONFIRMED")
+      .filter(
+        (visit) =>
+          visit.status === "PENDING" ||
+          visit.status === "PENDING_PAYMENT" ||
+          visit.status === "CONFIRMED",
+      )
       .filter((visit) => Date.parse(visit.startsAt) > now)
       .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))[0] ?? null;
   }, [appointment, matchedClients]);
