@@ -747,8 +747,8 @@ export function IntelligencePage({ section = "overview" }: { section?: Intellige
       {section === "attendance" && <>
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Indicadores de atendimento">
         <IntelligenceKpi tone="violet" label="Conversas" value={kpis?.totalConversations ?? 0} icon={<MessageSquareText size={16} />} />
-        <IntelligenceKpi tone="emerald" label="Resolvidas sem atendimento humano" value={summary?.conversations.filter((item) => item.status === "CONVERTED" && item.assignedMode === "AI_AUTOPILOT").length ?? 0} icon={<CheckCircle2 size={16} />} />
-        <IntelligenceKpi tone="amber" label="Transferidas para atendimento humano" value={summary?.conversations.filter((item) => item.assignedMode === "HUMAN").length ?? 0} icon={<Users size={16} />} />
+        <IntelligenceKpi tone="emerald" label="Resolvidas sem atendimento humano" value={kpis?.resolvedWithoutHumanCount ?? 0} icon={<CheckCircle2 size={16} />} />
+        <IntelligenceKpi tone="amber" label="Transferidas para atendimento humano" value={kpis?.transferredToHumanCount ?? 0} icon={<Users size={16} />} />
       </section>
       <MarketingAttributionPanel data={marketingData} view="peak" companySlug={settings.slug} companyId={session.company.id} />
       </>}

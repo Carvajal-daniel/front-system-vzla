@@ -16,18 +16,25 @@ function companyInitials(name?: string | null): string | null {
 export function CompanyAvatar({
   url,
   name,
+  variant = "default",
 }: {
   url?: string | null;
   name?: string | null;
+  variant?: "default" | "on-gradient";
 }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const src = url?.trim();
   const initials = companyInitials(name);
+  const onGradient = variant === "on-gradient";
 
   return (
     <span
       aria-hidden="true"
-      className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border-subtle bg-accent text-xs font-semibold text-accent-ink shadow-xs"
+      className={
+        onGradient
+          ? "flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full border-0 ring-0 bg-accent text-xs font-semibold text-accent-ink"
+          : "flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border-subtle bg-accent text-xs font-semibold text-accent-ink shadow-xs"
+      }
     >
       {src && src !== failedUrl ? (
         <Image
@@ -36,7 +43,11 @@ export function CompanyAvatar({
           width={36}
           height={36}
           unoptimized
-          className="size-full object-cover"
+          className={
+            onGradient
+              ? "size-full rounded-full object-cover"
+              : "size-full object-cover"
+          }
           onError={() => setFailedUrl(src)}
         />
       ) : initials ? (

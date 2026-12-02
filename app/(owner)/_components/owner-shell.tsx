@@ -77,13 +77,16 @@ function QuickCreateDropdown({
   compact = false,
   align = "left",
   label,
+  variant = "default",
 }: {
   product: any;
   compact?: boolean;
   align?: "left" | "right";
   label?: string;
+  variant?: "default" | "on-gradient";
 }) {
   const [open, setOpen] = useState(false);
+  const onGradient = variant === "on-gradient";
 
   useEffect(() => {
     if (!open) return;
@@ -105,8 +108,12 @@ function QuickCreateDropdown({
         title={label ?? product.quickCreate}
         className={
           compact
-            ? "grid min-h-11 min-w-11 md:min-h-9 md:min-w-9 md:h-9 md:w-9 place-items-center rounded-lg border border-border-subtle bg-surface text-ink hover:border-border-strong hover:bg-subtle transition-[color,background-color] cursor-pointer shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-            : "inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-xs font-semibold text-ink hover:border-border-strong hover:bg-subtle transition-[color,background-color] cursor-pointer shadow-xs whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            ? onGradient
+              ? "grid min-h-11 min-w-11 md:min-h-9 md:min-w-9 md:h-9 md:w-9 place-items-center rounded-2xl border-0 ring-0 bg-slate-200 text-slate-950 hover:bg-slate-100 dark:bg-[#121317] dark:hover:bg-[#1C1E24] dark:text-white transition-[color,background-color] cursor-pointer shadow-sm focus:outline-none focus-visible:ring-0"
+              : "grid min-h-11 min-w-11 md:min-h-9 md:min-w-9 md:h-9 md:w-9 place-items-center rounded-lg border border-border-subtle bg-surface text-ink hover:border-border-strong hover:bg-subtle transition-[color,background-color] cursor-pointer shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            : onGradient
+              ? "inline-flex h-9 items-center gap-1.5 rounded-2xl border-0 ring-0 bg-slate-200 px-3 text-xs font-semibold text-slate-950 hover:bg-slate-100 dark:bg-[#121317] dark:hover:bg-[#1C1E24] dark:text-white transition-[color,background-color] cursor-pointer shadow-sm whitespace-nowrap focus:outline-none focus-visible:ring-0"
+              : "inline-flex h-9 items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-xs font-semibold text-ink hover:border-border-strong hover:bg-subtle transition-[color,background-color] cursor-pointer shadow-xs whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         }
       >
         <Plus size={compact ? 16 : 14} aria-hidden="true" />
@@ -682,9 +689,10 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
       {/* ======================================================== */}
       {/* 1. TOPBAR GLOBAL DE LARGURA INTEIRA (W-FULL) */}
       {/* ======================================================== */}
+      {/* Alternativa Azul/Vermelho/Amarelo: bg-[linear-gradient(135deg,#1E40AF_0%,#DC2626_55%,#F59E0B_100%)] */}
       <header
         data-shell-header
-        className="sticky top-0 z-40 h-14 w-full border-b border-border-subtle bg-surface/95 backdrop-blur-md"
+        className="sticky top-0 z-40 h-14 w-full border-b border-white/20 bg-[linear-gradient(135deg,#1D4ED8_0%,#DB2777_52%,#F97316_100%)] text-white"
       >
         <div className="flex h-full items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4 lg:px-5">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -693,7 +701,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
               onClick={() => setMobileMenuOpen(true)}
               aria-label={product.openMenu}
               title={product.openMenu}
-              className="grid min-h-11 min-w-11 shrink-0 cursor-pointer place-items-center rounded-lg text-ink-secondary hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:hidden"
+              className="grid min-h-11 min-w-11 shrink-0 cursor-pointer place-items-center rounded-2xl border-0 ring-0 bg-slate-200 text-slate-950 shadow-sm hover:bg-slate-100 dark:bg-[#121317] dark:hover:bg-[#1C1E24] dark:text-white focus:outline-none focus-visible:ring-0 lg:hidden"
             >
               <Menu className="size-4" aria-hidden="true" />
             </button>
@@ -701,16 +709,17 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
               <CompanyAvatar
                 url={session.company.avatarUrl}
                 name={session.company.companyName}
+                variant="on-gradient"
               />
               <div className="hidden min-w-0 sm:block">
                 <p
                   title={session.company.companyName}
-                  className="truncate text-sm font-semibold tracking-tight text-ink"
+                  className="truncate text-sm font-semibold tracking-tight text-white"
                 >
                   {session.company.companyName}
                 </p>
                 {companyRating && (
-                  <div className="-mt-0.5">
+                  <div className="-mt-0.5 text-white/95">
                     <CompanyRating rating={companyRating} />
                   </div>
                 )}
@@ -721,14 +730,10 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
               aria-current={isAgendaPage ? "page" : undefined}
               aria-label={product.agenda}
               title={product.agenda}
-              className={`hidden min-h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:inline-flex ${
-                isAgendaPage
-                  ? "border-border-strong bg-subtle text-ink shadow-xs"
-                  : "border-border-subtle bg-surface text-ink-secondary hover:border-border-strong hover:text-ink"
-              }`}
+              className="hidden h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-2xl border-0 ring-0 bg-slate-200 px-2.5 text-xs font-semibold text-slate-950 shadow-sm transition-[color,background-color] hover:bg-slate-100 dark:bg-[#121317] dark:hover:bg-[#1C1E24] dark:text-white focus:outline-none focus-visible:ring-0 lg:inline-flex"
             >
               <CalendarDays
-                className={`size-4 shrink-0 ${isAgendaPage ? "text-accent" : ""}`}
+                className="h-3.5 w-3.5 shrink-0 text-slate-950 dark:text-white"
                 aria-hidden="true"
               />
               <span>{product.agenda}</span>
@@ -738,18 +743,24 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
             {!isAgendaPage && (
               <>
                 <span className="sm:hidden">
-                  <QuickCreateDropdown product={product} compact align="right" />
+                  <QuickCreateDropdown
+                    product={product}
+                    compact
+                    align="right"
+                    variant="on-gradient"
+                  />
                 </span>
                 <span className="hidden sm:block">
                   <QuickCreateDropdown
                     product={product}
                     align="right"
+                    variant="on-gradient"
                     label={locale === "es" ? "Nuevo" : "Novo"}
                   />
                 </span>
               </>
             )}
-            <PlanUsagePopover />
+            <PlanUsagePopover variant="on-gradient" />
             <button
               type="button"
               onClick={() => setMode(mode === "dark" ? "light" : "dark")}
@@ -757,7 +768,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                 mode === "dark" ? "Ativar tema claro" : "Ativar tema escuro"
               }
               title={mode === "dark" ? "Claro" : "Escuro"}
-              className="grid min-h-11 min-w-11 cursor-pointer place-items-center rounded-lg border border-border-subtle bg-surface text-ink-secondary hover:border-border-strong hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:size-9 sm:min-h-9 sm:min-w-9"
+              className="grid min-h-11 min-w-11 cursor-pointer place-items-center rounded-2xl border-0 ring-0 bg-slate-200 text-slate-950 shadow-sm hover:bg-slate-100 dark:bg-[#121317] dark:hover:bg-[#1C1E24] dark:text-white focus:outline-none focus-visible:ring-0 sm:size-9 sm:min-h-9 sm:min-w-9"
             >
               {mode === "dark" ? (
                 <Sun className="size-4" aria-hidden="true" />
@@ -765,7 +776,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                 <Moon className="size-4" aria-hidden="true" />
               )}
             </button>
-            <NotificationsBell />
+            <NotificationsBell variant="on-gradient" />
           </div>
         </div>
       </header>

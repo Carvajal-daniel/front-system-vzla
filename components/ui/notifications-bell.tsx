@@ -92,7 +92,12 @@ function writeSeenIds(storageKey: string, ids: Set<string>): void {
   }
 }
 
-export function NotificationsBell() {
+export function NotificationsBell({
+  variant = "default",
+}: {
+  variant?: "default" | "on-gradient";
+} = {}) {
+  const onGradient = variant === "on-gradient";
   const router = useRouter();
   const { session } = useSession();
   const { locale, t } = useLocale();
@@ -918,15 +923,23 @@ export function NotificationsBell() {
             : t.notifications.title
         }
         title={t.notifications.title}
-        className="relative grid min-h-11 min-w-11 place-items-center rounded-lg border border-border-subtle bg-surface text-ink-secondary transition-colors hover:border-border-strong hover:text-ink cursor-pointer sm:size-9 sm:min-h-9 sm:min-w-9"
+        className={`relative grid min-h-11 min-w-11 place-items-center transition-colors cursor-pointer sm:size-9 sm:min-h-9 sm:min-w-9 ${
+          onGradient
+            ? "rounded-2xl border-0 ring-0 bg-slate-200 text-slate-950 shadow-sm hover:bg-slate-100 dark:bg-[#121317] dark:hover:bg-[#1C1E24] dark:text-white focus:outline-none focus-visible:ring-0"
+            : "rounded-lg border border-border-subtle bg-surface text-ink-secondary hover:border-border-strong hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        }`}
       >
         <Bell className="size-4" aria-hidden="true" />
         {totalBadgeCount > 0 && (
           <span
             className={`absolute -right-1 -top-1 flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-xs leading-none font-semibold tabular-nums ${
-              unreadOwnerAlertsCount > 0
-                ? "bg-[var(--status-danger)] text-white"
-                : "bg-accent text-accent-ink"
+              onGradient
+                ? unreadOwnerAlertsCount > 0
+                  ? "bg-red-600 text-white"
+                  : "bg-blue-600 text-white"
+                : unreadOwnerAlertsCount > 0
+                  ? "bg-[var(--status-danger)] text-white"
+                  : "bg-accent text-accent-ink"
             }`}
           >
             {totalBadgeCount > 9 ? "9+" : totalBadgeCount}

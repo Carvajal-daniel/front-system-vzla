@@ -106,6 +106,26 @@ export interface SimulateInboundResponse {
   aiActions: AiExecutedToolAction[];
 }
 
+// Ordena mensagens em ordem cronológica estrita (mais antigas no topo -> mais recentes embaixo).
+// Em timestamps idênticos, mensagens INBOUND do cliente precedem sempre as respostas OUTBOUND da IA/equipe.
+export function sortWhatsAppMessagesChronologically(
+  messages: readonly WhatsAppMessageItem[],
+): WhatsAppMessageItem[] {
+  return [...messages].sort((a, b) => {
+    const timeA = Date.parse(a.sentAt);
+    const timeB = Date.parse(b.sentAt);
+    if (Number.isFinite(timeA) && Number.isFinite(timeB) && timeA !== timeB) {
+      return timeA - timeB;
+    }
+    const dirA = a.direction === "INBOUND" ? 0 : 1;
+    const dirB = b.direction === "INBOUND" ? 0 : 1;
+    if (dirA !== dirB) {
+      return dirA - dirB;
+    }
+    return a.id.localeCompare(b.id);
+  });
+}
+
 export const whatsappInboxApi = {
   listConversations: (
     params?: {
@@ -182,6 +202,15 @@ export const whatsappInboxApi = {
     );
     return "conversation" in res ? res.conversation : res;
   },
+
+  deleteConversation: (conversationId: string) =>
+    apiRequest<{
+      deleted: boolean;
+      conversationId: string;
+      deletedAt: string;
+    }>(`/v1/whatsapp/conversations/${encodeURIComponent(conversationId)}`, {
+      method: "DELETE",
+    }),
 
   simulateInbound: (body: {
     phone: string;

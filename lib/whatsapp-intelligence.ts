@@ -29,9 +29,11 @@ export interface IntelligenceConversationItem {
   phone: string;
   status: WhatsAppConversationStatus;
   assignedMode: WhatsAppAssignedMode;
+  humanIntervened: boolean;
   unreadCount: number;
   lastMessageAt: string;
   lastMessagePreview: string | null;
+  lastMessageDirection: "INBOUND" | "OUTBOUND" | null;
   isStalled: boolean;
   hoursSinceLastMessage: number;
   hasInsight: boolean;
@@ -48,6 +50,8 @@ export interface WhatsAppIntelligenceSummaryResponse {
   periodDays: number;
   kpis: {
     totalConversations: number;
+    resolvedWithoutHumanCount: number;
+    transferredToHumanCount: number;
     opportunities: number;
     convertedAppointments: number;
     conversionRate: number;

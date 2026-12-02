@@ -55,7 +55,12 @@ function UsageBar({
   );
 }
 
-export function PlanUsagePopover() {
+export function PlanUsagePopover({
+  variant = "default",
+}: {
+  variant?: "default" | "on-gradient";
+} = {}) {
+  const onGradient = variant === "on-gradient";
   const { t, locale } = useLocale();
   const es = locale === "es";
   const { session } = useSession();
@@ -172,7 +177,13 @@ export function PlanUsagePopover() {
 
   return (
     <div className="relative inline-flex items-center">
-      <div className="inline-flex items-center rounded-lg border border-border-subtle bg-surface p-0.5 shadow-xs">
+      <div
+        className={`inline-flex items-center p-0.5 ${
+          onGradient
+            ? "rounded-2xl border-0 ring-0 bg-slate-200 text-slate-950 dark:bg-[#121317] dark:text-white shadow-sm"
+            : "rounded-lg border border-border-subtle bg-surface shadow-xs"
+        }`}
+      >
         <button
           type="button"
           onClick={() => setOpen((value) => !value)}
@@ -180,51 +191,93 @@ export function PlanUsagePopover() {
           aria-haspopup="dialog"
           title={tooltipText}
           aria-label={tooltipText}
-          className="inline-flex min-h-10 min-w-10 items-center justify-center gap-2 rounded-md px-2 text-xs font-medium text-ink transition-colors hover:bg-subtle cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-8 sm:min-w-8 sm:px-2.5"
+          className={`inline-flex min-h-10 min-w-10 items-center justify-center gap-2 px-2 text-xs font-medium transition-colors cursor-pointer sm:min-h-8 sm:min-w-8 sm:px-2.5 ${
+            onGradient
+              ? "rounded-xl text-slate-950 hover:bg-slate-100 dark:text-white dark:hover:bg-[#1C1E24] focus:outline-none focus-visible:ring-0"
+              : "rounded-md text-ink hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          }`}
         >
           <Gauge
-            className="size-4 shrink-0 text-ink-secondary"
+            className={`size-4 shrink-0 ${
+              onGradient ? "text-slate-900 dark:text-white" : "text-ink-secondary"
+            }`}
             aria-hidden="true"
           />
 
           {billingUsage || isOverLimit ? (
             <>
               {/* Abaixo de md: ícone + percentual ou status curto */}
-              <span className="text-xs font-semibold text-ink tabular-nums md:hidden">
+              <span
+                className={`text-xs font-semibold tabular-nums md:hidden ${
+                  onGradient ? "text-slate-950 dark:text-white" : "text-ink"
+                }`}
+              >
                 {peakPercent}%
               </span>
 
               {/* A partir de md: métrica medida + barra; acima do limite ou 90–100% exibe indicador textual */}
               <span className="hidden items-center gap-2 md:inline-flex">
-                <span className="whitespace-nowrap text-xs font-medium text-ink-secondary">
+                <span
+                  className={`whitespace-nowrap text-xs font-medium ${
+                    onGradient ? "text-slate-900 dark:text-white" : "text-ink-secondary"
+                  }`}
+                >
                   {peakMetric.label}{" "}
-                  <strong className="font-semibold text-ink tabular-nums">
+                  <strong
+                    className={`font-semibold tabular-nums ${
+                      onGradient ? "text-slate-950 dark:text-white" : "text-ink"
+                    }`}
+                  >
                     {peakMetric.used}/{peakMetric.limit}
                   </strong>
                 </span>
-                <span className="h-1.5 w-12 overflow-hidden rounded-full bg-subtle border border-border-subtle">
+                <span
+                  className={`h-1.5 w-12 overflow-hidden rounded-full ${
+                    onGradient
+                      ? "border-0 bg-slate-300 dark:bg-slate-700"
+                      : "border border-border-subtle bg-subtle"
+                  }`}
+                >
                   <span
                     className={`motion-bar-grow-x block h-full w-full origin-left rounded-full transition-transform duration-300 ${
-                      isQuotaBlocked
-                        ? "bg-[var(--status-danger)]"
-                        : isNearLimit || isOver80
-                          ? "bg-[var(--status-warning)]"
-                          : "bg-accent"
+                      onGradient
+                        ? isQuotaBlocked || isNearLimit || isOver80
+                          ? "bg-red-600"
+                          : "bg-blue-600"
+                        : isQuotaBlocked
+                          ? "bg-[var(--status-danger)]"
+                          : isNearLimit || isOver80
+                            ? "bg-[var(--status-warning)]"
+                            : "bg-accent"
                     }`}
                     style={{ transform: `scaleX(${peakPercent / 100})` }}
                   />
                 </span>
-                {statusText && (
-                  <StatusDot
-                    tone={isQuotaBlocked ? "danger" : "warning"}
-                    label={statusText}
-                    className="hidden lg:inline-flex"
-                  />
-                )}
+                {statusText &&
+                  (onGradient ? (
+                    // Pílula de alerta legível nos dois temas (Light/Dark) sem borda sobre o chip da barra superior.
+                    <span className="hidden items-center gap-1.5 rounded-full border-0 bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-800 dark:bg-red-500/20 dark:text-red-200 lg:inline-flex">
+                      <span
+                        aria-hidden="true"
+                        className="size-1.5 shrink-0 rounded-full bg-red-600 dark:bg-red-400"
+                      />
+                      <span className="whitespace-nowrap">{statusText}</span>
+                    </span>
+                  ) : (
+                    <StatusDot
+                      tone={isQuotaBlocked ? "danger" : "warning"}
+                      label={statusText}
+                      className="hidden lg:inline-flex"
+                    />
+                  ))}
               </span>
             </>
           ) : (
-            <span className="text-xs font-medium text-ink-secondary">
+            <span
+              className={`text-xs font-medium ${
+                onGradient ? "text-slate-900 dark:text-white" : "text-ink-secondary"
+              }`}
+            >
               {t.product.usageShort}
             </span>
           )}
@@ -233,7 +286,11 @@ export function PlanUsagePopover() {
         {isTrialPlan && (
           <Link
             href="/configuracoes/meu-plano"
-            className="hidden min-h-8 items-center gap-1.5 rounded-md bg-accent px-2.5 text-xs font-semibold text-accent-ink hover:bg-accent-hover transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent xl:inline-flex"
+            className={`hidden min-h-8 items-center gap-1.5 px-2.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer xl:inline-flex ${
+              onGradient
+                ? "rounded-xl bg-blue-600 text-white hover:bg-blue-700 focus:outline-none focus-visible:ring-0"
+                : "rounded-md bg-accent text-accent-ink hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            }`}
           >
             <MessageSquareText className="size-3.5 shrink-0" aria-hidden="true" />
             <span>{es ? "Suscribirse ahora" : "Assine Agora"}</span>

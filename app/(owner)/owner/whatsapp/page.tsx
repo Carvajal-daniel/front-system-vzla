@@ -15,12 +15,14 @@ import {
   Search,
   Send,
   Settings,
+  Trash2,
   UserRound,
 } from "lucide-react";
 import { toast } from "sonner";
 import { AgendaDialog } from "@/components/ui/agenda-controls";
 import { useSession } from "@/components/ui/auth-guard";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { StatusBadge, StatusDot } from "@/components/ui/status-badge";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 import { agendaClock, parseAgendaDate } from "@/lib/agenda";
@@ -28,6 +30,7 @@ import { ApiError } from "@/lib/api-client";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getPaymentGatewayConfig } from "@/lib/online-payments";
 import {
+  sortWhatsAppMessagesChronologically,
   whatsappInboxApi,
   type AiExecutedToolAction,
   type WhatsAppAssignedMode,
@@ -193,6 +196,8 @@ export default function WhatsAppInboxPage() {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [togglingMode, setTogglingMode] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [deletingConversation, setDeletingConversation] = useState(false);
   const [isSandboxMode, setIsSandboxMode] = useState(false);
   const [segmentByConversationId, setSegmentByConversationId] = useState<
     Record<string, WhatsAppClientSegment>
@@ -258,7 +263,7 @@ export default function WhatsAppInboxPage() {
       try {
         const res = await whatsappInboxApi.getMessages(conversationId);
         setActiveConversation(res.conversation);
-        setMessages(res.messages);
+        setMessages(sortWhatsAppMessagesChronologically(res.messages));
         setConversations((prev) =>
           prev.map((item) =>
             item.id === res.conversation.id
@@ -400,7 +405,7 @@ export default function WhatsAppInboxPage() {
         aiPausedUntil: null,
       };
       setActiveConversation(humanConversation);
-      setMessages((prev) => [...prev, res.message]);
+      setMessages((prev) => sortWhatsAppMessagesChronologically([...prev, res.message]));
       setConversations((prev) =>
         prev.map((c) => (c.id === res.conversation.id ? humanConversation : c)),
       );
@@ -526,6 +531,43 @@ export default function WhatsAppInboxPage() {
     }
   }
 
+  async function handleDeleteConversation() {
+    if (!activeConversation || deletingConversation) return;
+    const targetId = activeConversation.id;
+
+    setDeletingConversation(true);
+    try {
+      await whatsappInboxApi.deleteConversation(targetId);
+      setDeleteConfirmOpen(false);
+      setConversations((prev) => {
+        const remaining = prev.filter((item) => item.id !== targetId);
+        setSelectedId(remaining[0]?.id ?? null);
+        if (remaining.length === 0) {
+          setActiveConversation(null);
+          setMessages([]);
+          setMobileShowConversation(false);
+        }
+        return remaining;
+      });
+      toast.success(
+        es
+          ? "Conversación eliminada de la bandeja de entrada."
+          : "Conversa apagada da caixa de entrada.",
+      );
+      void loadConversations(true);
+    } catch (error) {
+      toast.error(
+        error instanceof ApiError
+          ? error.message
+          : es
+            ? "No fue posible eliminar la conversación."
+            : "Não foi possível apagar a conversa.",
+      );
+    } finally {
+      setDeletingConversation(false);
+    }
+  }
+
   async function handleSimulateInbound(event: React.FormEvent) {
     event.preventDefault();
     if (!simPhone.trim() || !simContent.trim() || simulating) return;
@@ -590,6 +632,14 @@ export default function WhatsAppInboxPage() {
             "Quero agendar um corte hoje",
           ],
     [es],
+  );
+
+  const orderedMessages = useMemo(
+    () =>
+      sortWhatsAppMessagesChronologically(
+        messages ?? activeConversation?.messages ?? [],
+      ),
+    [messages, activeConversation?.messages],
   );
 
   const activeIsPaused = activeConversation
@@ -852,49 +902,65 @@ export default function WhatsAppInboxPage() {
                   </div>
                 </div>
 
-                {/* Controle segmentado IA Ativa | Atendimento Humano */}
-                <div
-                  role="group"
-                  aria-label={
-                    es ? "Modo de atención" : "Modo de atendimento da conversa"
-                  }
-                  className="inline-flex items-center gap-1 rounded-xl border border-border-subtle bg-canvas/60 p-1"
-                >
+                {/* Controle segmentado IA Ativa | Atendimento Humano + Apagar conversa */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <div
+                    role="group"
+                    aria-label={
+                      es ? "Modo de atención" : "Modo de atendimento da conversa"
+                    }
+                    className="inline-flex items-center gap-1 rounded-xl border border-border-subtle bg-canvas/60 p-1"
+                  >
+                    <button
+                      type="button"
+                      disabled={togglingMode}
+                      aria-pressed={!activeIsPaused}
+                      onClick={() => void handleSelectConversationMode("AI")}
+                      className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-[color,background-color] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60 sm:min-h-8 ${
+                        !activeIsPaused
+                          ? "bg-accent text-accent-ink shadow-xs"
+                          : "text-ink-secondary hover:bg-subtle hover:text-ink"
+                      }`}
+                    >
+                      {togglingMode && activeIsPaused ? (
+                        <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Headset size={13} aria-hidden="true" />
+                      )}
+                      <span>{es ? "IA Activa" : "IA Ativa"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={togglingMode}
+                      aria-pressed={activeIsPaused}
+                      onClick={() => void handleSelectConversationMode("MANUAL")}
+                      className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-[color,background-color] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60 sm:min-h-8 ${
+                        activeIsPaused
+                          ? "bg-accent text-accent-ink shadow-xs"
+                          : "text-ink-secondary hover:bg-subtle hover:text-ink"
+                      }`}
+                    >
+                      {togglingMode && !activeIsPaused ? (
+                        <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                      ) : (
+                        <UserRound size={13} aria-hidden="true" />
+                      )}
+                      <span>{es ? "Humano" : "Humano"}</span>
+                    </button>
+                  </div>
+
                   <button
                     type="button"
-                    disabled={togglingMode}
-                    aria-pressed={!activeIsPaused}
-                    onClick={() => void handleSelectConversationMode("AI")}
-                    className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-[color,background-color] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60 sm:min-h-8 ${
-                      !activeIsPaused
-                        ? "bg-accent text-accent-ink shadow-xs"
-                        : "text-ink-secondary hover:bg-subtle hover:text-ink"
-                    }`}
+                    disabled={deletingConversation}
+                    onClick={() => setDeleteConfirmOpen(true)}
+                    title={es ? "Eliminar conversación" : "Apagar conversa"}
+                    aria-label={es ? "Eliminar conversación" : "Apagar conversa"}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-rose-500/25 bg-rose-500/5 px-3 text-xs font-semibold text-rose-600 transition-colors hover:border-rose-500/40 hover:bg-rose-500/15 dark:text-rose-400 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-500 disabled:opacity-50 sm:min-h-9"
                   >
-                    {togglingMode && activeIsPaused ? (
-                      <Loader2 size={13} className="animate-spin" aria-hidden="true" />
-                    ) : (
-                      <Headset size={13} aria-hidden="true" />
-                    )}
-                    <span>{es ? "IA Activa" : "IA Ativa"}</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={togglingMode}
-                    aria-pressed={activeIsPaused}
-                    onClick={() => void handleSelectConversationMode("MANUAL")}
-                    className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-[color,background-color] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60 sm:min-h-8 ${
-                      activeIsPaused
-                        ? "bg-accent text-accent-ink shadow-xs"
-                        : "text-ink-secondary hover:bg-subtle hover:text-ink"
-                    }`}
-                  >
-                    {togglingMode && !activeIsPaused ? (
-                      <Loader2 size={13} className="animate-spin" aria-hidden="true" />
-                    ) : (
-                      <UserRound size={13} aria-hidden="true" />
-                    )}
-                    <span>{es ? "Humano" : "Humano"}</span>
+                    <Trash2 size={14} aria-hidden="true" />
+                    <span className="hidden sm:inline">
+                      {es ? "Eliminar" : "Apagar conversa"}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -917,6 +983,7 @@ export default function WhatsAppInboxPage() {
                   es={es}
                   onSimulatedSuccess={async () => {
                     if (!activeConversation) return;
+                    shouldFollowMessagesRef.current = true;
                     resolvedSegmentRef.current.delete(activeConversation.id);
                     setSegmentRevision((v) => v + 1);
                     await Promise.all([
@@ -939,7 +1006,7 @@ export default function WhatsAppInboxPage() {
                     {es ? "Cargando mensajes..." : "Carregando mensagens..."}
                   </div>
                 ) : (
-                  (messages ?? activeConversation.messages ?? []).map((msg) => {
+                  orderedMessages.map((msg) => {
                     const isInbound = msg.direction === "INBOUND";
                     const isAi = msg.senderType === "AI_AGENT";
                     const validActions = (
@@ -1122,6 +1189,25 @@ export default function WhatsAppInboxPage() {
           )}
         </section>
       </div>
+
+      {/* Confirmação para apagar conversa da caixa de entrada (soft-delete preservando auditoria) */}
+      <ConfirmDialog
+        open={deleteConfirmOpen}
+        variant="danger"
+        title={es ? "Eliminar conversación" : "Apagar conversa"}
+        description={
+          es
+            ? `¿Deseas eliminar la conversación con ${activeConversation?.contactName || activeConversation?.phone || "este cliente"} de la bandeja de entrada? Los agendamientos y cobros históricos se mantendrán intactos.`
+            : `Deseja apagar a conversa com ${activeConversation?.contactName || activeConversation?.phone || "este cliente"} da caixa de entrada? Agendamentos e cobranças históricas serão preservados.`
+        }
+        confirmLabel={es ? "Eliminar conversación" : "Apagar conversa"}
+        cancelLabel={es ? "Cancelar" : "Cancelar"}
+        busy={deletingConversation}
+        onCancel={() => {
+          if (!deletingConversation) setDeleteConfirmOpen(false);
+        }}
+        onConfirm={() => void handleDeleteConversation()}
+      />
 
       {/* Modal Simulador de Cliente (Modo Teste) */}
       {simulatorOpen && (
