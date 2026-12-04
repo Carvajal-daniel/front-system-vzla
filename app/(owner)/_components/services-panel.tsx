@@ -16,6 +16,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { toast } from "sonner";
+import { KpiCard } from "@/components/ui/kpi-card";
 import { ApiError, apiRequest } from "@/lib/api-client";
 import {
   formatDuration,
@@ -555,47 +556,26 @@ export function ServicesPanel() {
   return (
     <div className="space-y-6">
       <section data-motion="stagger" className="grid gap-3 sm:grid-cols-3">
-        <div className="card-interactive rounded-2xl border border-indigo-500/20 bg-indigo-500/[0.06] p-4 shadow-xs sm:p-5 dark:bg-indigo-500/10">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-indigo-700 dark:text-indigo-300">
-              {t.nav.ownerServices}
-            </span>
-            <span className="grid size-8 place-items-center rounded-lg border border-indigo-500/25 bg-indigo-500/15 text-indigo-600 dark:text-indigo-300">
-              <Wrench className="h-4 w-4" aria-hidden="true" />
-            </span>
-          </div>
-          <p className="mt-2 font-mono text-2xl font-bold text-ink tabular-nums">
-            {kpis.total}
-          </p>
-        </div>
+        <KpiCard
+          variant="accent"
+          label={t.nav.ownerServices}
+          icon={<Wrench className="size-4" aria-hidden="true" />}
+          value={kpis.total}
+        />
 
-        <div className="card-interactive rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.06] p-4 shadow-xs sm:p-5 dark:bg-emerald-500/10">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-              {t.common.active}
-            </span>
-            <span className="grid size-8 place-items-center rounded-lg border border-emerald-500/25 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
-              <Power className="h-4 w-4" aria-hidden="true" />
-            </span>
-          </div>
-          <p className="mt-2 font-mono text-2xl font-bold text-ink tabular-nums">
-            {kpis.activeCount}
-          </p>
-        </div>
+        <KpiCard
+          variant="success"
+          label={t.common.active}
+          icon={<Power className="size-4" aria-hidden="true" />}
+          value={kpis.activeCount}
+        />
 
-        <div className="card-interactive rounded-2xl border border-violet-500/20 bg-violet-500/[0.06] p-4 shadow-xs sm:p-5 dark:bg-violet-500/10">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-violet-700 dark:text-violet-300">
-              {t.owner.workSchedules}
-            </span>
-            <span className="grid size-8 place-items-center rounded-lg border border-violet-500/25 bg-violet-500/15 text-violet-600 dark:text-violet-300">
-              <Clock className="h-4 w-4" aria-hidden="true" />
-            </span>
-          </div>
-          <p className="mt-2 font-mono text-2xl font-bold text-ink tabular-nums">
-            {kpis.teamCount}
-          </p>
-        </div>
+        <KpiCard
+          variant="accent"
+          label={t.owner.workSchedules}
+          icon={<Clock className="size-4" aria-hidden="true" />}
+          value={kpis.teamCount}
+        />
       </section>
 
       <div className="flex flex-wrap items-center justify-between gap-3">

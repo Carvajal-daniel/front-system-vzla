@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { KpiCard } from "@/components/ui/kpi-card";
 import { StatusDot } from "@/components/ui/status-badge";
 import { ApiError } from "@/lib/api-client";
 import {
@@ -435,80 +436,60 @@ export function IntelligencePage({ section = "overview" }: { section?: Intellige
 
       {section === "overview" && <>
       {/* KPIs do atendimento automático */}
-      <section data-motion="stagger" aria-label="Indicadores de inteligência" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.06] p-5 shadow-xs dark:bg-emerald-500/10">
-          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-            <span>Receita do atendimento automático</span>
-            <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-emerald-500/25 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
-              <CheckCircle2 className="size-4" aria-hidden="true" />
-            </span>
-          </div>
-          <p className="mt-2.5 text-2xl font-bold tracking-tight text-ink tabular-nums">
-            {loading
+      <section data-motion="stagger" aria-label="Indicadores de inteligência" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard
+          variant="success"
+          label="Receita do atendimento automático"
+          icon={<CheckCircle2 className="size-4" aria-hidden="true" />}
+          value={
+            loading
               ? "—"
               : marketingData
                 ? formatBrl(marketingData.aiRevenueInCents)
-                : "R$ 0,00"}
-          </p>
-          <p className="mt-1 text-xs text-ink-muted">
-            Comandas pagas via WhatsApp e Portal ({days} dias)
-          </p>
-        </div>
+                : "R$ 0,00"
+          }
+          subtitle={`Comandas pagas via WhatsApp e Portal (${days} dias)`}
+        />
 
-        <div className="rounded-2xl border border-blue-500/20 bg-blue-500/[0.06] p-5 shadow-xs dark:bg-blue-500/10">
-          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-blue-700 dark:text-blue-300">
-            <span>Agendamentos automáticos</span>
-            <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-blue-500/25 bg-blue-500/15 text-blue-600 dark:text-blue-300">
-              <CalendarCheck2 className="size-4" aria-hidden="true" />
-            </span>
-          </div>
-          <p className="mt-2.5 text-2xl font-bold tracking-tight text-ink tabular-nums">
-            {loading
+        <KpiCard
+          variant="accent"
+          label="Agendamentos automáticos"
+          icon={<CalendarCheck2 className="size-4" aria-hidden="true" />}
+          value={
+            loading
               ? "—"
-              : marketingData?.automaticAppointmentsCount ?? "—"}
-          </p>
-          <p className="mt-1 text-xs text-ink-muted tabular-nums">
-            {kpis
+              : marketingData?.automaticAppointmentsCount ?? "—"
+          }
+          subtitle={
+            kpis
               ? `De ${kpis.totalConversations} conversas nos últimos ${days} dias`
-              : `Agendamentos automáticos nos últimos ${days} dias`}
-          </p>
-        </div>
+              : `Agendamentos automáticos nos últimos ${days} dias`
+          }
+        />
 
-        <div className="rounded-2xl border border-violet-500/20 bg-violet-500/[0.06] p-5 shadow-xs dark:bg-violet-500/10">
-          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-violet-700 dark:text-violet-300">
-            <span>Taxa de conversão</span>
-            <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-violet-500/25 bg-violet-500/15 text-violet-600 dark:text-violet-300">
-              <TrendingUp className="size-4" aria-hidden="true" />
-            </span>
-          </div>
-          <p className="mt-2.5 text-2xl font-bold tracking-tight text-ink tabular-nums">
-            {loading
-              ? "—"
-              : kpis ? `${kpis.conversionRate}%` : "—"}
-          </p>
-          <p className="mt-1 text-xs text-ink-muted tabular-nums">
-            {kpis
+        <KpiCard
+          variant="accent"
+          label="Taxa de conversão"
+          icon={<TrendingUp className="size-4" aria-hidden="true" />}
+          value={loading ? "—" : kpis ? `${kpis.conversionRate}%` : "—"}
+          subtitle={
+            kpis
               ? `${kpis.convertedAppointments} de ${kpis.totalConversations} conversas`
-              : "Conversões / conversas no período"}
-          </p>
-        </div>
+              : "Conversões / conversas no período"
+          }
+        />
 
-        <div className="rounded-2xl border border-amber-500/20 bg-amber-500/[0.06] p-5 shadow-xs dark:bg-amber-500/10">
-          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-amber-700 dark:text-amber-300">
-            <span>Tempo economizado</span>
-            <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-amber-500/25 bg-amber-500/15 text-amber-600 dark:text-amber-300">
-              <Clock className="size-4" aria-hidden="true" />
-            </span>
-          </div>
-          <p className="mt-2.5 text-2xl font-bold tracking-tight text-ink tabular-nums">
-            {loading
+        <KpiCard
+          variant="warning"
+          label="Tempo economizado"
+          icon={<Clock className="size-4" aria-hidden="true" />}
+          value={
+            loading
               ? "—"
-              : formatMinutesSaved(marketingData?.estimatedMinutesSavedByAi ?? 0)}
-          </p>
-          <p className="mt-1 text-xs text-ink-muted tabular-nums">
-            Estimativa: 4 min por conversa + 6 min por agendamento automático
-          </p>
-        </div>
+              : formatMinutesSaved(marketingData?.estimatedMinutesSavedByAi ?? 0)
+          }
+          subtitle="Estimativa: 4 min por conversa + 6 min por agendamento automático"
+        />
       </section>
 
       <section className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
@@ -830,32 +811,6 @@ function IntelligenceKpi({
   icon: ReactNode;
   tone?: "violet" | "emerald" | "amber";
 }) {
-  const styles =
-    tone === "emerald"
-      ? {
-          card: "border-emerald-500/25 bg-emerald-500/[0.06] dark:border-emerald-500/30 dark:bg-emerald-500/12",
-          icon: "border-emerald-500/30 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
-          label: "text-emerald-700 dark:text-emerald-300",
-        }
-      : tone === "amber"
-        ? {
-            card: "border-amber-500/25 bg-amber-500/[0.06] dark:border-amber-500/30 dark:bg-amber-500/12",
-            icon: "border-amber-500/30 bg-amber-500/15 text-amber-600 dark:text-amber-300",
-            label: "text-amber-700 dark:text-amber-300",
-          }
-        : {
-            card: "border-violet-500/25 bg-violet-500/[0.06] dark:border-violet-500/30 dark:bg-violet-500/12",
-            icon: "border-violet-500/30 bg-violet-500/15 text-violet-600 dark:text-violet-300",
-            label: "text-violet-700 dark:text-violet-300",
-          };
-
-  return (
-    <article className={`rounded-2xl border p-4 shadow-xs ${styles.card}`}>
-      <div className={`flex items-center justify-between gap-2 text-xs font-semibold ${styles.label}`}>
-        <span>{label}</span>
-        <span className={`grid size-8 shrink-0 place-items-center rounded-lg border ${styles.icon}`}>{icon}</span>
-      </div>
-      <p className="mt-2.5 text-2xl font-bold tabular-nums text-ink">{value}</p>
-    </article>
-  );
+  const variant = tone === "emerald" ? "success" : tone === "amber" ? "warning" : "accent";
+  return <KpiCard variant={variant} label={label} value={value} icon={icon} />;
 }

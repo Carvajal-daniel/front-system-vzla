@@ -31,6 +31,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
+import { KpiCard } from "@/components/ui/kpi-card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ApiError, apiRequest } from "@/lib/api-client";
 import { formatDateTimeInTimezone, formatPriceFromCents, formatTimeInTimezone } from "@/lib/format";
@@ -470,116 +471,76 @@ export function FinancePanel() {
 
       {/* Cards Superiores Interativos de Comandas (clicáveis para filtrar a listagem abaixo) */}
       <div data-motion="stagger" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <button
-          type="button"
+        <KpiCard
+          variant="accent"
           onClick={() => setStatusFilter("ALL")}
-          aria-pressed={statusFilter === "ALL" && !(fromDate === todayIso && toDate === todayIso)}
-          className={`group cursor-pointer rounded-2xl border p-4 text-left shadow-xs transition-all ${
-            statusFilter === "ALL" && !(fromDate === todayIso && toDate === todayIso)
-              ? "border-blue-500/45 bg-blue-500/[0.10] ring-2 ring-blue-500/20 dark:border-blue-400/50 dark:bg-blue-500/15"
-              : "border-blue-500/25 bg-blue-500/[0.06] hover:border-blue-500/40 dark:border-blue-500/30 dark:bg-blue-500/10"
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-blue-700 dark:text-blue-300">
-              {es ? "Todas las comandas" : "Todas as Comandas"}
-            </span>
-            <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-blue-500/30 bg-blue-500/15 text-blue-600 dark:text-blue-300">
-              <Receipt className="size-4" aria-hidden="true" />
-            </span>
-          </div>
-          <p className="mt-2 text-2xl font-bold text-ink tabular-nums">
-            <SensitiveValue>{formatPriceFromCents(comandasTotals.totalCents, locale, currency)}</SensitiveValue>
-          </p>
-          <p className="mt-1 text-xs text-ink-muted tabular-nums">
-            {comandas.length} {comandas.length === 1 ? "comanda" : "comandas"} · Ticket médio:{" "}
-            <strong className="text-ink">
-              <SensitiveValue>{formatPriceFromCents(comandasTotals.avgTicketCents, locale, currency)}</SensitiveValue>
-            </strong>
-          </p>
-        </button>
+          active={statusFilter === "ALL" && !(fromDate === todayIso && toDate === todayIso)}
+          label={es ? "Todas las comandas" : "Todas as Comandas"}
+          icon={<Receipt className="size-4" aria-hidden="true" />}
+          value={
+            <SensitiveValue>
+              {formatPriceFromCents(comandasTotals.totalCents, locale, currency)}
+            </SensitiveValue>
+          }
+          subtitle={
+            <>
+              {comandas.length} {comandas.length === 1 ? "comanda" : "comandas"} · Ticket médio:{" "}
+              <strong className="text-ink">
+                <SensitiveValue>
+                  {formatPriceFromCents(comandasTotals.avgTicketCents, locale, currency)}
+                </SensitiveValue>
+              </strong>
+            </>
+          }
+        />
 
-        <button
-          type="button"
+        <KpiCard
+          variant="danger"
+          valueTone="danger"
           onClick={() => setStatusFilter("OPEN_DEBT")}
-          aria-pressed={statusFilter === "OPEN_DEBT"}
-          className={`group cursor-pointer rounded-2xl border p-4 text-left shadow-xs transition-all ${
-            statusFilter === "OPEN_DEBT"
-              ? "border-rose-500/50 bg-rose-500/[0.11] ring-2 ring-rose-500/25 dark:border-rose-400/55 dark:bg-rose-500/20"
-              : "border-rose-500/25 bg-rose-500/[0.06] hover:border-rose-500/40 dark:border-rose-500/30 dark:bg-rose-500/10"
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-rose-700 dark:text-rose-300">
-              {es ? "En abierto / Fiado" : "Em Aberto / Fiado"}
-            </span>
-            <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-rose-500/30 bg-rose-500/15 text-rose-600 dark:text-rose-300">
-              <Clock3 className="size-4" aria-hidden="true" />
-            </span>
-          </div>
-          <p className="mt-2 text-2xl font-bold text-rose-700 tabular-nums dark:text-rose-300">
-            <SensitiveValue>{formatPriceFromCents(comandasTotals.debtCents, locale, currency)}</SensitiveValue>
-          </p>
-          <p className="mt-1 text-xs text-ink-muted tabular-nums">
-            {comandasTotals.openCount} {comandasTotals.openCount === 1 ? "pendente" : "pendentes"} · Clique para filtrar
-          </p>
-        </button>
+          active={statusFilter === "OPEN_DEBT"}
+          label={es ? "En abierto / Fiado" : "Em Aberto / Fiado"}
+          icon={<Clock3 className="size-4" aria-hidden="true" />}
+          value={
+            <SensitiveValue>
+              {formatPriceFromCents(comandasTotals.debtCents, locale, currency)}
+            </SensitiveValue>
+          }
+          subtitle={`${comandasTotals.openCount} ${comandasTotals.openCount === 1 ? "pendente" : "pendentes"} · Clique para filtrar`}
+        />
 
-        <button
-          type="button"
+        <KpiCard
+          variant="success"
+          valueTone="success"
           onClick={() => setStatusFilter("CLOSED")}
-          aria-pressed={statusFilter === "CLOSED"}
-          className={`group cursor-pointer rounded-2xl border p-4 text-left shadow-xs transition-all ${
-            statusFilter === "CLOSED"
-              ? "border-emerald-500/50 bg-emerald-500/[0.11] ring-2 ring-emerald-500/25 dark:border-emerald-400/55 dark:bg-emerald-500/20"
-              : "border-emerald-500/25 bg-emerald-500/[0.06] hover:border-emerald-500/40 dark:border-emerald-500/30 dark:bg-emerald-500/10"
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-              {es ? "Cerradas / Pagadas" : "Fechadas / Pagas"}
-            </span>
-            <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-emerald-500/30 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
-              <CheckCircle2 className="size-4" aria-hidden="true" />
-            </span>
-          </div>
-          <p className="mt-2 text-2xl font-bold text-emerald-700 tabular-nums dark:text-emerald-300">
-            <SensitiveValue>{formatPriceFromCents(comandasTotals.paidCents, locale, currency)}</SensitiveValue>
-          </p>
-          <p className="mt-1 text-xs text-ink-muted tabular-nums">
-            {comandasTotals.closedCount} {comandasTotals.closedCount === 1 ? "comanda paga" : "comandas pagas"} · Clique para filtrar
-          </p>
-        </button>
+          active={statusFilter === "CLOSED"}
+          label={es ? "Cerradas / Pagadas" : "Fechadas / Pagas"}
+          icon={<CheckCircle2 className="size-4" aria-hidden="true" />}
+          value={
+            <SensitiveValue>
+              {formatPriceFromCents(comandasTotals.paidCents, locale, currency)}
+            </SensitiveValue>
+          }
+          subtitle={`${comandasTotals.closedCount} ${comandasTotals.closedCount === 1 ? "comanda paga" : "comandas pagas"} · Clique para filtrar`}
+        />
 
-        <button
-          type="button"
+        <KpiCard
+          variant="accent"
           onClick={() => {
             setFromDate(todayIso);
             setToDate(todayIso);
             setStatusFilter("ALL");
           }}
-          aria-pressed={fromDate === todayIso && toDate === todayIso}
-          className={`group cursor-pointer rounded-2xl border p-4 text-left shadow-xs transition-all ${
-            fromDate === todayIso && toDate === todayIso
-              ? "border-violet-500/50 bg-violet-500/[0.11] ring-2 ring-violet-500/25 dark:border-violet-400/55 dark:bg-violet-500/20"
-              : "border-violet-500/25 bg-violet-500/[0.06] hover:border-violet-500/40 dark:border-violet-500/30 dark:bg-violet-500/10"
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-violet-700 dark:text-violet-300">
-              {es ? "Facturación de hoy" : "Faturamento do Dia"}
-            </span>
-            <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-violet-500/30 bg-violet-500/15 text-violet-600 dark:text-violet-300">
-              <TrendingUp className="size-4" aria-hidden="true" />
-            </span>
-          </div>
-          <p className="mt-2 text-2xl font-bold text-ink tabular-nums">
-            <SensitiveValue>{formatPriceFromCents(comandasTotals.todayCents, locale, currency)}</SensitiveValue>
-          </p>
-          <p className="mt-1 text-xs text-ink-muted tabular-nums">
-            {comandasTotals.todayCount} {comandasTotals.todayCount === 1 ? "atendimento hoje" : "atendimentos hoje"} · Filtrar hoje
-          </p>
-        </button>
+          active={fromDate === todayIso && toDate === todayIso}
+          label={es ? "Facturación de hoy" : "Faturamento do Dia"}
+          icon={<TrendingUp className="size-4" aria-hidden="true" />}
+          value={
+            <SensitiveValue>
+              {formatPriceFromCents(comandasTotals.todayCents, locale, currency)}
+            </SensitiveValue>
+          }
+          subtitle={`${comandasTotals.todayCount} ${comandasTotals.todayCount === 1 ? "atendimento hoje" : "atendimentos hoje"} · Filtrar hoje`}
+        />
       </div>
 
       {/* Grid de 3 Cards: Caixa (com Nova Venda), Gráfico Diário e Donut de Pagamentos */}

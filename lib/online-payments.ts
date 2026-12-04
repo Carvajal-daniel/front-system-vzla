@@ -173,6 +173,33 @@ export interface ClubPlan {
   maxMonthlyUses: number | null;
   allowMultipleBookingsPerDay?: boolean;
   active: boolean;
+  coverImageUrl?: string | null;
+}
+
+// Resolve caminhos relativos de upload (/uploads/...) usando a URL base da API.
+export function resolveClubPlanCoverUrl(coverImageUrl?: string | null): string | null {
+  if (!coverImageUrl) return null;
+  const trimmed = coverImageUrl.trim();
+  if (!trimmed) return null;
+  if (
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("blob:") ||
+    trimmed.startsWith("data:")
+  ) {
+    return trimmed;
+  }
+  const normalized = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+  return `${getApiBaseUrl()}${normalized}`;
+}
+
+export function uploadClubPlanCover(planId: string, file: Blob, filename = "cover.webp") {
+  const formData = new FormData();
+  formData.append("file", file, filename);
+  return apiRequest<ClubPlan>(`/subscription-plans/${encodeURIComponent(planId)}/cover`, {
+    method: "POST",
+    body: formData,
+  });
 }
 
 export const subscriberStatuses = ["ACTIVE", "PAST_DUE", "SUSPENDED", "PENDING_PAYMENT", "CANCELED"] as const;
@@ -184,10 +211,13 @@ export interface ClubSubscription {
   planId: string;
   clientName?: string;
   planName?: string;
+  priceCents?: number;
   paymentMethod: "PIX" | "CREDIT_CARD";
   paymentProvider: Exclude<PaymentProvider, "NONE">;
   status: SubscriberStatus;
+  currentPeriodStart?: string | null;
   currentPeriodEnd: string | null;
+  nextBillingDate?: string | null;
   checkoutUrl: string | null;
 }
 

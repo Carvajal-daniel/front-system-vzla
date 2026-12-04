@@ -1,6 +1,7 @@
 "use client";
 
 import { ClientProfileFields } from "../../../_components/client-profile-fields";
+import { KpiCard } from "@/components/ui/kpi-card";
 
 import { use, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -326,79 +327,63 @@ export default function ClientProfilePage({
 
       {/* 5 KPIs de Resumo Financeiro e Visitas */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs">
-          <span className="text-[11px] font-semibold text-ink-muted uppercase tracking-wide">
-            Visitas Realizadas
-          </span>
-          <div className="mt-1 text-2xl font-bold text-ink">{client.totalVisits}</div>
-          <p className="mt-0.5 text-[10px] text-ink-muted">Atendimentos concluídos</p>
-        </div>
+        <KpiCard
+          variant="accent"
+          label="Visitas Realizadas"
+          icon={<CheckCircle2 className="size-4" aria-hidden="true" />}
+          value={client.totalVisits}
+          subtitle="Atendimentos concluídos"
+        />
 
-        <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs">
-          <span className="text-[11px] font-semibold text-ink-muted uppercase tracking-wide">
-            Faltas / No-Show
-          </span>
-          <div className="mt-1 text-2xl font-bold text-ink">
-            <span className={client.noShows > 0 ? "text-rose-500" : ""}>{client.noShows}</span>
-          </div>
-          <p className="mt-0.5 text-[10px] text-ink-muted">Ausências registradas</p>
-        </div>
+        <KpiCard
+          variant={client.noShows > 0 ? "danger" : "neutral"}
+          valueTone={client.noShows > 0 ? "danger" : "default"}
+          label="Faltas / No-Show"
+          icon={<UserX className="size-4" aria-hidden="true" />}
+          value={client.noShows}
+          subtitle="Ausências registradas"
+        />
 
-        <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs">
-          <span className="text-[11px] font-semibold text-ink-muted uppercase tracking-wide">
-            Última Visita
-          </span>
-          <div className="mt-1 text-sm font-bold text-ink">
-            {client.lastVisitAt
+        <KpiCard
+          variant="neutral"
+          label="Última Visita"
+          icon={<Calendar className="size-4" aria-hidden="true" />}
+          valueClassName="text-base sm:text-lg"
+          value={
+            client.lastVisitAt
               ? formatDateTimeInTimezone(client.lastVisitAt, timezone, locale).split(" ")[0]
-              : "Nunca visitou"}
-          </div>
-          <p className="mt-0.5 text-[10px] text-ink-muted">Data do último serviço</p>
-        </div>
+              : "Nunca visitou"
+          }
+          subtitle="Data do último serviço"
+        />
 
-        <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs">
-          <span className="text-[11px] font-semibold text-ink-muted uppercase tracking-wide">
-            Total Gasto
-          </span>
-          <div className="mt-1 text-xl font-bold text-accent">
+        <KpiCard
+          variant="success"
+          valueTone="accent"
+          label="Total Gasto"
+          icon={<Wallet className="size-4" aria-hidden="true" />}
+          valueClassName="text-xl"
+          value={
             <SensitiveValue>
               {formatPriceFromCents(client.totalSpentCents, locale, currency)}
             </SensitiveValue>
-          </div>
-          <p className="mt-0.5 text-[10px] text-ink-muted">Faturamento histórico</p>
-        </div>
+          }
+          subtitle="Faturamento histórico"
+        />
 
-        <div
-          className={`rounded-2xl p-4 shadow-xs col-span-2 sm:col-span-1 border ${
-            client.pendingDebtCents > 0
-              ? "border-rose-500/30 bg-rose-500/5"
-              : "border-border-subtle bg-surface"
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span
-              className={`text-[11px] font-semibold uppercase tracking-wide ${
-                client.pendingDebtCents > 0
-                  ? "text-rose-600 dark:text-rose-400"
-                  : "text-ink-muted"
-              }`}
-            >
-              Saldo Devedor (Fiado)
-            </span>
-          </div>
-
-          <div
-            className={`mt-1 text-xl font-bold ${
-              client.pendingDebtCents > 0
-                ? "text-rose-600 dark:text-rose-400"
-                : "text-ink-muted"
-            }`}
-          >
+        <KpiCard
+          variant={client.pendingDebtCents > 0 ? "danger" : "neutral"}
+          valueTone={client.pendingDebtCents > 0 ? "danger" : "default"}
+          className="col-span-2 sm:col-span-1"
+          label="Saldo Devedor (Fiado)"
+          icon={<AlertCircle className="size-4" aria-hidden="true" />}
+          valueClassName="text-xl"
+          value={
             <SensitiveValue>
               {formatPriceFromCents(client.pendingDebtCents, locale, currency)}
             </SensitiveValue>
-          </div>
-
+          }
+        >
           {client.pendingDebtCents > 0 && phoneDigits && (
             <button
               type="button"
@@ -410,13 +395,13 @@ export default function ClientProfilePage({
                   contactName: client.name,
                 })
               }
-              className="mt-2 inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-rose-600 hover:underline"
+              className="mt-1 inline-flex w-fit cursor-pointer items-center gap-1 text-[11px] font-semibold text-[var(--status-danger-ink)] hover:underline"
             >
               <MessageCircle size={12} />
               Cobrar no WhatsApp
             </button>
           )}
-        </div>
+        </KpiCard>
       </div>
 
       {/* Abas Inferiores */}

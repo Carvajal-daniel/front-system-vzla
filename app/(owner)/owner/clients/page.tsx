@@ -28,6 +28,7 @@ import { useLocale } from "@/lib/i18n/locale-context";
 import { useSession } from "@/components/ui/auth-guard";
 import { AgendaDialog } from "@/components/ui/agenda-controls";
 import { Button } from "@/components/ui/button";
+import { KpiCard } from "@/components/ui/kpi-card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { InternalWhatsAppModal } from "@/components/ui/internal-whatsapp-modal";
 import { SensitiveValue } from "@/components/ui/sensitive-value";
@@ -472,47 +473,32 @@ export default function ClientsPage() {
 
       {/* 3 KPIs */}
       <div data-motion="stagger" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="flex min-h-24 flex-col justify-between gap-2 rounded-xl border border-blue-500/20 bg-blue-500/[0.06] px-4 py-3 shadow-xs dark:bg-blue-500/10">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-blue-700 dark:text-blue-300">
-              Total de clientes
-            </span>
-            <span className="grid size-7 place-items-center rounded-md bg-blue-500/15 text-blue-600 dark:text-blue-300">
-              <Users size={14} aria-hidden="true" />
-            </span>
-          </div>
-          <div className="text-2xl font-bold tabular-nums text-ink">{kpis.totalClients}</div>
-        </div>
+        <KpiCard
+          variant="accent"
+          label="Total de clientes"
+          icon={<Users className="size-4" aria-hidden="true" />}
+          value={kpis.totalClients}
+        />
 
-        <div className="flex min-h-24 flex-col justify-between gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.06] px-4 py-3 shadow-xs dark:bg-emerald-500/10">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-              Clientes ativos nos últimos 30 dias
-            </span>
-            <span className="grid size-7 place-items-center rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
-              <UserCheck size={14} aria-hidden="true" />
-            </span>
-          </div>
-          <div className="text-2xl font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
-            {activeClientIds.size}
-          </div>
-        </div>
+        <KpiCard
+          variant="success"
+          valueTone="success"
+          label="Clientes ativos nos últimos 30 dias"
+          icon={<UserCheck className="size-4" aria-hidden="true" />}
+          value={activeClientIds.size}
+        />
 
-        <div className="flex min-h-24 flex-col justify-between gap-2 rounded-xl border border-rose-500/20 bg-rose-500/[0.06] px-4 py-3 shadow-xs dark:bg-rose-500/10">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-rose-600 dark:text-rose-400">
-              Total em débitos (fiado)
-            </span>
-            <span className="grid size-7 place-items-center rounded-md bg-rose-500/15 text-rose-600 dark:text-rose-300">
-              <AlertTriangle size={14} aria-hidden="true" />
-            </span>
-          </div>
-          <div className="text-2xl font-bold tabular-nums text-rose-600 dark:text-rose-400">
+        <KpiCard
+          variant="danger"
+          valueTone="danger"
+          label="Total em débitos (fiado)"
+          icon={<AlertTriangle className="size-4" aria-hidden="true" />}
+          value={
             <SensitiveValue>
               {formatPriceFromCents(kpis.totalDebtCents, locale, currency)}
             </SensitiveValue>
-          </div>
-        </div>
+          }
+        />
       </div>
 
       <section aria-label="Lista de clientes" className="@container overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-xs">

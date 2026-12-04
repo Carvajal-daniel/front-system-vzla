@@ -5,6 +5,10 @@ import { CalendarDays, Check, Clock, Crown, Scissors } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AiDescriptionButton } from "@/components/ui/ai-description-button";
 import {
+  CoverImageUpload,
+  type ProcessedCoverFile,
+} from "@/components/ui/cover-image-upload";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -16,7 +20,12 @@ import { formatDuration, formatPriceFromCents } from "@/lib/format";
 import { clubLabel } from "@/lib/i18n/club";
 import type { Locale } from "@/lib/i18n";
 import { useLocale } from "@/lib/i18n/locale-context";
-import { paymentError, type ClubPlan } from "@/lib/online-payments";
+import {
+  paymentError,
+  resolveClubPlanCoverUrl,
+  uploadClubPlanCover,
+  type ClubPlan,
+} from "@/lib/online-payments";
 import type { Service } from "@/lib/types/service";
 
 export const clubField =
@@ -157,8 +166,19 @@ export function ClubPlanDialog({
     plan?.allowMultipleBookingsPerDay ?? false,
   );
   const [active, setActive] = useState(plan?.active ?? true);
+  const [pendingCover, setPendingCover] = useState<ProcessedCoverFile | null>(null);
+  const [removeExistingCover, setRemoveExistingCover] = useState(false);
+  const [uploadingCover, setUploadingCover] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Evita duplicar o plano caso o salvamento dê certo mas o upload da capa falhe e o usuário tente novamente.
+  const [persistedPlan, setPersistedPlan] = useState<ClubPlan | null>(plan);
+
+  const coverPreviewUrl =
+    pendingCover?.previewUrl ??
+    (removeExistingCover ? null : resolveClubPlanCoverUrl(persistedPlan?.coverImageUrl));
+
+  const currencySymbol = currency === "USD" ? "US$" : currency === "EUR" ? "€" : "R$";
 
   // Exibe os serviços ativos da empresa e preserva eventuais serviços inativos já vinculados ao editar um plano.
   const selectableServices = useMemo(() => {
@@ -208,16 +228,20 @@ export function ClubPlanDialog({
     setBusy(true);
     setError("");
     try {
-      const result = await apiRequest<ClubPlan>(
-        plan ? `/subscription-plans/${plan.id}` : "/subscription-plans",
+      const targetPlan = persistedPlan;
+      const shouldClearCover =
+        Boolean(targetPlan?.coverImageUrl) && removeExistingCover && !pendingCover;
+
+      let saved = await apiRequest<ClubPlan>(
+        targetPlan ? `/subscription-plans/${targetPlan.id}` : "/subscription-plans",
         {
-          method: plan ? "PATCH" : "POST",
+          method: targetPlan ? "PATCH" : "POST",
           body: {
             name: name.trim(),
             description: description.trim() || null,
             ...(unchangedLegacyPrice ? {} : { priceCents: cents }),
             billingCycle: "MONTHLY",
-            ...(included === plan?.includedServiceIds
+            ...(included === targetPlan?.includedServiceIds
               ? {}
               : { includedServiceIds: included }),
             allowedDaysOfWeek: days?.length === 7 ? null : days,
@@ -225,10 +249,36 @@ export function ClubPlanDialog({
             maxMonthlyUses: limited ? Number(limit) : null,
             allowMultipleBookingsPerDay: allowDependents,
             active,
+            ...(shouldClearCover ? { coverImageUrl: null } : {}),
           },
         },
       );
-      onSaved(result);
+
+      setPersistedPlan(saved);
+
+      if (pendingCover) {
+        setUploadingCover(true);
+        try {
+          saved = await uploadClubPlanCover(
+            saved.id,
+            pendingCover.blob,
+            pendingCover.filename,
+          );
+          setPersistedPlan(saved);
+        } catch (uploadFailure) {
+          setError(
+            paymentError(
+              uploadFailure,
+              text("O plano foi salvo, mas não foi possível enviar a imagem de capa."),
+            ),
+          );
+          return;
+        } finally {
+          setUploadingCover(false);
+        }
+      }
+
+      onSaved(saved);
     } catch (failure) {
       setError(paymentError(failure, text("Não foi possível salvar o plano.")));
     } finally {
@@ -252,7 +302,7 @@ export function ClubPlanDialog({
       >
         <DialogHeader className="space-y-2 border-b border-border-subtle pb-4">
           <div className="flex items-start gap-3 pr-7">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-amber-400/40 bg-amber-500/15 text-amber-600 dark:text-amber-300">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-accent/25 bg-accent-soft text-accent">
               <Crown className="size-5" aria-hidden="true" />
             </span>
             <div className="min-w-0 space-y-0.5">
@@ -260,7 +310,7 @@ export function ClubPlanDialog({
                 <DialogTitle className="text-lg font-bold tracking-tight text-ink">
                   {plan ? text("Editar plano") : text("Novo plano")}
                 </DialogTitle>
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+                <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-accent">
                   {text("Clube VIP")}
                 </span>
               </div>
@@ -273,6 +323,34 @@ export function ClubPlanDialog({
 
         <form onSubmit={save} className="space-y-5 pt-1">
           <fieldset disabled={busy} className="space-y-5">
+            {/* Imagem de capa opcional */}
+            <CoverImageUpload
+              id="club-plan-cover"
+              previewUrl={coverPreviewUrl}
+              disabled={busy}
+              uploading={uploadingCover}
+              labels={{
+                label: text("Imagem de capa (opcional)"),
+                dropHint: text("Arraste uma imagem aqui ou clique para selecionar"),
+                formatHint: text("JPEG, PNG ou WEBP · Máx. 5 MB · Proporção recomendada 16:9"),
+                replace: text("Trocar imagem"),
+                remove: text("Remover imagem"),
+                optimizing: text("Otimizando imagem…"),
+                uploading: text("Enviando capa…"),
+                invalidFormat: text("Formato inválido. Use apenas JPEG, PNG ou WEBP."),
+                fileTooLarge: text("A imagem ultrapassa o limite de 5 MB."),
+                processError: text("Não foi possível processar esta imagem. Tente outro arquivo."),
+              }}
+              onSelect={(processed) => {
+                setPendingCover(processed);
+                setRemoveExistingCover(false);
+              }}
+              onRemove={() => {
+                setPendingCover(null);
+                setRemoveExistingCover(true);
+              }}
+            />
+
             {/* Nome do plano */}
             <label className="block space-y-1.5 text-sm font-medium text-ink">
               <span>{text("Nome do plano")}</span>
@@ -292,7 +370,7 @@ export function ClubPlanDialog({
                 <span>{text("Valor mensal")}</span>
                 <div className="flex min-h-10 items-center overflow-hidden rounded-xl border border-border-subtle bg-surface transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20">
                   <span className="flex h-full items-center border-r border-border-subtle bg-subtle/70 px-3 text-sm font-semibold text-ink-secondary select-none">
-                    R$
+                    {currencySymbol}
                   </span>
                   <input
                     required

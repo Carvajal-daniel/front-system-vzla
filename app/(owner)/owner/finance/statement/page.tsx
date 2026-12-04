@@ -21,6 +21,7 @@ import { apiRequest } from "@/lib/api-client";
 import { formatDateTimeInTimezone, formatPriceFromCents } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { useSession } from "@/components/ui/auth-guard";
+import { KpiCard } from "@/components/ui/kpi-card";
 import { SensitiveValue } from "@/components/ui/sensitive-value";
 import type { FinanceExpense, PaymentMethod } from "@/lib/types/finance";
 
@@ -297,61 +298,68 @@ export default function FinancialStatementPage() {
       </div>
 
       {/* 4 KPIs do Extrato */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <button type="button" onClick={() => setCategoryFilter(categoryFilter === "INCOME" ? "ALL" : "INCOME")} aria-pressed={categoryFilter === "INCOME"} className="cursor-pointer rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-4 text-left shadow-xs hover:bg-emerald-500/10">
-          <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wide">
-            Receitas do Período
-          </span>
-          <div className="mt-2 text-2xl font-bold text-emerald-600 dark:text-emerald-400">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <KpiCard
+          variant="success"
+          valueTone="success"
+          onClick={() => setCategoryFilter(categoryFilter === "INCOME" ? "ALL" : "INCOME")}
+          active={categoryFilter === "INCOME"}
+          label="Receitas do Período"
+          icon={<ArrowDownLeft className="size-4" aria-hidden="true" />}
+          value={
             <SensitiveValue>
               {formatPriceFromCents(totals.incomeCents, locale, currency)}
             </SensitiveValue>
-          </div>
-          <p className="mt-1 text-xs text-ink-muted">Entradas de serviços e vendas</p>
-        </button>
+          }
+          subtitle="Entradas de serviços e vendas"
+        />
 
-        <button type="button" onClick={() => setCategoryFilter(categoryFilter === "OUTFLOW" ? "ALL" : "OUTFLOW")} aria-pressed={categoryFilter === "OUTFLOW"} className="cursor-pointer rounded-2xl border border-rose-500/20 bg-rose-500/5 p-4 text-left shadow-xs hover:bg-rose-500/10">
-          <span className="text-xs font-semibold text-rose-600 dark:text-rose-400 uppercase tracking-wide">
-            Despesas Pagas
-          </span>
-          <div className="mt-2 text-2xl font-bold text-rose-600 dark:text-rose-400">
-            -
-            <SensitiveValue>
-              {formatPriceFromCents(totals.outflowCents, locale, currency)}
-            </SensitiveValue>
-          </div>
-          <p className="mt-1 text-xs text-ink-muted">Saídas operacionais liquidadas</p>
-        </button>
+        <KpiCard
+          variant="danger"
+          valueTone="danger"
+          onClick={() => setCategoryFilter(categoryFilter === "OUTFLOW" ? "ALL" : "OUTFLOW")}
+          active={categoryFilter === "OUTFLOW"}
+          label="Despesas Pagas"
+          icon={<ArrowUpRight className="size-4" aria-hidden="true" />}
+          value={
+            <>
+              -
+              <SensitiveValue>
+                {formatPriceFromCents(totals.outflowCents, locale, currency)}
+              </SensitiveValue>
+            </>
+          }
+          subtitle="Saídas operacionais liquidadas"
+        />
 
-        <button type="button" onClick={() => setCategoryFilter(categoryFilter === "DEDUCTION" ? "ALL" : "DEDUCTION")} aria-pressed={categoryFilter === "DEDUCTION"} className="cursor-pointer rounded-2xl border border-border-subtle bg-surface p-4 text-left shadow-xs hover:bg-subtle">
-          <span className="text-xs font-semibold text-ink-muted uppercase tracking-wide">
-            Descontos / Sangrias
-          </span>
-          <div className="mt-2 text-2xl font-bold text-ink">
+        <KpiCard
+          variant="neutral"
+          onClick={() => setCategoryFilter(categoryFilter === "DEDUCTION" ? "ALL" : "DEDUCTION")}
+          active={categoryFilter === "DEDUCTION"}
+          label="Descontos / Sangrias"
+          icon={<DollarSign className="size-4" aria-hidden="true" />}
+          value={
             <SensitiveValue>
               {formatPriceFromCents(totals.discountCents, locale, currency)}
             </SensitiveValue>
-          </div>
-          <p className="mt-1 text-xs text-ink-muted">Descontos e retiradas registradas</p>
-        </button>
+          }
+          subtitle="Descontos e retiradas registradas"
+        />
 
-        <button type="button" onClick={() => setCategoryFilter("ALL")} aria-pressed={categoryFilter === "ALL"} className="cursor-pointer rounded-2xl border border-border-subtle bg-surface p-4 text-left shadow-xs hover:bg-subtle">
-          <span className="text-xs font-semibold text-ink-muted uppercase tracking-wide">
-            Saldo Operacional Líquido
-          </span>
-          <div
-            className={`mt-2 text-2xl font-bold ${
-              totals.netPeriodCents >= 0
-                ? "text-emerald-600 dark:text-emerald-400"
-                : "text-rose-600 dark:text-rose-400"
-            }`}
-          >
+        <KpiCard
+          variant={totals.netPeriodCents >= 0 ? "accent" : "danger"}
+          valueTone={totals.netPeriodCents >= 0 ? "success" : "danger"}
+          onClick={() => setCategoryFilter("ALL")}
+          active={categoryFilter === "ALL"}
+          label="Saldo Operacional Líquido"
+          icon={<Wallet className="size-4" aria-hidden="true" />}
+          value={
             <SensitiveValue>
               {formatPriceFromCents(totals.netPeriodCents, locale, currency)}
             </SensitiveValue>
-          </div>
-          <p className="mt-1 text-xs text-ink-muted">Resultado financeiro do período</p>
-        </button>
+          }
+          subtitle="Resultado financeiro do período"
+        />
       </div>
 
       {/* Barra de Filtros */}

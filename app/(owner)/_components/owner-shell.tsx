@@ -1,10 +1,7 @@
 "use client";
 
 import { apiRequest } from "@/lib/api-client";
-import { displayCompanyRating, type OwnerAppearance } from "@/lib/company-settings";
-import { CompanyRating } from "@/components/ui/company-rating";
-import { useCompanySettings } from "@/lib/use-company-settings";
-import { useGooglePlace } from "@/lib/use-google-place";
+import type { OwnerAppearance } from "@/lib/company-settings";
 import {
   WHATSAPP_CONNECTION_UPDATED_EVENT,
   whatsappConnectionApi,
@@ -27,6 +24,8 @@ import {
   CalendarDays,
   ChartNoAxesCombined,
   ChevronDown,
+  ChevronsUpDown,
+  Crown,
   LogOut,
   Menu,
   Package,
@@ -53,7 +52,6 @@ import { useSession } from "@/components/ui/auth-guard";
 import { CompanyAvatar } from "@/components/ui/company-avatar";
 import { NotificationsBell } from "@/components/ui/notifications-bell";
 import { PlanUsagePopover } from "@/components/ui/plan-usage-popover";
-import { StatusDot } from "@/components/ui/status-badge";
 import { FloatingAssistantButton } from "@/components/ui/floating-assistant-button";
 import { PageMotion } from "@/components/ui/page-motion";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
@@ -62,15 +60,127 @@ import { gsap, MOTION, REDUCED_MOTION_QUERY, useGSAP } from "@/lib/motion";
 // Controla entrada única do shell (sidebar + header) por sessão
 let ownerShellAnimated = false;
 
-// Regra B4: item ativo da sidebar sem barra lateral — superfície elevada neutra + borda sutil + texto semibold + ícone no acento
-const sidebarActive =
-  "border border-[var(--border-strong)] bg-subtle text-ink font-semibold shadow-xs";
+// Item ativo da sidebar: superfície neutra levemente tingida pelo acento + indicador lateral discreto
+const sidebarActive = "sidebar-item-active text-ink font-medium";
 const sidebarInactive =
-  "border border-transparent text-[var(--ink-secondary)] hover:bg-subtle/70 hover:text-ink";
-// Subitem ativo: apenas texto principal + ponto de 6px no acento à esquerda, sem barra e sem fundo de tinta
-const sidebarSubActive = "text-ink font-semibold";
+  "text-[var(--ink-secondary)] hover:bg-subtle/60 hover:text-ink";
+// Subitem ativo: sem fundo duplo (somente barrinha vertical na cor de acento + destaque tipográfico)
+const sidebarSubActive = "bg-transparent text-ink font-semibold hover:bg-subtle/50";
 const sidebarSubInactive =
-  "text-[var(--ink-secondary)] hover:bg-subtle/70 hover:text-ink";
+  "text-[var(--ink-secondary)] hover:bg-subtle/50 hover:text-ink";
+
+const whatsappDotClasses = {
+  success: "bg-[var(--status-success)]",
+  warning: "bg-[var(--status-warning)]",
+  danger: "bg-[var(--status-danger)]",
+  neutral: "bg-ink-muted",
+} as const;
+
+/**
+ * Menu suspenso do perfil na área inferior da sidebar.
+ * Consolida identificação do usuário, acesso rápido às configurações e encerramento de sessão.
+ */
+function SidebarProfileMenu({
+  name,
+  email,
+  avatarUrl,
+  collapsed = false,
+  settingsHref,
+  settingsLabel,
+  logoutLabel,
+  onLogout,
+  onNavigate,
+}: {
+  name: string;
+  email: string;
+  avatarUrl?: string | null;
+  collapsed?: boolean;
+  settingsHref: string;
+  settingsLabel: string;
+  logoutLabel: string;
+  onLogout: () => void;
+  onNavigate?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger
+        title={collapsed ? `${name} (${email})` : undefined}
+        aria-label={name}
+        className={[
+          "group flex min-w-0 cursor-pointer items-center rounded-lg transition-colors duration-150 hover:bg-subtle/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+          collapsed ? "mx-auto size-9 justify-center p-0" : "h-9 flex-1 gap-2 px-2",
+        ].join(" ")}
+      >
+        {avatarUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={avatarUrl}
+            alt={name}
+            className="size-7 shrink-0 rounded-full border border-border-subtle object-cover"
+          />
+        ) : (
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border-subtle bg-accent-soft text-xs font-semibold text-[var(--accent-text,var(--accent-primary))]">
+            {getInitials(name)}
+          </span>
+        )}
+        {!collapsed && (
+          <>
+            <span className="min-w-0 flex-1 truncate text-left text-xs font-medium text-ink">
+              {name}
+            </span>
+            <ChevronsUpDown
+              className="size-3.5 shrink-0 text-ink-muted transition-colors group-hover:text-ink-secondary"
+              aria-hidden="true"
+            />
+          </>
+        )}
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner
+          side={collapsed ? "right" : "top"}
+          align={collapsed ? "end" : "start"}
+          sideOffset={8}
+          className="z-50"
+        >
+          <Popover.Popup className="owner-sidebar motion-base-popover w-56 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-1.5 text-[var(--ink-primary)] shadow-lg outline-none">
+            <div className="mb-1 border-b border-[var(--border-subtle)] px-2.5 py-2">
+              <p className="truncate text-xs font-semibold text-ink">{name}</p>
+              <p className="truncate text-xs text-ink-muted">{email}</p>
+            </div>
+            <div className="space-y-0.5">
+              <Link
+                href={settingsHref}
+                onClick={() => {
+                  setOpen(false);
+                  onNavigate?.();
+                }}
+                className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-secondary transition-colors duration-150 hover:bg-subtle/70 hover:text-ink"
+              >
+                <Settings className="size-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
+                <span className="truncate">{settingsLabel}</span>
+              </Link>
+              <div className="my-1 border-t border-[var(--border-subtle)]" />
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onNavigate?.();
+                  onLogout();
+                }}
+                className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-secondary transition-colors duration-150 hover:bg-[var(--status-danger-bg)] hover:text-[var(--status-danger)]"
+              >
+                <LogOut className="size-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">{logoutLabel}</span>
+              </button>
+            </div>
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
 
 function QuickCreateDropdown({
   product,
@@ -231,16 +341,6 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
   const { t, locale, setLocale } = useLocale();
   const { mode, palette, setMode, setPalette } = useTheme();
   const { session, logout } = useSession();
-  const { settings } = useCompanySettings(session.company.id);
-  const onSettingsPage = pathname === "/owner/settings";
-  const { place: googlePlace } = useGooglePlace(
-    session.company.id,
-    onSettingsPage ? null : settings.googlePlaceId,
-    { summary: true },
-  );
-  const companyRating = onSettingsPage
-    ? settings.rating
-    : displayCompanyRating(settings, googlePlace);
 
   useEffect(() => {
     applyDashboardTheme(mode, palette);
@@ -443,6 +543,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
         label: string;
         icon: typeof CalendarDays;
         badge?: number;
+        accent?: "gold";
       };
 
   const navSections: Array<{
@@ -478,8 +579,15 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
             { href: "/owner/clients/birthdays", label: product.birthdays },
             { href: "/owner/clients/returns", label: product.returns, badge: returnsDueCount },
             { href: "/owner/clients/loyalty", label: product.loyalty },
-            { href: "/owner/clube", label: product.club },
           ],
+        },
+        {
+          kind: "link",
+          key: "clube",
+          href: "/owner/clube",
+          label: product.club,
+          icon: Crown,
+          accent: "gold",
         },
       ],
     },
@@ -689,10 +797,9 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
       {/* ======================================================== */}
       {/* 1. TOPBAR GLOBAL DE LARGURA INTEIRA (W-FULL) */}
       {/* ======================================================== */}
-      {/* Alternativa Azul/Vermelho/Amarelo: bg-[linear-gradient(135deg,#1E40AF_0%,#DC2626_55%,#F59E0B_100%)] */}
       <header
         data-shell-header
-        className="sticky top-0 z-40 h-14 w-full border-b border-white/20 bg-[linear-gradient(135deg,#1D4ED8_0%,#DB2777_52%,#F97316_100%)] text-white"
+        className="sticky top-0 z-40 h-14 w-full border-b border-border-subtle bg-surface/95 text-ink backdrop-blur-md"
       >
         <div className="flex h-full items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4 lg:px-5">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -701,7 +808,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
               onClick={() => setMobileMenuOpen(true)}
               aria-label={product.openMenu}
               title={product.openMenu}
-              className="grid min-h-11 min-w-11 shrink-0 cursor-pointer place-items-center rounded-2xl border-0 ring-0 bg-slate-200 text-slate-950 shadow-sm hover:bg-slate-100 dark:bg-[#121317] dark:hover:bg-[#1C1E24] dark:text-white focus:outline-none focus-visible:ring-0 lg:hidden"
+              className="grid min-h-11 min-w-11 shrink-0 cursor-pointer place-items-center rounded-xl border border-border-subtle bg-subtle/70 text-ink transition-colors hover:border-border-strong hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:hidden"
             >
               <Menu className="size-4" aria-hidden="true" />
             </button>
@@ -709,31 +816,31 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
               <CompanyAvatar
                 url={session.company.avatarUrl}
                 name={session.company.companyName}
-                variant="on-gradient"
               />
-              <div className="hidden min-w-0 sm:block">
-                <p
-                  title={session.company.companyName}
-                  className="truncate text-sm font-semibold tracking-tight text-white"
-                >
-                  {session.company.companyName}
-                </p>
-                {companyRating && (
-                  <div className="-mt-0.5 text-white/95">
-                    <CompanyRating rating={companyRating} />
-                  </div>
-                )}
-              </div>
+              <p
+                title={session.company.companyName}
+                className="hidden min-w-0 truncate text-sm font-semibold tracking-tight text-ink sm:block"
+              >
+                {session.company.companyName}
+              </p>
             </div>
             <Link
               href="/owner/appointments"
               aria-current={isAgendaPage ? "page" : undefined}
               aria-label={product.agenda}
               title={product.agenda}
-              className="hidden h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-2xl border-0 ring-0 bg-slate-200 px-2.5 text-xs font-semibold text-slate-950 shadow-sm transition-[color,background-color] hover:bg-slate-100 dark:bg-[#121317] dark:hover:bg-[#1C1E24] dark:text-white focus:outline-none focus-visible:ring-0 lg:inline-flex"
+              className={[
+                "hidden h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:inline-flex",
+                isAgendaPage
+                  ? "border-[var(--accent-primary)]/35 bg-accent-soft text-accent"
+                  : "border-border-subtle bg-subtle/70 text-ink hover:border-border-strong hover:bg-subtle",
+              ].join(" ")}
             >
               <CalendarDays
-                className="h-3.5 w-3.5 shrink-0 text-slate-950 dark:text-white"
+                className={[
+                  "h-3.5 w-3.5 shrink-0",
+                  isAgendaPage ? "text-accent" : "text-ink-secondary",
+                ].join(" ")}
                 aria-hidden="true"
               />
               <span>{product.agenda}</span>
@@ -747,20 +854,18 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                     product={product}
                     compact
                     align="right"
-                    variant="on-gradient"
                   />
                 </span>
                 <span className="hidden sm:block">
                   <QuickCreateDropdown
                     product={product}
                     align="right"
-                    variant="on-gradient"
                     label={locale === "es" ? "Nuevo" : "Novo"}
                   />
                 </span>
               </>
             )}
-            <PlanUsagePopover variant="on-gradient" />
+            <PlanUsagePopover />
             <button
               type="button"
               onClick={() => setMode(mode === "dark" ? "light" : "dark")}
@@ -768,7 +873,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                 mode === "dark" ? "Ativar tema claro" : "Ativar tema escuro"
               }
               title={mode === "dark" ? "Claro" : "Escuro"}
-              className="grid min-h-11 min-w-11 cursor-pointer place-items-center rounded-2xl border-0 ring-0 bg-slate-200 text-slate-950 shadow-sm hover:bg-slate-100 dark:bg-[#121317] dark:hover:bg-[#1C1E24] dark:text-white focus:outline-none focus-visible:ring-0 sm:size-9 sm:min-h-9 sm:min-w-9"
+              className="grid min-h-11 min-w-11 cursor-pointer place-items-center rounded-xl border border-border-subtle bg-subtle/70 text-ink transition-colors hover:border-border-strong hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:size-9 sm:min-h-9 sm:min-w-9"
             >
               {mode === "dark" ? (
                 <Sun className="size-4" aria-hidden="true" />
@@ -776,7 +881,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                 <Moon className="size-4" aria-hidden="true" />
               )}
             </button>
-            <NotificationsBell variant="on-gradient" />
+            <NotificationsBell />
           </div>
         </div>
       </header>
@@ -803,22 +908,27 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
               </button>
             </div>
 
-            {/* Bloco 1: Assistente + WhatsApp */}
-            <div className="grid grid-cols-2 gap-2 border-b border-[var(--border-subtle)] p-4">
+            {/* Bloco 1: Assistente + WhatsApp compactos e sem truncamento */}
+            <div className="grid grid-cols-2 gap-1.5 border-b border-[var(--border-subtle)] px-3 py-3">
               <Link
                 href="/owner/copiloto"
                 onClick={() => setMobileMenuOpen(false)}
                 aria-current={copilotoActive ? "page" : undefined}
-                className={`flex min-h-11 min-w-0 items-center gap-2 rounded-lg border p-2 text-xs font-semibold transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                className={`relative flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                   copilotoActive
-                    ? "border-[var(--border-strong)] bg-subtle text-ink shadow-xs"
-                    : "border-[var(--border-subtle)] bg-surface text-ink hover:bg-subtle/70"
+                    ? "sidebar-item-active text-ink font-semibold ring-1 ring-inset ring-[var(--border-subtle)]"
+                    : "bg-subtle/50 text-ink-secondary hover:bg-subtle hover:text-ink"
                 }`}
               >
-                <span className="grid size-7 shrink-0 place-items-center rounded-md border border-border-subtle bg-subtle text-accent">
-                  <Sparkles className="size-4" aria-hidden="true" />
-                </span>
-                <span className="min-w-0 flex-1 truncate">{navLabels.assistant}</span>
+                <Sparkles
+                  className={`size-4 shrink-0 ${
+                    copilotoActive
+                      ? "text-[var(--accent-text,var(--accent-primary))]"
+                      : "text-accent"
+                  }`}
+                  aria-hidden="true"
+                />
+                <span className="whitespace-nowrap">{navLabels.assistant}</span>
               </Link>
 
               <Link
@@ -826,66 +936,87 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                 onClick={() => setMobileMenuOpen(false)}
                 aria-current={inboxActive ? "page" : undefined}
                 title={`WhatsApp: ${whatsappConnected ? "Conectado" : whatsappStatus}`}
-                className={`flex min-h-11 min-w-0 items-center gap-2 rounded-lg border p-2 text-xs font-semibold transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                className={`relative flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                   inboxActive || whatsappSettingsActive
-                    ? "border-[var(--border-strong)] bg-subtle text-ink shadow-xs"
-                    : "border-[var(--border-subtle)] bg-surface text-ink hover:bg-subtle/70"
+                    ? "sidebar-item-active text-ink font-semibold ring-1 ring-inset ring-[var(--border-subtle)]"
+                    : "bg-subtle/50 text-ink-secondary hover:bg-subtle hover:text-ink"
                 }`}
               >
-                <span className="relative grid size-7 shrink-0 place-items-center rounded-md border border-border-subtle bg-subtle">
-                  <WhatsAppIcon color="#25D366" className="size-4" />
-                  {whatsappUnreadCount > 0 && (
-                    <span className="absolute -top-1.5 -right-1.5 inline-flex min-w-[16px] h-[16px] items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold leading-none text-accent-ink tabular-nums shadow-xs">
-                      {whatsappUnreadCount > 99 ? "99+" : whatsappUnreadCount}
-                    </span>
-                  )}
+                <span className="relative inline-flex shrink-0 items-center justify-center">
+                  <WhatsAppIcon className="size-4 text-[var(--status-success)]" />
+                  <span
+                    aria-hidden="true"
+                    className={`absolute -right-0.5 -bottom-0.5 size-2 rounded-full ring-2 ring-surface ${whatsappDotClasses[whatsappTone]}`}
+                  />
+                  <span className="sr-only">
+                    {whatsappConnected ? "Conectado" : whatsappStatus}
+                  </span>
                 </span>
-                <span className="min-w-0 flex-1 truncate">WhatsApp</span>
-                <StatusDot
-                  tone={whatsappTone}
-                  label={whatsappConnected ? "Conectado" : whatsappStatus}
-                  labelHidden
-                  className="shrink-0"
-                />
+                <span className="whitespace-nowrap">WhatsApp</span>
+                {whatsappUnreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-semibold leading-none text-accent-ink tabular-nums ring-2 ring-surface">
+                    {whatsappUnreadCount > 99 ? "99+" : whatsappUnreadCount}
+                  </span>
+                )}
               </Link>
             </div>
 
             {/* Bloco 2: Navegação por setores no Drawer Mobile */}
-            <nav className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+            <nav className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-3 py-3">
               {navSections.map((section, sectionIdx) => (
                 <div
                   key={section.key}
                   className={
                     sectionIdx > 0
-                      ? "space-y-2 border-t border-[var(--border-subtle)] pt-4"
-                      : "space-y-2"
+                      ? "space-y-1.5 border-t border-[var(--border-subtle)] pt-3.5"
+                      : "space-y-1.5"
                   }
                 >
-                  <p className="px-3 text-[10px] font-semibold uppercase tracking-wider text-ink-secondary">
+                  <p className="sidebar-section-label px-2.5">
                     {section.label}
                   </p>
-                  <div className="space-y-1.5">
+                  <div className="space-y-0.5">
                     {section.entries.map((entry) => {
                       const Icon = entry.icon;
                       if (entry.kind === "link") {
                         const active = isActive(entry.href);
+                        const isGold = entry.accent === "gold";
                         return (
                           <Link
                             key={entry.key}
                             href={entry.href}
                             onClick={() => setMobileMenuOpen(false)}
                             aria-current={active ? "page" : undefined}
-                            className={`flex min-h-10 items-center gap-2.5 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-[color,background-color,transform] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                              active ? sidebarActive : sidebarInactive
+                            data-active={active ? "true" : undefined}
+                            className={`group relative flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                              isGold
+                                ? active
+                                  ? "sidebar-club-item text-ink font-medium"
+                                  : "sidebar-club-item text-[var(--ink-secondary)] hover:text-ink"
+                                : active
+                                  ? sidebarActive
+                                  : sidebarInactive
                             }`}
                           >
+                            {active && (
+                              <span
+                                aria-hidden="true"
+                                className={`pointer-events-none absolute left-0 top-2 bottom-2 w-[2.5px] rounded-r-full ${
+                                  isGold ? "bg-[var(--status-warning)]" : "bg-accent"
+                                }`}
+                              />
+                            )}
                             <Icon
-                              className={`h-4 w-4 shrink-0 ${
-                                active ? "text-accent" : "text-ink-secondary"
+                              className={`h-4 w-4 shrink-0 transition-colors ${
+                                isGold
+                                  ? "text-[var(--status-warning)]"
+                                  : active
+                                    ? "text-[var(--accent-text,var(--accent-primary))]"
+                                    : "text-ink-muted group-hover:text-ink-secondary"
                               }`}
                               aria-hidden="true"
                             />
-                            <span className="min-w-0 flex-1 text-left">
+                            <span className="min-w-0 flex-1 truncate text-left">
                               {entry.label}
                             </span>
                           </Link>
@@ -907,13 +1038,27 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                               )
                             }
                             aria-expanded={expanded}
-                            className={`flex min-h-10 w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-[color,background-color,transform] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                              isSelected ? sidebarActive : sidebarInactive
+                            className={`group relative flex min-h-10 w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                              isSelected
+                                ? sidebarActive
+                                : expanded
+                                  ? "bg-subtle/45 text-ink"
+                                  : sidebarInactive
                             }`}
                           >
+                            {isSelected && (
+                              <span
+                                aria-hidden="true"
+                                className="pointer-events-none absolute left-0 top-2 bottom-2 w-[2.5px] rounded-r-full bg-accent"
+                              />
+                            )}
                             <Icon
-                              className={`h-4 w-4 shrink-0 ${
-                                isSelected ? "text-accent" : "text-ink-secondary"
+                              className={`h-4 w-4 shrink-0 transition-colors ${
+                                isSelected
+                                  ? "text-[var(--accent-text,var(--accent-primary))]"
+                                  : expanded
+                                    ? "text-ink-secondary"
+                                    : "text-ink-muted group-hover:text-ink-secondary"
                               }`}
                               aria-hidden="true"
                             />
@@ -929,7 +1074,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                           </button>
                           <div className="motion-accordion" data-open={expanded} aria-hidden={!expanded}>
                             <div>
-                              <div className="ml-4 mt-1 space-y-0.5 border-l border-[var(--border-subtle)] py-1 pl-3">
+                              <div className="ml-[17px] mt-0.5 space-y-0.5 border-l border-[var(--border-subtle)] py-0.5 pl-2.5">
                                 {entry.items.map((item, index) => {
                                   const itemActive = Boolean(
                                     item.href && isActive(item.href),
@@ -941,22 +1086,22 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                                       tabIndex={expanded ? undefined : -1}
                                       onClick={() => setMobileMenuOpen(false)}
                                       aria-current={itemActive ? "page" : undefined}
-                                      className={`flex min-h-9 items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                                      className={`relative flex min-h-9 items-center gap-2 rounded-md px-2 py-1.5 text-[12.5px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                                         itemActive ? sidebarSubActive : sidebarSubInactive
                                       }`}
                                     >
                                       {itemActive && (
                                         <span
                                           aria-hidden="true"
-                                          className="size-1.5 shrink-0 rounded-full bg-accent"
+                                          className="pointer-events-none absolute -left-[11px] top-1.5 bottom-1.5 w-[2px] rounded-full bg-accent"
                                         />
                                       )}
-                                      <span>{item.label}</span>
+                                      <span className="truncate flex-1">{item.label}</span>
                                     </Link>
                                   ) : (
                                     <span
                                       key={`${entry.key}-${item.label}-${index}`}
-                                      className="flex min-h-9 items-center justify-between gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-muted"
+                                      className="flex min-h-9 items-center justify-between gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium text-ink-muted"
                                     >
                                       <span>{item.label}</span>
                                       <span className="shrink-0 text-xs opacity-75">
@@ -976,37 +1121,19 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
               ))}
             </nav>
 
-            <div className="shrink-0 space-y-2 border-t border-[var(--border-subtle)] p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-              <Link
-                href="/owner/settings"
-                onClick={() => setMobileMenuOpen(false)}
-                title={`${session.name} (${session.email})`}
-                className="flex min-h-12 min-w-0 items-center gap-2.5 rounded-lg border border-transparent bg-subtle/60 px-3 py-2 transition-[color,background-color] hover:bg-subtle cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              >
-                {session.avatarUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={session.avatarUrl}
-                    alt={session.name}
-                    className="size-8 shrink-0 rounded-full border border-border-subtle object-cover"
-                  />
-                ) : (
-                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full border border-border-subtle bg-subtle text-xs font-semibold text-ink">
-                    {getInitials(session.name)}
-                  </span>
-                )}
-                <p className="min-w-0 flex-1 truncate text-xs font-semibold text-ink">
-                  {session.name}
-                </p>
-              </Link>
-              <button
-                type="button"
-                onClick={logout}
-                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-subtle/60 text-xs font-semibold text-[var(--ink-secondary)] transition-[color,background-color] hover:bg-subtle hover:text-ink cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              >
-                <LogOut className="size-4 shrink-0" aria-hidden="true" />
-                <span>{t.common.logout}</span>
-              </button>
+            <div className="shrink-0 border-t border-[var(--border-subtle)] p-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+              <div className="flex items-center">
+                <SidebarProfileMenu
+                  name={session.name}
+                  email={session.email}
+                  avatarUrl={session.avatarUrl}
+                  settingsHref="/owner/settings"
+                  settingsLabel={product.settings}
+                  logoutLabel={t.common.logout}
+                  onLogout={logout}
+                  onNavigate={() => setMobileMenuOpen(false)}
+                />
+              </div>
             </div>
           </aside>
         </div>
@@ -1027,101 +1154,77 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
           }}
           className="owner-sidebar hidden overflow-hidden border-r border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-primary)] lg:fixed lg:top-14 lg:bottom-0 lg:z-30 lg:flex lg:flex-col [&_a]:cursor-pointer [&_button]:cursor-pointer"
         >
-          {/* Bloco 1: Assistente + WhatsApp lado a lado quando expandida */}
-          <div className={`border-b border-[var(--border-subtle)] p-2 ${collapsed ? "space-y-1.5" : "grid grid-cols-2 gap-1.5"}`}>
+          {/* Bloco 1: Assistente + WhatsApp lado a lado, compactos e sem truncamento */}
+          <div className={`border-b border-[var(--border-subtle)] p-2.5 ${collapsed ? "space-y-1.5" : "grid grid-cols-2 gap-1.5"}`}>
             <Link
               href="/owner/copiloto"
               onClick={() => setFlyout(null)}
               aria-current={copilotoActive ? "page" : undefined}
               title={navLabels.assistant}
               aria-label={navLabels.assistant}
-              className={`flex items-center rounded-lg border text-xs font-semibold transition-[color,background-color] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                collapsed
-                  ? "mx-auto size-10 justify-center p-0"
-                  : "h-10 min-w-0 gap-1.5 px-2"
+              className={`relative flex items-center justify-center rounded-lg text-xs font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                collapsed ? "mx-auto size-9 p-0" : "h-9 min-w-0 gap-1.5 px-2"
               } ${
                 copilotoActive
-                  ? "border-[var(--border-strong)] bg-subtle text-ink shadow-xs"
-                  : "border-[var(--border-subtle)] bg-surface text-ink hover:bg-subtle/70"
+                  ? "sidebar-item-active text-ink font-semibold ring-1 ring-inset ring-[var(--border-subtle)]"
+                  : "bg-subtle/45 text-ink-secondary hover:bg-subtle hover:text-ink"
               }`}
             >
-              <span
-                className={`grid shrink-0 place-items-center rounded-md text-accent ${
-                  collapsed
-                    ? "size-8 bg-subtle"
-                    : "size-6 border border-border-subtle bg-subtle"
+              <Sparkles
+                className={`size-4 shrink-0 ${
+                  copilotoActive
+                    ? "text-[var(--accent-text,var(--accent-primary))]"
+                    : "text-accent"
                 }`}
-              >
-                <Sparkles className={collapsed ? "size-4" : "size-3.5"} aria-hidden="true" />
-              </span>
+                aria-hidden="true"
+              />
               {!collapsed && (
-                <span className="min-w-0 flex-1 truncate">{navLabels.assistant}</span>
+                <span className="whitespace-nowrap">{navLabels.assistant}</span>
               )}
             </Link>
 
-            {/* WhatsApp na sidebar: card compacto lado a lado com status e badge numérica */}
-            {collapsed ? (
-              <Link
-                href="/owner/whatsapp"
-                title={`WhatsApp: ${whatsappConnected ? "Conectado" : whatsappStatus}${whatsappUnreadCount > 0 ? ` (${whatsappUnreadCount} não lidas)` : ""}`}
-                aria-label={`WhatsApp: ${whatsappConnected ? "Conectado" : whatsappStatus}`}
-                onClick={() => setFlyout(null)}
-                className={`relative mx-auto flex size-10 cursor-pointer items-center justify-center rounded-lg border transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                  inboxActive || whatsappSettingsActive
-                    ? sidebarActive
-                    : sidebarInactive
-                }`}
-              >
-                <span className="relative grid size-7 place-items-center">
-                  <WhatsAppIcon color="#25D366" className="size-4" />
-                  {whatsappUnreadCount > 0 && (
-                    <span className="absolute -top-1.5 -right-1.5 inline-flex min-w-[16px] h-[16px] items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold leading-none text-accent-ink tabular-nums shadow-xs">
-                      {whatsappUnreadCount > 99 ? "99+" : whatsappUnreadCount}
-                    </span>
-                  )}
-                </span>
-                <StatusDot
-                  tone={whatsappTone}
-                  label={`WhatsApp ${whatsappConnected ? "Conectado" : whatsappStatus}`}
-                  labelHidden
-                  className="absolute right-1 bottom-1"
+            {/* WhatsApp: texto completo sem truncar, status integrado no ícone e badge discreta */}
+            <Link
+              href="/owner/whatsapp"
+              onClick={() => setFlyout(null)}
+              aria-current={inboxActive ? "page" : undefined}
+              title={
+                collapsed
+                  ? `WhatsApp: ${whatsappConnected ? "Conectado" : whatsappStatus}${whatsappUnreadCount > 0 ? ` (${whatsappUnreadCount})` : ""}`
+                  : `WhatsApp (${whatsappConnected ? "Conectado" : whatsappStatus})`
+              }
+              aria-label={`WhatsApp: ${whatsappConnected ? "Conectado" : whatsappStatus}`}
+              className={`relative flex items-center justify-center rounded-lg text-xs font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                collapsed ? "mx-auto size-9 p-0" : "h-9 min-w-0 gap-1.5 px-2"
+              } ${
+                inboxActive || whatsappSettingsActive
+                  ? "sidebar-item-active text-ink font-semibold ring-1 ring-inset ring-[var(--border-subtle)]"
+                  : "bg-subtle/45 text-ink-secondary hover:bg-subtle hover:text-ink"
+              }`}
+            >
+              <span className="relative inline-flex shrink-0 items-center justify-center">
+                <WhatsAppIcon className="size-4 text-[var(--status-success)]" />
+                <span
+                  aria-hidden="true"
+                  className={`absolute -right-0.5 -bottom-0.5 size-2 rounded-full ring-2 ring-surface ${whatsappDotClasses[whatsappTone]}`}
                 />
-              </Link>
-            ) : (
-              <Link
-                href="/owner/whatsapp"
-                onClick={() => setFlyout(null)}
-                aria-current={inboxActive ? "page" : undefined}
-                title={`Abrir Inbox do WhatsApp (${whatsappConnected ? "Conectado" : whatsappStatus})`}
-                className={`flex h-10 min-w-0 items-center gap-1.5 rounded-lg border px-2 text-xs font-semibold transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                  inboxActive || whatsappSettingsActive
-                    ? "border-[var(--border-strong)] bg-subtle text-ink shadow-xs"
-                    : "border-[var(--border-subtle)] bg-surface text-ink hover:bg-subtle/70"
-                }`}
-              >
-                <span className="relative grid size-6 shrink-0 place-items-center rounded-md border border-border-subtle bg-subtle">
-                  <WhatsAppIcon color="#25D366" className="size-3.5" />
-                  {whatsappUnreadCount > 0 && (
-                    <span className="absolute -top-1.5 -right-1.5 inline-flex min-w-[16px] h-[16px] items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold leading-none text-accent-ink tabular-nums shadow-xs">
-                      {whatsappUnreadCount > 99 ? "99+" : whatsappUnreadCount}
-                    </span>
-                  )}
+                <span className="sr-only">
+                  {whatsappConnected ? "Conectado" : whatsappStatus}
                 </span>
-                <span className="min-w-0 flex-1 truncate">WhatsApp</span>
-                <StatusDot
-                  tone={whatsappTone}
-                  label={whatsappConnected ? "Conectado" : whatsappStatus}
-                  labelHidden
-                  className="shrink-0"
-                />
-              </Link>
-            )}
+              </span>
+              {!collapsed && <span className="whitespace-nowrap">WhatsApp</span>}
+              {whatsappUnreadCount > 0 && (
+                <span className="absolute -top-1 -right-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-semibold leading-none text-accent-ink tabular-nums ring-2 ring-surface">
+                  {whatsappUnreadCount > 99 ? "99+" : whatsappUnreadCount}
+                </span>
+              )}
+            </Link>
           </div>
 
-          {/* Bloco 2: Navegação compacta por setores (itens 36px, ícones 16px, gap 2px, rótulos 12px) */}
+          {/* Bloco 2: Navegação compacta por setores com hierarquia refinada */}
           <nav
             aria-label="Navegação do proprietário"
-            className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-2 py-2 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+            className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-2 py-2.5 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
           >
             {navSections.map((section, sectionIdx) => (
               <div
@@ -1129,13 +1232,13 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                 className={
                   sectionIdx > 0
                     ? collapsed
-                      ? "mt-2 border-t border-[var(--border-subtle)] pt-2"
-                      : "mt-3"
+                      ? "mt-2.5 border-t border-[var(--border-subtle)] pt-2.5"
+                      : "mt-3.5"
                     : ""
                 }
               >
                 {!collapsed && (
-                  <p className="mb-1 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-ink-secondary">
+                  <p className="sidebar-section-label mb-1 px-2.5">
                     {section.label}
                   </p>
                 )}
@@ -1146,6 +1249,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
 
                     if (entry.kind === "link") {
                       const active = isActive(entry.href);
+                      const isGold = entry.accent === "gold";
                       return (
                         <Link
                           key={entry.key}
@@ -1154,19 +1258,42 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                           aria-current={active ? "page" : undefined}
                           title={collapsed ? entry.label : undefined}
                           aria-label={collapsed ? entry.label : undefined}
-                          className={`flex items-center rounded-lg text-[13px] font-medium transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                          data-active={active ? "true" : undefined}
+                          className={`group relative flex items-center rounded-lg text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                             collapsed
                               ? "mx-auto size-9 justify-center"
                               : "gap-2 px-2.5 py-1.5"
-                          } ${active ? sidebarActive : sidebarInactive}`}
+                          } ${
+                            isGold
+                              ? active
+                                ? "sidebar-club-item text-ink font-medium"
+                                : "sidebar-club-item text-[var(--ink-secondary)] hover:text-ink"
+                              : active
+                                ? sidebarActive
+                                : sidebarInactive
+                          }`}
                         >
+                          {active && !collapsed && (
+                            <span
+                              aria-hidden="true"
+                              className={`pointer-events-none absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-r-full ${
+                                isGold ? "bg-[var(--status-warning)]" : "bg-accent"
+                              }`}
+                            />
+                          )}
                           <Icon
-                            className={`h-4 w-4 shrink-0 ${
-                              active ? "text-accent" : "text-ink-secondary"
+                            className={`h-4 w-4 shrink-0 transition-colors ${
+                              isGold
+                                ? "text-[var(--status-warning)]"
+                                : active
+                                  ? "text-[var(--accent-text,var(--accent-primary))]"
+                                  : "text-ink-muted group-hover:text-ink-secondary"
                             }`}
                             aria-hidden="true"
                           />
-                          {!collapsed && <span className="whitespace-nowrap">{entry.label}</span>}
+                          {!collapsed && (
+                            <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+                          )}
                         </Link>
                       );
                     }
@@ -1187,14 +1314,17 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                           href={item.href}
                           onClick={() => setFlyout(null)}
                           aria-current={itemActive ? "page" : undefined}
-                          className={`flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[12.5px] font-medium transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                          className={`relative flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-[12.5px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                             itemActive ? sidebarSubActive : sidebarSubInactive
                           }`}
                         >
                           {itemActive && (
                             <span
                               aria-hidden="true"
-                              className="size-1.5 shrink-0 rounded-full bg-accent"
+                              className={[
+                                "pointer-events-none absolute top-1.5 bottom-1.5 w-[2px] rounded-full bg-accent",
+                                collapsed ? "left-0" : "-left-[11px]",
+                              ].join(" ")}
                             />
                           )}
                           <span className="truncate flex-1">{item.label}</span>
@@ -1235,20 +1365,22 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                           <Popover.Trigger
                             aria-label={entry.label}
                             title={entry.label}
-                            className={`relative mx-auto flex size-9 cursor-pointer items-center justify-center rounded-lg transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                            className={`group relative mx-auto flex size-9 cursor-pointer items-center justify-center rounded-lg transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                               isSelected || flyoutOpen
                                 ? sidebarActive
                                 : sidebarInactive
                             }`}
                           >
                             <Icon
-                              className={`h-4 w-4 shrink-0 ${
-                                isSelected ? "text-accent" : "text-ink-secondary"
+                              className={`h-4 w-4 shrink-0 transition-colors ${
+                                isSelected
+                                  ? "text-[var(--accent-text,var(--accent-primary))]"
+                                  : "text-ink-muted group-hover:text-ink-secondary"
                               }`}
                               aria-hidden="true"
                             />
                             {entry.badge !== undefined && entry.badge > 0 && (
-                              <span className="absolute -top-1 -right-1 inline-flex min-w-[16px] h-[16px] items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold leading-none text-accent-ink tabular-nums shadow-xs">
+                              <span className="absolute -top-1 -right-1 inline-flex min-w-[16px] h-[16px] items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold leading-none text-accent-ink tabular-nums ring-2 ring-surface">
                                 {entry.badge > 99 ? "99+" : entry.badge}
                               </span>
                             )}
@@ -1261,7 +1393,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                               className="z-50"
                             >
                               <Popover.Popup className="owner-sidebar motion-base-popover max-h-[var(--available-height)] w-60 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-2 text-[var(--ink-primary)] shadow-lg outline-none">
-                                <Popover.Title className="px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+                                <Popover.Title className="sidebar-section-label px-2 py-1.5">
                                   {entry.label}
                                 </Popover.Title>
                                 <div className="space-y-0.5">{items}</div>
@@ -1282,13 +1414,27 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                               prev === entry.key ? (entry.key === "settings" && settingsRoute ? "settings-collapsed" : null) : entry.key,
                             )
                           }
-                          className={`flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition-[color,background-color,transform] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                            isSelected ? sidebarActive : sidebarInactive
+                          className={`group relative flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                            isSelected
+                              ? sidebarActive
+                              : expanded
+                                ? "bg-subtle/45 text-ink"
+                                : sidebarInactive
                           }`}
                         >
+                          {isSelected && (
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-r-full bg-accent"
+                            />
+                          )}
                           <Icon
-                            className={`h-4 w-4 shrink-0 ${
-                              isSelected ? "text-accent" : "text-ink-secondary"
+                            className={`h-4 w-4 shrink-0 transition-colors ${
+                              isSelected
+                                ? "text-[var(--accent-text,var(--accent-primary))]"
+                                : expanded
+                                  ? "text-ink-secondary"
+                                  : "text-ink-muted group-hover:text-ink-secondary"
                             }`}
                             aria-hidden="true"
                           />
@@ -1309,7 +1455,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                         </button>
                         <div className="motion-accordion" data-open={expanded} aria-hidden={!expanded}>
                           <div>
-                            <div className="ml-4 mt-0.5 space-y-0.5 border-l border-[var(--border-subtle)] py-0.5 pl-2.5">
+                            <div className="ml-[17px] mt-0.5 space-y-0.5 border-l border-[var(--border-subtle)] py-0.5 pl-2.5">
                               {expanded ? items : null}
                             </div>
                           </div>
@@ -1322,97 +1468,60 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
             ))}
           </nav>
 
-          {/* Rodapé compacto: Recolher (32px), Usuário (40px, avatar 28px) e Sair (36px); em altura < 900px usa máx. 2 linhas */}
-          <div className="space-y-1.5 border-t border-[var(--border-subtle)] p-2">
-            <div className={collapsed ? "space-y-1.5" : "flex flex-col gap-1.5 [@media(max-height:899px)]:flex-row"}>
-              <button
-                type="button"
-                onClick={() => {
-                  setFlyout(null);
-                  toggle();
-                }}
-                aria-label={
-                  collapsed ? t.common.expandSidebar : t.common.collapseSidebar
-                }
-                title={
-                  collapsed ? t.common.expandSidebar : t.common.collapseSidebar
-                }
-                className={[
-                  "flex items-center rounded-lg text-xs font-medium text-ink-secondary transition-[color,background-color] hover:bg-subtle hover:text-ink cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-                  collapsed
-                    ? "mx-auto size-10 justify-center px-0"
-                    : "h-8 w-full gap-2 px-2.5 [@media(max-height:899px)]:flex-1",
-                ].join(" ")}
-              >
-                {collapsed ? (
-                  <PanelLeftOpen className="size-4 shrink-0" aria-hidden="true" />
-                ) : (
-                  <PanelLeftClose className="size-4 shrink-0" aria-hidden="true" />
-                )}
-                {!collapsed && (
-                  <span className="truncate">
-                    {locale === "es" ? "Contraer menú" : "Recolher menu"}
-                  </span>
-                )}
-              </button>
-
-              {!collapsed && (
+          {/* Rodapé compacto: menu suspenso do perfil (com Sair integrado) + botão de recolher na mesma linha */}
+          <div className="border-t border-[var(--border-subtle)] p-2">
+            {collapsed ? (
+              <div className="flex flex-col items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={logout}
-                  aria-label={t.common.logout}
-                  className="hidden h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-subtle/60 px-2.5 text-xs font-semibold text-[var(--ink-secondary)] transition-[color,background-color] hover:bg-subtle hover:text-ink cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [@media(max-height:899px)]:inline-flex"
+                  onClick={() => {
+                    setFlyout(null);
+                    toggle();
+                  }}
+                  aria-label={t.common.expandSidebar}
+                  title={t.common.expandSidebar}
+                  className="grid size-9 cursor-pointer place-items-center rounded-lg text-ink-muted transition-colors duration-150 hover:bg-subtle/70 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
-                  <LogOut className="size-4 shrink-0" aria-hidden="true" />
-                  <span>{t.common.logout}</span>
+                  <PanelLeftOpen className="size-4 shrink-0" aria-hidden="true" />
                 </button>
-              )}
-            </div>
-
-            <Link
-              href="/owner/settings"
-              title={`${session.name} (${session.email})`}
-              className={[
-                "flex min-w-0 items-center rounded-lg bg-subtle/60 transition-[color,background-color] hover:bg-subtle cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-                collapsed
-                  ? "mx-auto size-10 justify-center p-0"
-                  : "h-10 gap-2 px-2.5",
-              ].join(" ")}
-            >
-              {session.avatarUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={session.avatarUrl}
-                  alt={session.name}
-                  className="size-7 shrink-0 rounded-full border border-border-subtle object-cover"
+                <SidebarProfileMenu
+                  name={session.name}
+                  email={session.email}
+                  avatarUrl={session.avatarUrl}
+                  collapsed
+                  settingsHref="/owner/settings"
+                  settingsLabel={product.settings}
+                  logoutLabel={t.common.logout}
+                  onLogout={logout}
+                  onNavigate={() => setFlyout(null)}
                 />
-              ) : (
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border-subtle bg-subtle text-xs font-semibold text-ink">
-                  {getInitials(session.name)}
-                </span>
-              )}
-              {!collapsed && (
-                <p className="min-w-0 flex-1 truncate text-xs font-semibold text-ink">
-                  {session.name}
-                </p>
-              )}
-            </Link>
-
-            <button
-              type="button"
-              onClick={logout}
-              aria-label={t.common.logout}
-              title={collapsed ? t.common.logout : undefined}
-              className={[
-                "flex items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-subtle/60 text-xs font-semibold text-[var(--ink-secondary)] transition-[color,background-color] hover:bg-subtle hover:text-ink cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-                collapsed
-                  ? "mx-auto size-10 px-0"
-                  : "h-9 w-full gap-2 px-3 [@media(max-height:899px)]:hidden",
-              ].join(" ")}
-            >
-              <LogOut className="size-4 shrink-0" aria-hidden="true" />
-              {!collapsed && <span>{t.common.logout}</span>}
-            </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1">
+                <SidebarProfileMenu
+                  name={session.name}
+                  email={session.email}
+                  avatarUrl={session.avatarUrl}
+                  settingsHref="/owner/settings"
+                  settingsLabel={product.settings}
+                  logoutLabel={t.common.logout}
+                  onLogout={logout}
+                  onNavigate={() => setFlyout(null)}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFlyout(null);
+                    toggle();
+                  }}
+                  aria-label={t.common.collapseSidebar}
+                  title={t.common.collapseSidebar}
+                  className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-ink-muted transition-colors duration-150 hover:bg-subtle/70 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                >
+                  <PanelLeftClose className="size-4 shrink-0" aria-hidden="true" />
+                </button>
+              </div>
+            )}
           </div>
         </motion.aside>
 

@@ -24,6 +24,7 @@ import { useLocale } from "@/lib/i18n/locale-context";
 import { useSession } from "@/components/ui/auth-guard";
 import { AgendaDialog } from "@/components/ui/agenda-controls";
 import { Button } from "@/components/ui/button";
+import { KpiCard } from "@/components/ui/kpi-card";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 import { loyaltyApi } from "@/lib/loyalty-api";
 import { useClients } from "@/lib/use-clients";
@@ -203,34 +204,32 @@ export default function LoyaltyProgramPage() {
       </div>
 
       {/* 3 KPIs */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-accent/20 bg-accent/5 p-5 shadow-xs">
-          <span className="text-xs font-semibold text-accent uppercase tracking-wide">
-            Programa Ativo
-          </span>
-          <div className="mt-2 text-xl font-bold text-ink truncate">{program.name}</div>
-          <p className="mt-1 text-xs text-ink-muted">
-            Meta: {program.pointsRequired} pontos = {program.rewardDescription}
-          </p>
-        </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <KpiCard
+          variant="accent"
+          label="Programa Ativo"
+          icon={<Award className="size-4" aria-hidden="true" />}
+          valueClassName="truncate text-xl"
+          value={program.name}
+          subtitle={`Meta: ${program.pointsRequired} pontos = ${program.rewardDescription}`}
+        />
 
-        <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
-          <span className="text-xs font-semibold text-ink-muted uppercase tracking-wide">
-            Clientes Pontuando
-          </span>
-          <div className="mt-2 text-3xl font-bold text-ink">{kpis.accumulatingCount}</div>
-          <p className="mt-1 text-xs text-ink-muted">Clientes com saldo positivo na cartela</p>
-        </div>
+        <KpiCard
+          variant="neutral"
+          label="Clientes Pontuando"
+          icon={<Users className="size-4" aria-hidden="true" />}
+          value={kpis.accumulatingCount}
+          subtitle="Clientes com saldo positivo na cartela"
+        />
 
-        <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-5 shadow-xs">
-          <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wide">
-            Prêmios Resgatados
-          </span>
-          <div className="mt-2 text-3xl font-bold text-emerald-600 dark:text-emerald-400">
-            {kpis.totalRedeemedCount}
-          </div>
-          <p className="mt-1 text-xs text-ink-muted">Recompensas entregues no histórico</p>
-        </div>
+        <KpiCard
+          variant="success"
+          valueTone="success"
+          label="Prêmios Resgatados"
+          icon={<Gift className="size-4" aria-hidden="true" />}
+          value={kpis.totalRedeemedCount}
+          subtitle="Recompensas entregues no histórico"
+        />
       </div>
 
       {/* Abas */}

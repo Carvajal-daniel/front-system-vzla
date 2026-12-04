@@ -20,6 +20,7 @@ import { ApiError, apiRequest } from "@/lib/api-client";
 import { formatPriceFromCents } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { useSession } from "@/components/ui/auth-guard";
+import { KpiCard } from "@/components/ui/kpi-card";
 import { SensitiveValue } from "@/components/ui/sensitive-value";
 
 interface ExpenseCategoryRankingItem {
@@ -249,78 +250,79 @@ export default function ExpensesAiReportPage() {
       <p className="text-xs text-ink-muted">Período: {periodLabel}</p>
 
       {/* Cards de resumo de saídas */}
-      <section className="grid grid-cols-1 gap-4 md:grid-cols-3" aria-label="Resumo de saídas">
-        <article className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
-          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-ink-muted">
-            <span>Total de saídas no período</span>
-            <Wallet size={16} className="text-ink-secondary" />
-          </div>
-          <div className="mt-2 text-2xl font-bold tabular-nums text-ink">
-            {loading ? (
+      <section className="grid grid-cols-1 gap-3 md:grid-cols-3" aria-label="Resumo de saídas">
+        <KpiCard
+          variant="danger"
+          label="Total de saídas no período"
+          icon={<Wallet className="size-4" aria-hidden="true" />}
+          value={
+            loading ? (
               "—"
             ) : (
               <SensitiveValue>
                 {formatPriceFromCents(breakdown?.totalExpensesCents ?? 0, locale, currency)}
               </SensitiveValue>
-            )}
-          </div>
-          <div className="mt-2 flex items-center gap-1.5 text-xs">
-            <span
-              className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 font-semibold tabular-nums ${
-                changePercent > 0
-                  ? "bg-red-500/10 text-red-600 dark:text-red-400"
-                  : changePercent < 0
-                    ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-                    : "bg-subtle text-ink-muted"
-              }`}
-            >
-              {changePercent > 0 ? (
-                <ArrowUpRight size={12} />
-              ) : changePercent < 0 ? (
-                <ArrowDownRight size={12} />
-              ) : null}
-              {changePercent > 0 ? `+${changePercent.toFixed(1)}%` : `${changePercent.toFixed(1)}%`}
-            </span>
-            <span className="text-ink-muted">frente ao período anterior</span>
-          </div>
-        </article>
+            )
+          }
+          subtitle={
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span
+                className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 font-semibold tabular-nums ${
+                  changePercent > 0
+                    ? "bg-[var(--status-danger-bg)] text-[var(--status-danger-ink)]"
+                    : changePercent < 0
+                      ? "bg-[var(--status-success-bg)] text-[var(--status-success-ink)]"
+                      : "bg-subtle text-ink-muted"
+                }`}
+              >
+                {changePercent > 0 ? (
+                  <ArrowUpRight size={12} />
+                ) : changePercent < 0 ? (
+                  <ArrowDownRight size={12} />
+                ) : null}
+                {changePercent > 0
+                  ? `+${changePercent.toFixed(1)}%`
+                  : `${changePercent.toFixed(1)}%`}
+              </span>
+              <span className="text-ink-muted">frente ao período anterior</span>
+            </div>
+          }
+        />
 
-        <article className="min-w-0 rounded-2xl border border-amber-500/30 bg-surface p-5 shadow-xs md:col-span-2">
-          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-amber-700 dark:text-amber-400">
-            <span className="flex items-center gap-1.5">
-              <Flame size={15} />
-              Maior gasto individual do período
-            </span>
-            {breakdown?.largestExpense && (
+        <KpiCard
+          variant="warning"
+          valueTone="danger"
+          className="md:col-span-2"
+          label="Maior gasto individual do período"
+          icon={<Flame className="size-4" aria-hidden="true" />}
+          badge={
+            breakdown?.largestExpense ? (
               <span className="rounded-full border border-border-subtle bg-subtle px-2.5 py-0.5 text-[11px] font-medium text-ink-secondary">
                 {breakdown.largestExpense.categoryLabel}
               </span>
-            )}
-          </div>
-          {loading ? (
-            <p className="mt-3 text-xs text-ink-muted">Carregando...</p>
-          ) : breakdown?.largestExpense ? (
-            <div className="mt-2 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-              <div className="min-w-0">
-                <p className="truncate text-base font-bold text-ink">
-                  {breakdown.largestExpense.description}
-                </p>
-                <p className="text-xs text-ink-muted">
-                  Data: {formatShortDate(breakdown.largestExpense.date, locale)}
-                </p>
-              </div>
-              <p className="shrink-0 text-2xl font-bold tabular-nums text-destructive">
-                <SensitiveValue>
-                  {formatPriceFromCents(breakdown.largestExpense.amountCents, locale, currency)}
-                </SensitiveValue>
-              </p>
-            </div>
-          ) : (
-            <p className="mt-3 text-sm text-ink-muted">
-              Nenhuma despesa registrada neste período.
-            </p>
-          )}
-        </article>
+            ) : undefined
+          }
+          value={
+            loading ? (
+              "—"
+            ) : breakdown?.largestExpense ? (
+              <SensitiveValue>
+                {formatPriceFromCents(breakdown.largestExpense.amountCents, locale, currency)}
+              </SensitiveValue>
+            ) : (
+              <span className="text-sm font-medium text-ink-muted">
+                Nenhuma despesa registrada neste período.
+              </span>
+            )
+          }
+          subtitle={
+            loading
+              ? "Carregando..."
+              : breakdown?.largestExpense
+                ? `${breakdown.largestExpense.description} · Data: ${formatShortDate(breakdown.largestExpense.date, locale)}`
+                : undefined
+          }
+        />
       </section>
 
       {/* Ranking de categorias + Sugestões da IA Financeira */}

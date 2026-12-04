@@ -18,6 +18,7 @@ import { IndividualChurnRadar } from "./_components/individual-churn-radar";
 import { AgendaDialog } from "@/components/ui/agenda-controls";
 import { sendInternalWhatsApp } from "@/lib/internal-whatsapp";
 import { useSession } from "@/components/ui/auth-guard";
+import { KpiCard } from "@/components/ui/kpi-card";
 import { SensitiveValue } from "@/components/ui/sensitive-value";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 import { ApiError } from "@/lib/api-client";
@@ -357,48 +358,29 @@ export default function RecoveryPage() {
       ) : (
         <>
       {/* 3 Cards de Resumo (KPIs) */}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className={`${panel} p-4 shadow-xs flex items-center justify-between`}>
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
-              {text.kpiTotal}
-            </p>
-            <p className="mt-1.5 text-2xl font-bold text-ink tabular-nums">
-              {listStatus === "loading" ? "—" : kpis.total}
-            </p>
-          </div>
-          <span className="grid size-10 place-items-center rounded-xl border border-border-subtle bg-subtle text-accent">
-            <Users size={18} />
-          </span>
-        </div>
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <KpiCard
+          variant="accent"
+          label={text.kpiTotal}
+          icon={<Users className="size-4" aria-hidden="true" />}
+          value={listStatus === "loading" ? "—" : kpis.total}
+        />
 
-        <div className="rounded-2xl border border-rose-500/25 bg-rose-500/5 p-4 shadow-xs flex items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-rose-600 dark:text-rose-400">
-              {text.kpiLowRating}
-            </p>
-            <p className="mt-1.5 text-2xl font-bold text-rose-600 dark:text-rose-400 tabular-nums">
-              {listStatus === "loading" ? "—" : kpis.lowRating}
-            </p>
-          </div>
-          <span className="grid size-10 place-items-center rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400">
-            <AlertTriangle size={18} />
-          </span>
-        </div>
+        <KpiCard
+          variant="danger"
+          valueTone="danger"
+          label={text.kpiLowRating}
+          icon={<AlertTriangle className="size-4" aria-hidden="true" />}
+          value={listStatus === "loading" ? "—" : kpis.lowRating}
+        />
 
-        <div className="rounded-2xl border border-amber-500/25 bg-amber-500/5 p-4 shadow-xs flex items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-400">
-              {text.kpiCanceled}
-            </p>
-            <p className="mt-1.5 text-2xl font-bold text-amber-700 dark:text-amber-400 tabular-nums">
-              {listStatus === "loading" ? "—" : kpis.canceled}
-            </p>
-          </div>
-          <span className="grid size-10 place-items-center rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-400">
-            <UserX size={18} />
-          </span>
-        </div>
+        <KpiCard
+          variant="warning"
+          valueTone="warning"
+          label={text.kpiCanceled}
+          icon={<UserX className="size-4" aria-hidden="true" />}
+          value={listStatus === "loading" ? "—" : kpis.canceled}
+        />
       </section>
 
       {/* Painel de Filtros e Parâmetros da Campanha IA */}

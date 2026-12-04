@@ -17,6 +17,7 @@ import {
 } from "@/lib/executive-dashboard";
 import { getCurrencyFormatter } from "@/lib/format";
 import { usePrivacy } from "@/lib/privacy-context";
+import { KpiCard, KpiCardSkeleton } from "@/components/ui/kpi-card";
 import { maskCurrency } from "@/components/ui/sensitive-value";
 
 interface ExecutiveKpisSectionProps {
@@ -56,10 +57,7 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
         <div className="h-6 w-56 animate-pulse rounded-lg bg-subtle" />
         <div className="grid gap-4 md:grid-cols-3">
           {[1, 2, 3].map((item) => (
-            <div
-              key={item}
-              className="h-36 animate-pulse rounded-2xl border border-border-subtle bg-surface"
-            />
+            <KpiCardSkeleton key={item} />
           ))}
         </div>
       </section>
@@ -95,21 +93,14 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
       {/* Linha 1: 3 KPIs Executivos */}
       <div data-motion="stagger" className="grid gap-4 md:grid-cols-3">
         {/* Card 1: Receita Avulsa vs. MRR do Clube VIP */}
-        <article className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs space-y-3">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="text-xs font-semibold text-ink-secondary">Receita total · avulsa + MRR do Clube VIP</p>
-              <p className="mt-1 text-xl font-bold tabular-nums text-ink">
-                {fmt(revenueSplit.totalRevenueInCents)}
-              </p>
-              <p className="mt-1 text-xs text-ink-muted">Composição de receita, diferente do faturamento recebido no caixa.</p>
-            </div>
-            <span className="grid size-9 place-items-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
-              <Crown className="size-4" aria-hidden="true" />
-            </span>
-          </div>
-
-          <div className="h-2 w-full overflow-hidden rounded-full bg-subtle flex">
+        <KpiCard
+          variant="warning"
+          label="Receita total · avulsa + MRR do Clube VIP"
+          value={fmt(revenueSplit.totalRevenueInCents)}
+          subtitle="Composição de receita, diferente do faturamento recebido no caixa."
+          icon={<Crown className="size-4" aria-hidden="true" />}
+        >
+          <div className="mt-1 flex h-2 w-full overflow-hidden rounded-full bg-subtle">
             <div
               data-motion="bar"
               className="h-full origin-left bg-[var(--status-warning)]"
@@ -140,47 +131,41 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
               </p>
             </div>
           </div>
-        </article>
+        </KpiCard>
 
         {/* Card 2: Conversão de Sinais Anti-No-Show */}
-        <article data-motion-reveal className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs space-y-3">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="text-xs font-semibold text-ink-secondary">Conversão de Sinais Anti-No-Show</p>
-              <p className="mt-1 text-xl font-bold tabular-nums text-ink">
-                {depositConversion.conversionRatePercent.toFixed(1).replace(".", ",")}%
-              </p>
-            </div>
-            <span className="grid size-9 place-items-center rounded-xl bg-subtle text-[var(--status-success)]">
-              <ShieldCheck className="size-4" aria-hidden="true" />
-            </span>
-          </div>
-
-          <p className="text-xs text-ink-muted">
-            <strong className="text-ink">{depositConversion.confirmedCharges}</strong> de{" "}
-            <strong className="text-ink">{depositConversion.totalCharges}</strong> cobranças de sinal confirmadas no período.
-          </p>
-
-          <div className="flex items-center justify-between rounded-xl border border-border-subtle bg-canvas/40 px-3 py-2 text-xs">
+        <KpiCard
+          variant="success"
+          label="Conversão de Sinais Anti-No-Show"
+          value={`${depositConversion.conversionRatePercent.toFixed(1).replace(".", ",")}%`}
+          icon={<ShieldCheck className="size-4" aria-hidden="true" />}
+          subtitle={
+            <>
+              <strong className="text-ink">{depositConversion.confirmedCharges}</strong> de{" "}
+              <strong className="text-ink">{depositConversion.totalCharges}</strong> cobranças de sinal confirmadas no período.
+            </>
+          }
+        >
+          <div className="mt-auto flex items-center justify-between rounded-xl border border-border-subtle bg-canvas/40 px-3 py-2 text-xs">
             <span className="text-ink-secondary">Total recebido em sinais</span>
             <span className="font-bold tabular-nums text-ink">
               {fmt(depositConversion.totalDepositedInCents)}
             </span>
           </div>
-        </article>
+        </KpiCard>
 
         {/* Card 3: Taxa de Comparecimento (VIP vs. Avulsos) */}
-        <article data-motion-reveal className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs space-y-3">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="text-xs font-semibold text-ink-secondary">Taxa de Comparecimento</p>
-              <p className="mt-1 text-xs text-ink-muted">Assinantes VIP vs. Clientes Avulsos</p>
-            </div>
-            <span className="grid size-9 place-items-center rounded-xl bg-subtle text-accent">
-              <CheckCircle2 className="size-4" aria-hidden="true" />
-            </span>
-          </div>
-
+        <KpiCard
+          variant="accent"
+          label="Taxa de Comparecimento"
+          value={
+            attendanceComparison.subscribers.ratePercent !== null
+              ? `${attendanceComparison.subscribers.ratePercent.toFixed(1).replace(".", ",")}%`
+              : "—"
+          }
+          subtitle="Assinantes VIP vs. Clientes Avulsos"
+          icon={<CheckCircle2 className="size-4" aria-hidden="true" />}
+        >
           <div className="grid grid-cols-2 gap-2 text-xs">
             <div className="rounded-xl border border-border-subtle bg-subtle/50 p-2.5">
               <p className="text-xs font-semibold text-ink">
@@ -207,7 +192,7 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
               </p>
             </div>
           </div>
-        </article>
+        </KpiCard>
       </div>
 
       {/* Linha 2: Previsão de Renovações (7 dias) + Ranking de Serviços/Profissionais */}

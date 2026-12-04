@@ -23,6 +23,7 @@ import { apiRequest } from "@/lib/api-client";
 import { formatPriceFromCents } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { useSession } from "@/components/ui/auth-guard";
+import { KpiCard } from "@/components/ui/kpi-card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { SensitiveValue } from "@/components/ui/sensitive-value";
 import type {
@@ -305,54 +306,57 @@ export default function PayablesReceivablesPage() {
       </div>
 
       {/* 4 KPIs Analíticos e Operacionais */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-rose-500/20 bg-rose-500/5 p-4 shadow-xs">
-          <span className="text-xs font-semibold text-rose-600 dark:text-rose-400 uppercase tracking-wide">
-            Contas a Pagar (Pendentes)
-          </span>
-          <div className="mt-2 text-2xl font-bold text-rose-600 dark:text-rose-400">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <KpiCard
+          variant="danger"
+          valueTone="danger"
+          label="Contas a Pagar (Pendentes)"
+          icon={<AlertCircle className="size-4" aria-hidden="true" />}
+          value={
             <SensitiveValue>
               {formatPriceFromCents(kpis.pendingPayablesCents, locale, currency)}
             </SensitiveValue>
-          </div>
-          <p className="mt-1 text-xs text-ink-muted">Boletos e contas aguardando quitação</p>
-        </div>
+          }
+          subtitle="Boletos e contas aguardando quitação"
+        />
 
-        <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs">
-          <span className="text-xs font-semibold text-ink-muted uppercase tracking-wide">
-            Contas Pagas
-          </span>
-          <div className="mt-2 text-2xl font-bold text-ink">
+        <KpiCard
+          variant="neutral"
+          label="Contas Pagas"
+          icon={<ArrowDownRight className="size-4" aria-hidden="true" />}
+          value={
             <SensitiveValue>
               {formatPriceFromCents(kpis.paidPayablesCents, locale, currency)}
             </SensitiveValue>
-          </div>
-          <p className="mt-1 text-xs text-ink-muted">Total de saídas liquidadas no período</p>
-        </div>
+          }
+          subtitle="Total de saídas liquidadas no período"
+        />
 
-        <div className="rounded-2xl border border-amber-500/20 bg-amber-500/5 p-4 shadow-xs">
-          <span className="text-xs font-semibold text-amber-600 dark:text-amber-400 uppercase tracking-wide">
-            Contas a Receber (Fiado)
-          </span>
-          <div className="mt-2 text-2xl font-bold text-amber-600 dark:text-amber-400">
+        <KpiCard
+          variant="warning"
+          valueTone="warning"
+          label="Contas a Receber (Fiado)"
+          icon={<Clock3 className="size-4" aria-hidden="true" />}
+          value={
             <SensitiveValue>
               {formatPriceFromCents(kpis.receivablesDebtCents, locale, currency)}
             </SensitiveValue>
-          </div>
-          <p className="mt-1 text-xs text-ink-muted">Valores em aberto de clientes</p>
-        </div>
+          }
+          subtitle="Valores em aberto de clientes"
+        />
 
-        <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-4 shadow-xs">
-          <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wide">
-            Contas Recebidas
-          </span>
-          <div className="mt-2 text-2xl font-bold text-emerald-600 dark:text-emerald-400">
+        <KpiCard
+          variant="success"
+          valueTone="success"
+          label="Contas Recebidas"
+          icon={<CheckCircle2 className="size-4" aria-hidden="true" />}
+          value={
             <SensitiveValue>
               {formatPriceFromCents(kpis.receivablesCollectedCents, locale, currency)}
             </SensitiveValue>
-          </div>
-          <p className="mt-1 text-xs text-ink-muted">Total de recebíveis já compensados</p>
-        </div>
+          }
+          subtitle="Total de recebíveis já compensados"
+        />
       </div>
 
       {/* Resumo Visual por Categoria de Despesa */}

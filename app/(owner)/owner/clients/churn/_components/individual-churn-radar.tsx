@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useSession } from "@/components/ui/auth-guard";
+import { KpiCard } from "@/components/ui/kpi-card";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 import { ApiError } from "@/lib/api-client";
 import { formatDateTimeInTimezone } from "@/lib/format";
@@ -108,48 +109,29 @@ export function IndividualChurnRadar() {
   return (
     <div className="space-y-5">
       {/* KPIs do Radar Individual */}
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className={`${panel} flex items-center justify-between p-4 shadow-xs`}>
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
-              Clientes no Radar
-            </p>
-            <p className="mt-1.5 text-2xl font-bold text-ink tabular-nums">
-              {status === "loading" ? "—" : (data?.totalAtRisk ?? 0)}
-            </p>
-          </div>
-          <span className="grid size-10 place-items-center rounded-xl border border-border-subtle bg-subtle text-accent">
-            <Users size={18} />
-          </span>
-        </div>
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <KpiCard
+          variant="accent"
+          label="Clientes no Radar"
+          icon={<Users className="size-4" aria-hidden="true" />}
+          value={status === "loading" ? "—" : (data?.totalAtRisk ?? 0)}
+        />
 
-        <div className="flex items-center justify-between rounded-2xl border border-rose-500/25 bg-rose-500/5 p-4 shadow-xs">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-rose-600 dark:text-rose-400">
-              Alto Risco (HIGH_RISK)
-            </p>
-            <p className="mt-1.5 text-2xl font-bold text-rose-600 dark:text-rose-400 tabular-nums">
-              {status === "loading" ? "—" : (data?.highRiskCount ?? 0)}
-            </p>
-          </div>
-          <span className="grid size-10 place-items-center rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400">
-            <ShieldAlert size={18} />
-          </span>
-        </div>
+        <KpiCard
+          variant="danger"
+          valueTone="danger"
+          label="Alto Risco (HIGH_RISK)"
+          icon={<ShieldAlert className="size-4" aria-hidden="true" />}
+          value={status === "loading" ? "—" : (data?.highRiskCount ?? 0)}
+        />
 
-        <div className="flex items-center justify-between rounded-2xl border border-amber-500/25 bg-amber-500/5 p-4 shadow-xs">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-400">
-              Atenção (WARNING)
-            </p>
-            <p className="mt-1.5 text-2xl font-bold text-amber-700 dark:text-amber-400 tabular-nums">
-              {status === "loading" ? "—" : (data?.warningCount ?? 0)}
-            </p>
-          </div>
-          <span className="grid size-10 place-items-center rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-400">
-            <AlertTriangle size={18} />
-          </span>
-        </div>
+        <KpiCard
+          variant="warning"
+          valueTone="warning"
+          label="Atenção (WARNING)"
+          icon={<AlertTriangle className="size-4" aria-hidden="true" />}
+          value={status === "loading" ? "—" : (data?.warningCount ?? 0)}
+        />
       </section>
 
       {/* Barra de controles do Radar */}

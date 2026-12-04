@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { sendInternalWhatsApp } from "@/lib/internal-whatsapp";
 import { useSession } from "@/components/ui/auth-guard";
+import { KpiCard } from "@/components/ui/kpi-card";
 import { useClients } from "@/lib/use-clients";
 
 const monthNames = [
@@ -141,24 +142,23 @@ export default function ClientBirthdaysPage() {
       </div>
 
       {/* 2 KPIs Rápidos */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="rounded-2xl border border-amber-500/20 bg-amber-500/5 p-5 shadow-xs">
-          <span className="text-xs font-semibold text-amber-600 dark:text-amber-400 uppercase tracking-wide">
-            Aniversariantes de Hoje
-          </span>
-          <div className="mt-2 text-3xl font-bold text-amber-600 dark:text-amber-400">
-            {todayCount}
-          </div>
-          <p className="mt-1 text-xs text-ink-muted">Clientes comemorando aniversário neste dia</p>
-        </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <KpiCard
+          variant="warning"
+          valueTone="warning"
+          label="Aniversariantes de Hoje"
+          icon={<PartyPopper className="size-4" aria-hidden="true" />}
+          value={todayCount}
+          subtitle="Clientes comemorando aniversário neste dia"
+        />
 
-        <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
-          <span className="text-xs font-semibold text-ink-muted uppercase tracking-wide">
-            Aniversariantes do Mês ({monthNames[selectedMonth - 1]})
-          </span>
-          <div className="mt-2 text-3xl font-bold text-ink">{birthdayClients.length}</div>
-          <p className="mt-1 text-xs text-ink-muted">Clientes com data cadastrada no período</p>
-        </div>
+        <KpiCard
+          variant="accent"
+          label={`Aniversariantes do Mês (${monthNames[selectedMonth - 1]})`}
+          icon={<Gift className="size-4" aria-hidden="true" />}
+          value={birthdayClients.length}
+          subtitle="Clientes com data cadastrada no período"
+        />
       </div>
 
       {/* Barra de Filtros por Mês */}

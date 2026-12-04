@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { useSession } from "@/components/ui/auth-guard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { KpiCard, type KpiCardVariant } from "@/components/ui/kpi-card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { getCurrencyFormatter, getTodayIsoDateInTimezone } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
@@ -22,31 +23,11 @@ const tableTitle = tableCell + " font-semibold";
 
 type StockCardTone = "blue" | "emerald" | "violet" | "critical";
 
-const stockCardToneStyles: Record<StockCardTone, { card: string; icon: string; value: string; hint: string }> = {
-  blue: {
-    card: "border-blue-500/20 bg-blue-500/[0.06] dark:bg-blue-500/10",
-    icon: "border-blue-500/25 bg-blue-500/15 text-blue-600 dark:text-blue-300",
-    value: "text-ink",
-    hint: "text-ink-muted",
-  },
-  emerald: {
-    card: "border-emerald-500/20 bg-emerald-500/[0.06] dark:bg-emerald-500/10",
-    icon: "border-emerald-500/25 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
-    value: "text-ink",
-    hint: "text-emerald-700 dark:text-emerald-300",
-  },
-  violet: {
-    card: "border-violet-500/20 bg-violet-500/[0.06] dark:bg-violet-500/10",
-    icon: "border-violet-500/25 bg-violet-500/15 text-violet-600 dark:text-violet-300",
-    value: "text-ink",
-    hint: "text-ink-muted",
-  },
-  critical: {
-    card: "animate-pulse border-2 border-red-500/70 bg-red-500/12 shadow-sm shadow-red-500/15 dark:bg-red-500/15",
-    icon: "border-red-500/40 bg-red-500/20 text-red-600 dark:text-red-300",
-    value: "text-red-700 dark:text-red-300",
-    hint: "font-semibold text-red-700 dark:text-red-300",
-  },
+const stockToneToVariant: Record<StockCardTone, KpiCardVariant> = {
+  blue: "accent",
+  emerald: "success",
+  violet: "accent",
+  critical: "danger",
 };
 
 function StockCard({
@@ -59,21 +40,25 @@ function StockCard({
   onClick?: () => void;
   tone?: StockCardTone;
 }) {
-  const styles = stockCardToneStyles[tone];
-  return <article className={`relative min-w-0 rounded-2xl border p-3 shadow-xs transition-colors sm:p-4 ${styles.card}`}>
-    {onClick && (
-      <button type="button" aria-label={title} onClick={onClick}
-        className="absolute inset-0 cursor-pointer rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" />
-    )}
-    <div className="flex items-center justify-between gap-2">
-      <h2 className="text-xs font-semibold text-ink-secondary">{title}</h2>
-      <span className={`grid size-8 shrink-0 place-items-center rounded-lg border ${styles.icon}`}>
-        <Icon className="size-4" aria-hidden="true" />
-      </span>
-    </div>
-    <p className={`mt-2 break-words text-lg font-semibold tabular-nums sm:text-2xl ${styles.value}`}>{value}</p>
-    {hint && <p className={`mt-1 text-xs ${styles.hint}`}>{hint}</p>}
-  </article>;
+  const isCritical = tone === "critical";
+  return (
+    <KpiCard
+      variant={stockToneToVariant[tone]}
+      valueTone={isCritical ? "danger" : "default"}
+      label={title}
+      icon={<Icon className="size-4" aria-hidden="true" />}
+      value={value}
+      subtitle={
+        hint ? (
+          <span className={isCritical ? "font-semibold text-[var(--status-danger-ink)]" : undefined}>
+            {hint}
+          </span>
+        ) : undefined
+      }
+      onClick={onClick}
+      className={isCritical ? "motion-safe:animate-pulse border-[var(--status-danger-border)]" : undefined}
+    />
+  );
 }
 
 function RequestState({ result, onRetry }: { result: null | undefined; onRetry: () => void }) {

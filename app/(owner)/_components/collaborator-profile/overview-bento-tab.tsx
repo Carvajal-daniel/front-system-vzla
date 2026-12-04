@@ -23,6 +23,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
+import { KpiCard } from "@/components/ui/kpi-card";
 import { ApiError } from "@/lib/api-client";
 import { formatPercentage, formatPrice, stripNonDigits } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
@@ -715,72 +716,64 @@ export function OverviewBentoTab({
 
             {/* Grade de métricas: Serviços vs. Produtos, Atendimentos, Comissões e Ticket Médio */}
             <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-xl border border-border-subtle bg-subtle/50 p-3">
-                <p className="text-[11px] text-ink-muted flex items-center gap-1">
-                  <DollarSign className="h-3.5 w-3.5 text-accent shrink-0" />
-                  <span className="truncate">{cp.servicesRevenueMonth}</span>
-                </p>
-                <p className="mt-1 text-lg font-bold text-ink tabular-nums truncate">
-                  {formatPrice(servicesRevenueMonthInCents / 100, locale, currency)}
-                </p>
-                <p className="mt-0.5 text-[11px] text-ink-muted tabular-nums truncate">
-                  {cp.appointmentsTotal}:{" "}
-                  {formatPrice(stats.totalRevenueInCents / 100, locale, currency)}
-                </p>
-              </div>
+              <KpiCard
+                size="compact"
+                variant="success"
+                label={cp.servicesRevenueMonth}
+                icon={<DollarSign className="size-3.5" aria-hidden="true" />}
+                valueClassName="truncate"
+                value={formatPrice(servicesRevenueMonthInCents / 100, locale, currency)}
+                subtitle={`${cp.appointmentsTotal}: ${formatPrice(stats.totalRevenueInCents / 100, locale, currency)}`}
+              />
 
-              <div className="rounded-xl border border-border-subtle bg-subtle/50 p-3">
-                <p className="text-[11px] text-ink-muted flex items-center gap-1">
-                  <ShoppingBag className="h-3.5 w-3.5 text-accent shrink-0" />
-                  <span className="truncate">{cp.productsSalesMonth}</span>
-                </p>
-                <p className="mt-1 text-lg font-bold text-ink tabular-nums truncate">
-                  {formatPrice(productsSalesMonthInCents / 100, locale, currency)}
-                </p>
-                <p className="mt-0.5 text-[11px] text-ink-muted tabular-nums truncate">
-                  {productsSoldCountMonth}{" "}
-                  {productsSoldCountMonth === 1
+              <KpiCard
+                size="compact"
+                variant="accent"
+                label={cp.productsSalesMonth}
+                icon={<ShoppingBag className="size-3.5" aria-hidden="true" />}
+                valueClassName="truncate"
+                value={formatPrice(productsSalesMonthInCents / 100, locale, currency)}
+                subtitle={`${productsSoldCountMonth} ${
+                  productsSoldCountMonth === 1
                     ? cp.productsSoldUnitsSingular
-                    : cp.productsSoldUnitsPlural}
-                </p>
-              </div>
+                    : cp.productsSoldUnitsPlural
+                }`}
+              />
 
-              <div className="rounded-xl border border-border-subtle bg-subtle/50 p-3">
-                <p className="text-[11px] text-ink-muted flex items-center gap-1">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-accent shrink-0" />
-                  <span className="truncate">{cp.appointmentsMonth}</span>
-                </p>
-                <p className="mt-1 text-xl font-bold text-ink tabular-nums">
-                  {stats.completedAppointmentsMonth}
-                </p>
-                <p className="mt-0.5 text-[11px] text-ink-muted tabular-nums">
-                  {cp.appointmentsTotal}: {stats.totalCompletedAppointments}
-                </p>
-              </div>
+              <KpiCard
+                size="compact"
+                variant="accent"
+                label={cp.appointmentsMonth}
+                icon={<CheckCircle2 className="size-3.5" aria-hidden="true" />}
+                value={stats.completedAppointmentsMonth}
+                subtitle={`${cp.appointmentsTotal}: ${stats.totalCompletedAppointments}`}
+              />
 
-              <div className="rounded-xl border border-border-subtle bg-subtle/50 p-3">
-                <p className="text-[11px] text-ink-muted flex items-center gap-1">
-                  <Wallet className="h-3.5 w-3.5 text-accent shrink-0" />
-                  <span className="truncate">{cp.commissionMonth}</span>
-                </p>
-                <p className="mt-1 text-lg font-bold text-ink tabular-nums truncate">
-                  {formatPrice(stats.commissionMonthInCents / 100, locale, currency)}
-                </p>
-                <p className="mt-0.5 text-[11px] text-ink-muted tabular-nums flex items-center justify-between gap-1">
-                  <span>
-                    <Percent className="inline h-3 w-3 mr-0.5" />
-                    {formatPercentage(
-                      collaborator.defaultCommissionRate && collaborator.defaultCommissionRate > 0
-                        ? collaborator.defaultCommissionRate
-                        : collaborator.commissionPercentage,
-                      locale,
-                    )}
+              <KpiCard
+                size="compact"
+                variant="warning"
+                label={cp.commissionMonth}
+                icon={<Wallet className="size-3.5" aria-hidden="true" />}
+                valueClassName="truncate"
+                value={formatPrice(stats.commissionMonthInCents / 100, locale, currency)}
+                subtitle={
+                  <span className="flex items-center justify-between gap-1 tabular-nums">
+                    <span>
+                      <Percent className="mr-0.5 inline h-3 w-3" />
+                      {formatPercentage(
+                        collaborator.defaultCommissionRate &&
+                          collaborator.defaultCommissionRate > 0
+                          ? collaborator.defaultCommissionRate
+                          : collaborator.commissionPercentage,
+                        locale,
+                      )}
+                    </span>
+                    <span className="truncate" title={cp.averageTicket}>
+                      {formatPrice(averageTicketCents / 100, locale, currency)}
+                    </span>
                   </span>
-                  <span className="truncate" title={cp.averageTicket}>
-                    {formatPrice(averageTicketCents / 100, locale, currency)}
-                  </span>
-                </p>
-              </div>
+                }
+              />
             </div>
 
             {/* Barra de progresso da Meta Mensal */}

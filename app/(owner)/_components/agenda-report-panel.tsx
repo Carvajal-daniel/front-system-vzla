@@ -22,6 +22,7 @@ import { apiRequest } from "@/lib/api-client";
 import { formatDateTimeInTimezone, formatPrice, getCurrencyFormatter } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { useSession } from "@/components/ui/auth-guard";
+import { KpiCard } from "@/components/ui/kpi-card";
 import type { Appointment, AppointmentStatus } from "@/lib/types/appointment";
 import type { Collaborator } from "@/lib/types/team";
 
@@ -367,89 +368,81 @@ export function AgendaReportPanel() {
       ) : (
         <>
           {/* Bento Grid: Cards de Resumo Principal */}
-          <div data-motion="stagger" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-ink-muted">Total de Agendamentos</span>
-                <span className="grid size-8 place-items-center rounded-lg bg-blue-500/10 text-blue-500">
-                  <CalendarDays className="size-4" />
+          <div data-motion="stagger" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <KpiCard
+              variant="accent"
+              label="Total de Agendamentos"
+              icon={<CalendarDays className="size-4" aria-hidden="true" />}
+              value={
+                <span className="inline-flex items-baseline gap-2">
+                  <span>{statusCounts.total}</span>
+                  <span className="text-xs font-medium text-ink-muted">no período</span>
                 </span>
-              </div>
-              <div className="mt-3 flex items-baseline gap-2">
-                <span className="text-2xl sm:text-3xl font-bold tracking-tight text-ink">
-                  {statusCounts.total}
+              }
+              subtitle={
+                <span className="inline-flex items-center gap-1.5 text-ink-secondary">
+                  <TrendingUp
+                    className="size-3.5 text-[var(--status-success)]"
+                    aria-hidden="true"
+                  />
+                  <span>{statusCounts.fulfillmentRate.toFixed(1)}% taxa de realização</span>
                 </span>
-                <span className="text-xs text-ink-muted">no período</span>
-              </div>
-              <div className="mt-3 flex items-center gap-1.5 text-xs text-ink-secondary">
-                <TrendingUp className="size-3.5 text-emerald-500" />
-                <span>
-                  {statusCounts.fulfillmentRate.toFixed(1)}% taxa de realização
-                </span>
-              </div>
-            </div>
+              }
+            />
 
-            <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-ink-muted">Concluídos com Sucesso</span>
-                <span className="grid size-8 place-items-center rounded-lg bg-emerald-500/10 text-emerald-500">
-                  <CheckCircle2 className="size-4" />
+            <KpiCard
+              variant="success"
+              valueTone="success"
+              label="Concluídos com Sucesso"
+              icon={<CheckCircle2 className="size-4" aria-hidden="true" />}
+              value={
+                <span className="inline-flex items-baseline gap-2">
+                  <span>{statusCounts.counts.COMPLETED}</span>
+                  <span className="text-xs font-medium text-ink-muted">
+                    ({statusCounts.completedRate.toFixed(0)}% do total)
+                  </span>
                 </span>
-              </div>
-              <div className="mt-3 flex items-baseline gap-2">
-                <span className="text-2xl sm:text-3xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">
-                  {statusCounts.counts.COMPLETED}
-                </span>
-                <span className="text-xs text-ink-muted">
-                  ({statusCounts.completedRate.toFixed(0)}% do total)
-                </span>
-              </div>
-              <p className="mt-3 text-xs text-ink-muted">
-                Atendimentos finalizados com pagamento
-              </p>
-            </div>
+              }
+              subtitle="Atendimentos finalizados com pagamento"
+            />
 
-            <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-ink-muted">Confirmados & Pendentes</span>
-                <span className="grid size-8 place-items-center rounded-lg bg-amber-500/10 text-amber-500">
-                  <Clock3 className="size-4" />
+            <KpiCard
+              variant="warning"
+              label="Confirmados & Pendentes"
+              icon={<Clock3 className="size-4" aria-hidden="true" />}
+              value={
+                <span className="inline-flex items-baseline gap-2">
+                  <span>{statusCounts.counts.CONFIRMED + statusCounts.counts.PENDING}</span>
+                  <span className="text-xs font-medium text-[var(--status-warning-ink)]">
+                    {statusCounts.counts.PENDING} aguardando
+                  </span>
                 </span>
-              </div>
-              <div className="mt-3 flex items-baseline gap-2">
-                <span className="text-2xl sm:text-3xl font-bold tracking-tight text-ink">
-                  {statusCounts.counts.CONFIRMED + statusCounts.counts.PENDING}
-                </span>
-                <span className="text-xs text-amber-500 font-medium">
-                  {statusCounts.counts.PENDING} aguardando
-                </span>
-              </div>
-              <p className="mt-3 text-xs text-ink-muted">
-                Em andamento ou com horário reservado
-              </p>
-            </div>
+              }
+              subtitle="Em andamento ou com horário reservado"
+            />
 
-            <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-ink-muted">Perdas (Cancelados / Faltas)</span>
-                <span className="grid size-8 place-items-center rounded-lg bg-rose-500/10 text-rose-500">
-                  <UserX className="size-4" />
+            <KpiCard
+              variant="danger"
+              valueTone="danger"
+              label="Perdas (Cancelados / Faltas)"
+              icon={<UserX className="size-4" aria-hidden="true" />}
+              value={
+                <span className="inline-flex items-baseline gap-2">
+                  <span>{statusCounts.counts.CANCELED + statusCounts.counts.NO_SHOW}</span>
+                  <span className="text-xs font-medium text-ink-muted">
+                    {statusCounts.total > 0
+                      ? (
+                          ((statusCounts.counts.CANCELED + statusCounts.counts.NO_SHOW) /
+                            statusCounts.total) *
+                          100
+                        ).toFixed(1)
+                      : "0"}
+                    %
+                  </span>
                 </span>
-              </div>
-              <div className="mt-3 flex items-baseline gap-2">
-                <span className="text-2xl sm:text-3xl font-bold tracking-tight text-rose-600 dark:text-rose-400">
-                  {statusCounts.counts.CANCELED + statusCounts.counts.NO_SHOW}
-                </span>
-                <span className="text-xs text-ink-muted">
-                  {statusCounts.total > 0
-                    ? (((statusCounts.counts.CANCELED + statusCounts.counts.NO_SHOW) / statusCounts.total) * 100).toFixed(1)
-                    : "0"}%
-                </span>
-              </div>
-              <p className="mt-3 text-xs text-ink-muted">
-                {statusCounts.counts.NO_SHOW} faltas sem aviso prévio
-              </p>
-            </div>
+              }
+              subtitle={`${statusCounts.counts.NO_SHOW} faltas sem aviso prévio`}
+            />
           </div>
 
           {/* Gráfico/Barra de Distribuição por Status */}

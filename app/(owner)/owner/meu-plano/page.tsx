@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { KpiCard } from "@/components/ui/kpi-card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ApiError } from "@/lib/api-client";
 import {
@@ -244,80 +245,87 @@ export default function MeuPlanoPage() {
       )}
 
       {/* Painel de Consumo */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <div className="rounded-2xl border border-accent/25 bg-surface p-5 shadow-xs space-y-2">
-          <div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-ink-muted">Plano Atual</p><StatusBadge tone="success" label="Ativo" /></div>
-          <p className="text-2xl font-bold text-ink">{overview.currentPlan.name}</p>
-          <p className="text-xs text-ink-secondary">
-            Ciclo:{" "}
-            <strong>
-              {overview.currentPlan.billingCycle === "ANNUAL" ? "Anual (-20%)" : "Mensal"}
-            </strong>{" "}
-            · Renovação:{" "}
-            <strong>{formatDateBr(overview.currentPlan.currentPeriodEnd)}</strong>
-          </p>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <KpiCard
+          variant="accent"
+          label="Plano Atual"
+          badge={<StatusBadge tone="success" label="Ativo" />}
+          value={overview.currentPlan.name}
+          subtitle={
+            <>
+              Ciclo:{" "}
+              <strong>
+                {overview.currentPlan.billingCycle === "ANNUAL" ? "Anual (-20%)" : "Mensal"}
+              </strong>{" "}
+              · Renovação:{" "}
+              <strong>{formatDateBr(overview.currentPlan.currentPeriodEnd)}</strong>
+            </>
+          }
+        >
           {overview.currentPlan.scheduledDowngradePlan && (
-            <p className="rounded-lg border border-amber-500/25 bg-amber-500/10 p-2 text-xs font-medium text-amber-700 dark:text-amber-300">
+            <p className="rounded-lg border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] p-2 text-xs font-medium text-[var(--status-warning-ink)]">
               Downgrade agendado para {overview.currentPlan.scheduledDowngradePlan} no fim do ciclo.
             </p>
           )}
-        </div>
+        </KpiCard>
 
-        <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs space-y-2.5">
-          <div className="flex items-center justify-between text-xs">
-            <span className="flex items-center gap-1.5 font-semibold text-ink-muted">
-              <Users className="size-3.5" />
-              Profissionais Ativos
-            </span>
-            <span className="font-bold tabular-nums text-ink">
-              {profUsed}/{profLimit === null ? "Ilimitados" : profLimit}
-            </span>
-          </div>
-          <div className="h-2 overflow-hidden rounded-full bg-subtle border border-border-subtle">
+        <KpiCard
+          variant={
+            overview.usage.isOverCollaboratorLimit
+              ? "danger"
+              : profPercent >= 85
+                ? "warning"
+                : "accent"
+          }
+          label="Profissionais Ativos"
+          icon={<Users className="size-4" aria-hidden="true" />}
+          value={`${profUsed}/${profLimit === null ? "Ilimitados" : profLimit}`}
+          subtitle={
+            profLimit === null
+              ? "Sem limite de profissionais no plano Scale."
+              : `Inclui até ${profLimit} profissionais ativos.`
+          }
+        >
+          <div className="h-2 overflow-hidden rounded-full border border-border-subtle bg-subtle">
             <div
               className={`h-full rounded-full ${
                 overview.usage.isOverCollaboratorLimit
-                  ? "bg-rose-500"
+                  ? "bg-[var(--status-danger)]"
                   : profPercent >= 85
-                    ? "bg-amber-500"
+                    ? "bg-[var(--status-warning)]"
                     : "bg-accent"
               }`}
               style={{ width: `${profPercent}%` }}
             />
           </div>
-          <p className="text-xs text-ink-muted">
-            {profLimit === null
-              ? "Sem limite de profissionais no plano Scale."
-              : `Inclui até ${profLimit} profissionais ativos.`}
-          </p>
-        </div>
+        </KpiCard>
 
-        <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs space-y-2.5">
-          <div className="flex items-center justify-between text-xs">
-            <span className="flex items-center gap-1.5 font-semibold text-ink-muted">
-              <MessageSquareText className="size-3.5" />
-              Atendimentos automáticos ({overview.usage.periodMonth})
-            </span>
-            <span className="font-bold tabular-nums text-ink">
-              {aiUsed}/{aiLimit}
-            </span>
-          </div>
-          <div className="h-2 overflow-hidden rounded-full bg-subtle border border-border-subtle">
+        <KpiCard
+          variant={
+            aiPercent >= 100
+              ? "danger"
+              : aiPercent >= 80
+                ? "warning"
+                : "success"
+          }
+          label={`Atendimentos automáticos (${overview.usage.periodMonth})`}
+          icon={<MessageSquareText className="size-4" aria-hidden="true" />}
+          value={`${aiUsed}/${aiLimit}`}
+          subtitle="1 sessão = janela de 24h por cliente. Lembretes 24h/2h não consomem cota."
+        >
+          <div className="h-2 overflow-hidden rounded-full border border-border-subtle bg-subtle">
             <div
               className={`h-full rounded-full ${
                 aiPercent >= 100
-                  ? "bg-rose-500"
+                  ? "bg-[var(--status-danger)]"
                   : aiPercent >= 80
-                    ? "bg-amber-500"
+                    ? "bg-[var(--status-warning)]"
                     : "bg-accent"
               }`}
               style={{ width: `${aiPercent}%` }}
             />
           </div>
-          <p className="text-xs text-ink-muted">
-            1 sessão = janela de 24h por cliente. Lembretes 24h/2h não consomem cota.
-          </p>
-        </div>
+        </KpiCard>
       </div>
 
       {/* Toggle Mensal / Anual (20% OFF) */}

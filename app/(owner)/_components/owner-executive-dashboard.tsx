@@ -1,10 +1,22 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowRight, CalendarDays, ChartNoAxesCombined, RefreshCw, Star, Users } from "lucide-react";
+import {
+  ArrowRight,
+  Bot,
+  CalendarCheck2,
+  CalendarDays,
+  ChartNoAxesCombined,
+  Crown,
+  RefreshCw,
+  Star,
+  Users,
+  Wallet,
+} from "lucide-react";
 import Link from "next/link";
 import { apiRequest } from "@/lib/api-client";
 import { useSession } from "@/components/ui/auth-guard";
+import { KpiCard, KpiCardSkeleton } from "@/components/ui/kpi-card";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getTodayIsoDateInTimezone } from "@/lib/format";
 import { usePrivacy } from "@/lib/privacy-context";
@@ -51,7 +63,11 @@ function Skeleton() {
   return (
     <div className="space-y-7" aria-label="Carregando indicadores executivos" aria-busy="true">
       <div className="h-14 animate-pulse rounded-lg bg-subtle" />
-      <div className="h-28 animate-pulse rounded-lg bg-subtle" />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {[0, 1, 2, 3].map((idx) => (
+          <KpiCardSkeleton key={idx} />
+        ))}
+      </div>
       <div className="grid gap-5 xl:grid-cols-[1.6fr_1fr]">
         <div className="h-80 animate-pulse rounded-lg bg-subtle" />
         <div className="h-80 animate-pulse rounded-lg bg-subtle" />
@@ -123,22 +139,30 @@ export default function OwnerExecutiveDashboard() {
   const summaries = [
     {
       label: "Faturamento",
+      variant: "success" as const,
+      icon: <Wallet className="size-4" aria-hidden="true" />,
       value: <span data-motion="count" className="tabular-nums">{formatMoney(data.revenue.totalInCents)}</span>,
       detail: <>Serviços {fmtMoney(data.revenue.servicesInCents)} <span className="px-1 text-ink-muted">·</span> Clube {fmtMoney(data.revenue.clubInCents)} <span className="px-1 text-ink-muted">·</span> Pix {fmtMoney(data.revenue.pixSignalsInCents)}</>,
       trend: data.revenue.changePercent,
     },
     {
       label: "Comparecimento",
+      variant: "accent" as const,
+      icon: <CalendarCheck2 className="size-4" aria-hidden="true" />,
       value: <span data-motion="count" className="tabular-nums">{number.format(data.attendance.ratePercent)}%</span>,
       detail: <>{fmtNumber(data.attendance.noShowsAvoided)} faltas evitadas</>,
     },
     {
       label: "Assinantes ativos",
+      variant: "accent" as const,
+      icon: <Crown className="size-4" aria-hidden="true" />,
       value: <span data-motion="count" className="tabular-nums">{number.format(data.club.activeSubscribers || 0)}</span>,
       detail: <>MRR {fmtMoney(data.club.mrrInCents)}</>,
     },
     {
       label: "Reservas pela IA",
+      variant: "warning" as const,
+      icon: <Bot className="size-4" aria-hidden="true" />,
       value: <span data-motion="count" className="tabular-nums">{number.format(data.ai.whatsappBookings || 0)}</span>,
       detail: (
         <span
@@ -168,23 +192,26 @@ export default function OwnerExecutiveDashboard() {
         </div>
       </header>
 
-      <section data-motion="stagger" aria-label="Indicadores principais" className="grid grid-cols-2 divide-x divide-y divide-border-subtle overflow-hidden rounded-lg bg-surface sm:grid-cols-4 sm:divide-y-0">
+      <section data-motion="stagger" aria-label="Indicadores principais" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {summaries.map((item) => (
-          <article key={item.label} className="min-w-0 px-3 py-3 sm:px-4 sm:py-4">
-            <h2 className="truncate text-xs font-medium text-ink-muted">{item.label}</h2>
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-              <p className="text-lg font-semibold tracking-tight text-ink tabular-nums sm:text-xl">{item.value}</p>
-              {typeof item.trend === "number" && (
+          <KpiCard
+            key={item.label}
+            variant={item.variant}
+            label={item.label}
+            icon={item.icon}
+            value={item.value}
+            subtitle={item.detail}
+            badge={
+              typeof item.trend === "number" ? (
                 <span data-motion="kpi-delta">
                   <StatusBadge
                     tone={item.trend >= 0 ? "success" : "danger"}
                     label={`${item.trend >= 0 ? "+" : "-"}${number.format(Math.abs(item.trend))}%`}
                   />
                 </span>
-              )}
-            </div>
-            <p className="mt-1 text-xs leading-4 text-ink-secondary">{item.detail}</p>
-          </article>
+              ) : undefined
+            }
+          />
         ))}
       </section>
 
@@ -281,15 +308,27 @@ export default function OwnerExecutiveDashboard() {
               </table>
             </div>
           )}
-          <div className="mt-4 grid grid-cols-2 divide-x divide-border-subtle border-t border-border-subtle pt-4">
-            <div className="pr-3">
-              <p className="flex items-center gap-1.5 text-xs text-ink-muted"><Star className="size-3.5" strokeWidth={1.75} />Satisfação média</p>
-              <p className="mt-1 text-lg font-semibold text-ink tabular-nums">{data.retention.averageRating == null ? <span className="text-sm font-medium text-ink-muted">Sem avaliações</span> : `${number.format(data.retention.averageRating)} / 5`}</p>
-            </div>
-            <div className="pl-3">
-              <p className="text-xs text-ink-muted">Reativações</p>
-              <p className="mt-1 text-lg font-semibold text-ink tabular-nums">{fmtNumber(data.retention.churnReactivations)}</p>
-            </div>
+          <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-border-subtle pt-4">
+            <KpiCard
+              size="compact"
+              variant="warning"
+              label="Satisfação média"
+              icon={<Star className="size-3.5" aria-hidden="true" />}
+              value={
+                data.retention.averageRating == null ? (
+                  <span className="text-sm font-medium text-ink-muted">Sem avaliações</span>
+                ) : (
+                  `${number.format(data.retention.averageRating)} / 5`
+                )
+              }
+            />
+            <KpiCard
+              size="compact"
+              variant="accent"
+              label="Reativações"
+              icon={<RefreshCw className="size-3.5" aria-hidden="true" />}
+              value={fmtNumber(data.retention.churnReactivations)}
+            />
           </div>
         </section>
       </div>

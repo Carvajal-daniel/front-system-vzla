@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Popover } from "@base-ui/react/popover";
 import { motion, useReducedMotion } from "framer-motion";
 import { Toaster } from "sonner";
 import {
   Ban,
   CalendarDays,
+  ChevronsUpDown,
   Clock,
   Globe2,
   LogOut,
@@ -38,6 +40,7 @@ export function CollaboratorShell({ children }: { children: ReactNode }) {
   const { mode, palette } = useTheme();
   const { session, logout } = useSession();
   const { collapsed, toggle } = useSidebarCollapsed();
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
 
   useEffect(() => {
     applyDashboardTheme(mode, palette);
@@ -85,10 +88,12 @@ export function CollaboratorShell({ children }: { children: ReactNode }) {
         <div
           className={[
             "flex h-14 items-center border-b border-border-subtle",
-            collapsed ? "justify-center px-2" : "justify-between gap-2 px-3.5",
+            collapsed ? "justify-center px-2" : "px-3.5",
           ].join(" ")}
         >
-          {!collapsed && (
+          {collapsed ? (
+            <CompanyAvatar url={session.company.avatarUrl} />
+          ) : (
             <div className="flex items-center gap-2.5 min-w-0">
               <CompanyAvatar url={session.company.avatarUrl} />
               <div className="min-w-0">
@@ -102,29 +107,11 @@ export function CollaboratorShell({ children }: { children: ReactNode }) {
               </div>
             </div>
           )}
-
-          <button
-            type="button"
-            onClick={toggle}
-            aria-label={
-              collapsed ? t.common.expandSidebar : t.common.collapseSidebar
-            }
-            title={
-              collapsed ? t.common.expandSidebar : t.common.collapseSidebar
-            }
-            className="grid size-9 shrink-0 place-items-center rounded-lg border border-border-subtle bg-surface text-ink-secondary transition-colors hover:border-border-strong hover:text-ink cursor-pointer"
-          >
-            {collapsed ? (
-              <PanelLeftOpen className="size-4" aria-hidden="true" />
-            ) : (
-              <PanelLeftClose className="size-4" aria-hidden="true" />
-            )}
-          </button>
         </div>
 
         <nav
           aria-label="Navegação do colaborador"
-          className="flex-1 space-y-1 p-2.5 overflow-y-auto"
+          className="flex-1 space-y-0.5 p-2 overflow-y-auto"
         >
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -136,21 +123,28 @@ export function CollaboratorShell({ children }: { children: ReactNode }) {
                 aria-current={active ? "page" : undefined}
                 title={collapsed ? item.label : undefined}
                 className={[
-                  "group relative flex min-h-10 items-center rounded-lg text-sm font-medium transition-colors cursor-pointer",
-                  collapsed ? "justify-center px-0" : "gap-2.5 px-3",
+                  "group relative flex min-h-9 items-center rounded-lg text-[13px] font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                  collapsed ? "mx-auto size-9 justify-center px-0" : "gap-2.5 px-2.5 py-1.5",
                   active
-                    ? "bg-accent text-accent-ink font-semibold shadow-xs"
-                    : "text-ink-secondary hover:bg-subtle hover:text-ink",
+                    ? "sidebar-item-active text-ink font-medium"
+                    : "text-ink-secondary hover:bg-subtle/60 hover:text-ink",
                 ].join(" ")}
               >
                 {active && !collapsed && (
                   <motion.span
                     layoutId="collab-sidebar-active"
-                    className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-accent-ink/80"
+                    className="pointer-events-none absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-r-full bg-accent"
                     transition={reducedMotion ? { duration: 0 } : { type: "spring", stiffness: 380, damping: 30 }}
                   />
                 )}
-                <Icon className="size-4 shrink-0" aria-hidden="true" />
+                <Icon
+                  className={`size-4 shrink-0 transition-colors ${
+                    active
+                      ? "text-[var(--accent-text,var(--accent-primary))]"
+                      : "text-ink-muted group-hover:text-ink-secondary"
+                  }`}
+                  aria-hidden="true"
+                />
                 {!collapsed && <span className="truncate">{item.label}</span>}
 
                 {/* Tooltip flutuante elegante no modo compacto */}
@@ -167,52 +161,109 @@ export function CollaboratorShell({ children }: { children: ReactNode }) {
           })}
         </nav>
 
-        <div className="border-t border-border-subtle p-2.5 space-y-2">
-          <Link
-            href="/collaborator/profile"
-            title={collapsed ? session.name : undefined}
-            className={[
-              "flex items-center rounded-lg bg-subtle/70 transition-colors hover:bg-subtle cursor-pointer",
-              collapsed ? "justify-center p-2" : "gap-2.5 px-2.5 py-2",
-            ].join(" ")}
-          >
-            {session.avatarUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={session.avatarUrl}
-                alt={session.name}
-                className="size-8 shrink-0 rounded-full object-cover border border-border-subtle"
-              />
-            ) : (
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-semibold text-accent">
-                {getInitials(session.name)}
-              </span>
+        {/* Rodapé compacto: menu suspenso do perfil (com Sair integrado) + botão de recolher na mesma linha */}
+        <div className="border-t border-border-subtle p-2">
+          <div className={collapsed ? "flex flex-col items-center gap-1.5" : "flex items-center gap-1"}>
+            {collapsed && (
+              <button
+                type="button"
+                onClick={toggle}
+                aria-label={t.common.expandSidebar}
+                title={t.common.expandSidebar}
+                className="grid size-9 shrink-0 place-items-center rounded-lg text-ink-muted transition-colors duration-150 hover:bg-subtle/70 hover:text-ink cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                <PanelLeftOpen className="size-4" aria-hidden="true" />
+              </button>
             )}
-            {!collapsed && (
-              <div className="min-w-0">
-                <p className="truncate text-xs font-semibold text-ink">
-                  {session.name}
-                </p>
-                <p className="truncate text-xs text-ink-muted">
-                  {session.email}
-                </p>
-              </div>
-            )}
-          </Link>
 
-          <button
-            type="button"
-            onClick={logout}
-            aria-label={t.common.logout}
-            title={collapsed ? t.common.logout : undefined}
-            className={[
-              "flex min-h-10 w-full items-center justify-center rounded-lg border border-border-subtle bg-surface text-xs font-semibold text-ink-secondary transition-colors hover:border-border-strong hover:bg-subtle hover:text-ink cursor-pointer",
-              collapsed ? "px-0" : "gap-2 px-3",
-            ].join(" ")}
-          >
-            <LogOut className="size-4 shrink-0" aria-hidden="true" />
-            {!collapsed && <span>{t.common.logout}</span>}
-          </button>
+            <Popover.Root open={profileMenuOpen} onOpenChange={setProfileMenuOpen}>
+              <Popover.Trigger
+                title={collapsed ? `${session.name} (${session.email})` : undefined}
+                aria-label={session.name}
+                className={[
+                  "group flex min-w-0 cursor-pointer items-center rounded-lg transition-colors duration-150 hover:bg-subtle/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                  collapsed ? "mx-auto size-9 justify-center p-0" : "h-9 flex-1 gap-2 px-2",
+                ].join(" ")}
+              >
+                {session.avatarUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={session.avatarUrl}
+                    alt={session.name}
+                    className="size-7 shrink-0 rounded-full object-cover border border-border-subtle"
+                  />
+                ) : (
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border-subtle bg-accent-soft text-xs font-semibold text-[var(--accent-text,var(--accent-primary))]">
+                    {getInitials(session.name)}
+                  </span>
+                )}
+                {!collapsed && (
+                  <>
+                    <span className="min-w-0 flex-1 truncate text-left text-xs font-medium text-ink">
+                      {session.name}
+                    </span>
+                    <ChevronsUpDown
+                      className="size-3.5 shrink-0 text-ink-muted transition-colors group-hover:text-ink-secondary"
+                      aria-hidden="true"
+                    />
+                  </>
+                )}
+              </Popover.Trigger>
+              <Popover.Portal>
+                <Popover.Positioner
+                  side={collapsed ? "right" : "top"}
+                  align={collapsed ? "end" : "start"}
+                  sideOffset={8}
+                  className="z-50"
+                >
+                  <Popover.Popup className="motion-base-popover w-56 rounded-xl border border-border-subtle bg-surface p-1.5 text-ink shadow-lg outline-none">
+                    <div className="mb-1 border-b border-border-subtle px-2.5 py-2">
+                      <p className="truncate text-xs font-semibold text-ink">
+                        {session.name}
+                      </p>
+                      <p className="truncate text-xs text-ink-muted">
+                        {session.email}
+                      </p>
+                    </div>
+                    <div className="space-y-0.5">
+                      <Link
+                        href="/collaborator/profile"
+                        onClick={() => setProfileMenuOpen(false)}
+                        className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-secondary transition-colors duration-150 hover:bg-subtle/70 hover:text-ink"
+                      >
+                        <UserCircle2 className="size-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
+                        <span className="truncate">{t.nav.collaboratorProfile}</span>
+                      </Link>
+                      <div className="my-1 border-t border-border-subtle" />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProfileMenuOpen(false);
+                          logout();
+                        }}
+                        className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-secondary transition-colors duration-150 hover:bg-[var(--status-danger-bg)] hover:text-[var(--status-danger)]"
+                      >
+                        <LogOut className="size-3.5 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{t.common.logout}</span>
+                      </button>
+                    </div>
+                  </Popover.Popup>
+                </Popover.Positioner>
+              </Popover.Portal>
+            </Popover.Root>
+
+            {!collapsed && (
+              <button
+                type="button"
+                onClick={toggle}
+                aria-label={t.common.collapseSidebar}
+                title={t.common.collapseSidebar}
+                className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-muted transition-colors duration-150 hover:bg-subtle/70 hover:text-ink cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                <PanelLeftClose className="size-4" aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
       </motion.aside>
 

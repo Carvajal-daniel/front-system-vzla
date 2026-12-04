@@ -23,6 +23,7 @@ import { formatPriceFromCents } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { useSession } from "@/components/ui/auth-guard";
 import { Button } from "@/components/ui/button";
+import { KpiCard } from "@/components/ui/kpi-card";
 import { Modal } from "@/components/ui/modal";
 import { SensitiveValue } from "@/components/ui/sensitive-value";
 import type {
@@ -259,49 +260,57 @@ export default function CommissionsPage() {
       </div>
 
       {/* 3 KPIs Principais */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-[0_1px_3px_0_rgb(15_23_42/0.06),0_1px_2px_-1px_rgb(15_23_42/0.04)]">
-          <span className="text-xs font-semibold text-ink-muted uppercase tracking-wide">
-            {es ? "Comisiones Brutas (Por Pagar)" : "Comissões Brutas (A Pagar)"}
-          </span>
-          <div className="mt-2 font-mono text-2xl font-bold text-ink tabular-nums">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <KpiCard
+          variant="accent"
+          label={es ? "Comisiones Brutas (Por Pagar)" : "Comissões Brutas (A Pagar)"}
+          icon={<Coins className="size-4" aria-hidden="true" />}
+          value={
             <SensitiveValue>
               {formatPriceFromCents(totals.grossCommissionsCents, locale, currency)}
             </SensitiveValue>
-          </div>
-          <p className="mt-1 text-xs text-ink-muted">
-            {es ? "Generado por servicios concluidos en el período" : "Gerado por serviços concluídos no período"}
-          </p>
-        </div>
+          }
+          subtitle={
+            es
+              ? "Generado por servicios concluidos en el período"
+              : "Gerado por serviços concluídos no período"
+          }
+        />
 
-        <div className="rounded-2xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] p-5 shadow-[0_1px_3px_0_rgb(15_23_42/0.06),0_1px_2px_-1px_rgb(15_23_42/0.04)]">
-          <span className="text-xs font-semibold text-[var(--status-danger-ink)] uppercase tracking-wide">
-            {es ? "Vales y Descuentos" : "Vales e Abatimentos"}
-          </span>
-          <div className="mt-2 font-mono text-2xl font-bold text-[var(--status-danger-ink)] tabular-nums">
-            -
-            <SensitiveValue>
-              {formatPriceFromCents(totals.deductionsCents, locale, currency)}
-            </SensitiveValue>
-          </div>
-          <p className="mt-1 text-xs text-[var(--status-danger-ink)]/80">
-            {es ? "Productos consumidos o adelantos" : "Produtos consumidos ou adiantamentos"}
-          </p>
-        </div>
+        <KpiCard
+          variant="danger"
+          valueTone="danger"
+          label={es ? "Vales y Descuentos" : "Vales e Abatimentos"}
+          icon={<MinusCircle className="size-4" aria-hidden="true" />}
+          value={
+            <>
+              -
+              <SensitiveValue>
+                {formatPriceFromCents(totals.deductionsCents, locale, currency)}
+              </SensitiveValue>
+            </>
+          }
+          subtitle={
+            es ? "Productos consumidos o adelantos" : "Produtos consumidos ou adiantamentos"
+          }
+        />
 
-        <div className="rounded-2xl border border-[var(--status-success-border)] bg-[var(--status-success-bg)] p-5 shadow-[0_1px_3px_0_rgb(15_23_42/0.06),0_1px_2px_-1px_rgb(15_23_42/0.04)]">
-          <span className="text-xs font-semibold text-[var(--status-success-ink)] uppercase tracking-wide">
-            {es ? "Saldo Neto a Pagar" : "Saldo Líquido a Pagar"}
-          </span>
-          <div className="mt-2 font-mono text-2xl font-bold text-[var(--status-success-ink)] tabular-nums">
+        <KpiCard
+          variant="success"
+          valueTone="success"
+          label={es ? "Saldo Neto a Pagar" : "Saldo Líquido a Pagar"}
+          icon={<HandCoins className="size-4" aria-hidden="true" />}
+          value={
             <SensitiveValue>
               {formatPriceFromCents(totals.netPayableCents, locale, currency)}
             </SensitiveValue>
-          </div>
-          <p className="mt-1 text-xs text-[var(--status-success-ink)]/80">
-            {es ? "Valor final a transferir a los profesionales" : "Valor final a transferir para os profissionais"}
-          </p>
-        </div>
+          }
+          subtitle={
+            es
+              ? "Valor final a transferir a los profesionales"
+              : "Valor final a transferir para os profissionais"
+          }
+        />
       </div>
 
       {/* Barra de Filtros */}

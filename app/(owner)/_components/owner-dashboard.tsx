@@ -13,6 +13,7 @@ import { useSession } from "@/components/ui/auth-guard";
 import { usePrivacy } from "@/lib/privacy-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { KpiCard, KpiCardSkeleton } from "@/components/ui/kpi-card";
 import { Modal } from "@/components/ui/modal";
 import { maskCurrency } from "@/components/ui/sensitive-value";
 import { appointmentStatusTone, StatusBadge } from "@/components/ui/status-badge";
@@ -208,7 +209,7 @@ export function OwnerDashboard() {
   }, [goalOpen]);
 
   if (searchParams.has("appointmentId")) return null;
-  if (loading) return <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]"><div className="space-y-4">{[1,2,3,4].map((x) => <div key={x} className="h-36 animate-pulse rounded-2xl border border-border-subtle bg-surface" />)}</div><div className="h-[35rem] animate-pulse rounded-2xl border border-border-subtle bg-surface" /></div>;
+  if (loading) return <div className="space-y-4"><div className="grid gap-3 sm:grid-cols-3">{[1, 2, 3].map((x) => <KpiCardSkeleton key={x} />)}</div><div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]"><div className="space-y-4">{[1,2,3].map((x) => <div key={x} className="h-36 animate-pulse rounded-2xl border border-border-subtle bg-surface" />)}</div><div className="h-[35rem] animate-pulse rounded-2xl border border-border-subtle bg-surface" /></div></div>;
   if (error || !data) return <section className="rounded-2xl border border-border-subtle bg-surface p-8 text-center"><p className="text-sm text-ink-secondary">{t.dashboard.loadError}</p><button type="button" onClick={() => void load()} className="mt-3 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-ink">{t.common.retry}</button></section>;
 
   const summary = data.current.summary;
@@ -272,9 +273,7 @@ export function OwnerDashboard() {
           delta: percentChange(revenue, previousRevenue),
           href: "/owner/finance",
           spark: days.map((day) => day.revenue),
-          toneCard: "border-emerald-500/25 bg-emerald-500/[0.06] dark:border-emerald-500/30 dark:bg-emerald-500/[0.12]",
-          toneLabel: "text-emerald-700 dark:text-emerald-300",
-          toneFooter: "border-emerald-500/15 dark:border-emerald-500/20",
+          variant: "success" as const,
         },
         {
           label: t.dashboard.completed,
@@ -282,9 +281,7 @@ export function OwnerDashboard() {
           delta: percentChange(completed, previousCompleted),
           href: "/owner/appointments",
           spark: days.map((day) => day.completed),
-          toneCard: "border-blue-500/25 bg-blue-500/[0.06] dark:border-blue-500/30 dark:bg-blue-500/[0.12]",
-          toneLabel: "text-blue-700 dark:text-blue-300",
-          toneFooter: "border-blue-500/15 dark:border-blue-500/20",
+          variant: "accent" as const,
         },
         {
           label: t.dashboard.averageTicket,
@@ -292,9 +289,7 @@ export function OwnerDashboard() {
           delta: percentChange(average, previousAverage),
           href: "/owner/finance",
           spark: days.map((day) => day.completed ? day.revenue / day.completed : 0),
-          toneCard: "border-violet-500/25 bg-violet-500/[0.06] dark:border-violet-500/30 dark:bg-violet-500/[0.12]",
-          toneLabel: "text-violet-700 dark:text-violet-300",
-          toneFooter: "border-violet-500/15 dark:border-violet-500/20",
+          variant: "accent" as const,
         },
       ].map((kpi) => {
         const trend = kpiTrends[kpi.delta > 0 ? "growth" : kpi.delta < 0 ? "decline" : "stable"];
@@ -302,27 +297,38 @@ export function OwnerDashboard() {
         const changeFormat = Math.abs(kpi.delta) < 0.1 ? smallDeltaFormat : deltaFormat;
 
         return (
-          <article key={kpi.label} className={`motion-card-hover flex min-w-0 flex-col rounded-2xl border shadow-xs ${kpi.toneCard}`}>
-            <div className="flex flex-1 flex-col px-4 pt-4 sm:px-3 xl:px-5">
-              <div className="flex items-start justify-between gap-2">
-                <h3 className={`text-xs leading-5 font-semibold sm:text-xs xl:text-sm ${kpi.toneLabel}`}>{kpi.label}</h3>
-                <span data-motion="kpi-delta" className="inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs leading-4 font-semibold tabular-nums" title={periodLabels.change}
-                  style={{ backgroundColor: trend.bg, color: trend.ink }}>
-                  {TrendIcon && <TrendIcon aria-hidden="true" className="size-3" />}
-                  {changeFormat.format(kpi.delta / 100)}
-                  <span className="sr-only"> {periodLabels.change}</span>
-                </span>
-              </div>
-              <strong data-motion="count" className="mt-1 mb-2 text-2xl leading-tight font-bold tracking-tight break-words text-ink tabular-nums xl:text-3xl">{kpi.value}</strong>
-              <div className="mt-auto"><Sparkline values={kpi.spark} /></div>
+          <KpiCard
+            key={kpi.label}
+            variant={kpi.variant}
+            label={kpi.label}
+            value={<span data-motion="count">{kpi.value}</span>}
+            badge={
+              <span
+                data-motion="kpi-delta"
+                className="inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs leading-4 font-semibold tabular-nums"
+                title={periodLabels.change}
+                style={{ backgroundColor: trend.bg, color: trend.ink }}
+              >
+                {TrendIcon && <TrendIcon aria-hidden="true" className="size-3" />}
+                {changeFormat.format(kpi.delta / 100)}
+                <span className="sr-only"> {periodLabels.change}</span>
+              </span>
+            }
+          >
+            <div className="mt-1">
+              <Sparkline values={kpi.spark} />
             </div>
-            <div className={`border-t px-4 py-3 sm:px-3 xl:px-5 ${kpi.toneFooter}`}>
-              <Link href={kpi.href} aria-label={`${t.dashboard.viewMoreDetails} · ${kpi.label}`} className="inline-flex items-center gap-1 rounded-sm text-xs font-semibold text-ink hover:text-accent">
+            <div className="border-t border-border-subtle/70 pt-2.5">
+              <Link
+                href={kpi.href}
+                aria-label={`${t.dashboard.viewMoreDetails} · ${kpi.label}`}
+                className="inline-flex items-center gap-1 rounded-sm text-xs font-semibold text-ink transition-colors hover:text-accent"
+              >
                 {t.dashboard.viewMoreDetails}
                 <ChevronRight aria-hidden="true" className="size-3.5" />
               </Link>
             </div>
-          </article>
+          </KpiCard>
         );
       })}
     </div>

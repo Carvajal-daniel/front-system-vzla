@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { ApiError, apiRequest } from "@/lib/api-client";
 import { formatDateTimeInTimezone, formatPriceFromCents } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { KpiCard } from "@/components/ui/kpi-card";
 import { SensitiveValue } from "@/components/ui/sensitive-value";
 import type { CommissionDeduction, PaymentMethod } from "@/lib/types/finance";
 
@@ -273,51 +274,55 @@ export function CommissionDetailDrawer({
           ) : (
             <>
               {/* 4 Cards de Resumo Financeiro */}
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div className="rounded-xl border border-border-subtle bg-canvas/50 p-3">
-                  <span className="text-[11px] font-medium text-ink-muted">
-                    {copy.kpiGrossPending}
-                  </span>
-                  <p className="mt-1 text-base font-bold text-ink tabular-nums">
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <KpiCard
+                  size="compact"
+                  variant="neutral"
+                  label={copy.kpiGrossPending}
+                  value={
                     <SensitiveValue>
                       {formatPriceFromCents(detail.summary.grossPendingCents, locale, currency)}
                     </SensitiveValue>
-                  </p>
-                </div>
+                  }
+                />
 
-                <div className="rounded-xl border border-rose-500/20 bg-rose-500/5 p-3">
-                  <span className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
-                    {copy.kpiDeductions}
-                  </span>
-                  <p className="mt-1 text-base font-bold text-rose-600 dark:text-rose-400 tabular-nums">
-                    -
-                    <SensitiveValue>
-                      {formatPriceFromCents(detail.summary.deductionsCents, locale, currency)}
-                    </SensitiveValue>
-                  </p>
-                </div>
+                <KpiCard
+                  size="compact"
+                  variant="danger"
+                  valueTone="danger"
+                  label={copy.kpiDeductions}
+                  value={
+                    <>
+                      -
+                      <SensitiveValue>
+                        {formatPriceFromCents(detail.summary.deductionsCents, locale, currency)}
+                      </SensitiveValue>
+                    </>
+                  }
+                />
 
-                <div className="rounded-xl border border-sky-500/20 bg-sky-500/5 p-3">
-                  <span className="text-[11px] font-medium text-sky-700 dark:text-sky-400">
-                    {copy.kpiAlreadyPaid}
-                  </span>
-                  <p className="mt-1 text-base font-bold text-sky-700 dark:text-sky-400 tabular-nums">
+                <KpiCard
+                  size="compact"
+                  variant="accent"
+                  label={copy.kpiAlreadyPaid}
+                  value={
                     <SensitiveValue>
                       {formatPriceFromCents(detail.summary.alreadyPaidCents, locale, currency)}
                     </SensitiveValue>
-                  </p>
-                </div>
+                  }
+                />
 
-                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
-                  <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                    {copy.kpiNetPayable}
-                  </span>
-                  <p className="mt-1 text-base font-extrabold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                <KpiCard
+                  size="compact"
+                  variant="success"
+                  valueTone="success"
+                  label={copy.kpiNetPayable}
+                  value={
                     <SensitiveValue>
                       {formatPriceFromCents(detail.summary.netPayableCents, locale, currency)}
                     </SensitiveValue>
-                  </p>
-                </div>
+                  }
+                />
               </div>
 
               {/* Abas */}

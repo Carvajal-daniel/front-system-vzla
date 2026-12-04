@@ -26,6 +26,7 @@ import {
   type ClientReturnSchedule,
 } from "@/lib/client-returns";
 import { useSession } from "@/components/ui/auth-guard";
+import { KpiCard } from "@/components/ui/kpi-card";
 import { SensitiveValue } from "@/components/ui/sensitive-value";
 import { useClients } from "@/lib/use-clients";
 
@@ -325,38 +326,36 @@ export default function ClientReturnsPage() {
       </section>
 
       {/* 3 KPIs */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
-          <span className="text-xs font-semibold text-ink-muted uppercase tracking-wide">
-            Prontos para Retorno
-          </span>
-          <div className="mt-2 text-3xl font-bold text-accent">{kpis.count}</div>
-          <p className="mt-1 text-xs text-ink-muted">
-            Clientes atendidos entre {minDays} e {maxDays} dias atrás
-          </p>
-        </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <KpiCard
+          variant="accent"
+          valueTone="accent"
+          label="Prontos para Retorno"
+          icon={<Repeat className="size-4" aria-hidden="true" />}
+          value={kpis.count}
+          subtitle={`Clientes atendidos entre ${minDays} e ${maxDays} dias atrás`}
+        />
 
-        <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/5 p-5 shadow-xs">
-          <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wide">
-            Potencial de Faturamento
-          </span>
-          <div className="mt-2 text-3xl font-bold text-emerald-600 dark:text-emerald-400">
+        <KpiCard
+          variant="success"
+          valueTone="success"
+          label="Potencial de Faturamento"
+          icon={<CheckCircle2 className="size-4" aria-hidden="true" />}
+          value={
             <SensitiveValue>
               {formatPriceFromCents(kpis.potentialCents, locale, currency)}
             </SensitiveValue>
-          </div>
-          <p className="mt-1 text-xs text-ink-muted">Valor estimado ao reagendar estes clientes</p>
-        </div>
+          }
+          subtitle="Valor estimado ao reagendar estes clientes"
+        />
 
-        <div className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
-          <span className="text-xs font-semibold text-ink-muted uppercase tracking-wide">
-            Média de Dias Desde a Visita
-          </span>
-          <div className="mt-2 text-3xl font-bold text-ink">
-            {kpis.avgDays > 0 ? `${kpis.avgDays} dias` : "—"}
-          </div>
-          <p className="mt-1 text-xs text-ink-muted">Tempo médio de intervalo para o retorno</p>
-        </div>
+        <KpiCard
+          variant="neutral"
+          label="Média de Dias Desde a Visita"
+          icon={<Clock className="size-4" aria-hidden="true" />}
+          value={kpis.avgDays > 0 ? `${kpis.avgDays} dias` : "—"}
+          subtitle="Tempo médio de intervalo para o retorno"
+        />
       </div>
 
       {/* Barra de Filtros */}

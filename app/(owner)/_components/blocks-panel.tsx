@@ -17,6 +17,7 @@ import type { Collaborator, CollaboratorsListResponse } from "@/lib/types/team";
 import { useSession } from "@/components/ui/auth-guard";
 import { Button } from "@/components/ui/button";
 import { CardListSkeleton } from "@/components/ui/card-list-skeleton";
+import { KpiCard } from "@/components/ui/kpi-card";
 import { ConflictAlert } from "@/components/ui/conflict-alert";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
@@ -143,41 +144,26 @@ export function BlocksPanel() {
     <div className="space-y-6">
       {/* KPI Cards */}
       <section className="grid gap-3 sm:grid-cols-3">
-        <div className="card-interactive rounded-2xl border border-border-subtle bg-surface p-4 sm:p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-ink-muted">
-              {t.owner.blocksTitle}
-            </span>
-            <Ban className="h-4 w-4 text-accent" aria-hidden="true" />
-          </div>
-          <p className="mt-2 font-mono text-2xl font-bold text-ink tabular-nums">
-            {kpis.total}
-          </p>
-        </div>
+        <KpiCard
+          variant="danger"
+          label={t.owner.blocksTitle}
+          icon={<Ban className="size-4" aria-hidden="true" />}
+          value={kpis.total}
+        />
 
-        <div className="card-interactive rounded-2xl border border-border-subtle bg-surface p-4 sm:p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-ink-muted">
-              {t.owner.globalBlock}
-            </span>
-            <Globe2 className="h-4 w-4 text-accent" aria-hidden="true" />
-          </div>
-          <p className="mt-2 font-mono text-2xl font-bold text-ink tabular-nums">
-            {kpis.globalCount}
-          </p>
-        </div>
+        <KpiCard
+          variant="warning"
+          label={t.owner.globalBlock}
+          icon={<Globe2 className="size-4" aria-hidden="true" />}
+          value={kpis.globalCount}
+        />
 
-        <div className="card-interactive rounded-2xl border border-border-subtle bg-surface p-4 sm:p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-ink-muted">
-              {t.booking.stepProfessional}
-            </span>
-            <User className="h-4 w-4 text-accent" aria-hidden="true" />
-          </div>
-          <p className="mt-2 font-mono text-2xl font-bold text-ink tabular-nums">
-            {kpis.individualCount}
-          </p>
-        </div>
+        <KpiCard
+          variant="accent"
+          label={t.booking.stepProfessional}
+          icon={<User className="size-4" aria-hidden="true" />}
+          value={kpis.individualCount}
+        />
       </section>
 
       <ConflictAlert

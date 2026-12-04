@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ExternalLink,
@@ -20,6 +20,7 @@ import { formatDateTimeInTimezone, formatPriceFromCents } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { sendInternalWhatsApp } from "@/lib/internal-whatsapp";
 import { useSession } from "@/components/ui/auth-guard";
+import { KpiCard } from "@/components/ui/kpi-card";
 import { SensitiveValue } from "@/components/ui/sensitive-value";
 import type { Appointment } from "@/lib/types/appointment";
 import type {
@@ -338,11 +339,45 @@ export default function FinanceReportAnalyticsPage() {
       <p className="text-xs text-ink-muted">Período: {periodLabel}</p>
 
       <section className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${resultValue !== null ? "xl:grid-cols-5" : "xl:grid-cols-4"}`} aria-label="Indicadores financeiros">
-        <KpiCard icon={<CircleDollarSign size={17} />} label="Faturamento" value={revenueValue === null ? "—" : <SensitiveValue>{formatPriceFromCents(revenueValue, locale, currency)}</SensitiveValue>} detail={`${analyticsKpis.closedOrdersCount} comandas fechadas`} />
-        <KpiCard icon={<HandCoins size={17} />} label="Comissões" value={commissionsValue === null ? "—" : <SensitiveValue>{formatPriceFromCents(commissionsValue, locale, currency)}</SensitiveValue>} detail="Comissões no período" />
-        <KpiCard icon={<TrendingUp size={17} />} label="Saídas / sangrias" value={<span className={analyticsKpis.totalOutflowsCents > 0 ? "text-destructive" : "text-ink"}><SensitiveValue>{formatPriceFromCents(analyticsKpis.totalOutflowsCents, locale, currency)}</SensitiveValue></span>} detail="Despesas pagas + vales" />
-        <KpiCard icon={<CreditCard size={17} />} label="Fiado em aberto" value={<span className={debtTotalCents > 0 ? "text-destructive" : "text-ink"}><SensitiveValue>{formatPriceFromCents(debtTotalCents, locale, currency)}</SensitiveValue></span>} detail={`${debitClients.length} comandas`} />
-        {resultValue !== null && <KpiCard icon={<Wallet size={17} />} label="Resultado" value={<SensitiveValue>{formatPriceFromCents(resultValue, locale, currency)}</SensitiveValue>} detail={t.finance.netFormula} />}
+        <KpiCard
+          variant="success"
+          icon={<CircleDollarSign className="size-4" aria-hidden="true" />}
+          label="Faturamento"
+          value={revenueValue === null ? "—" : <SensitiveValue>{formatPriceFromCents(revenueValue, locale, currency)}</SensitiveValue>}
+          subtitle={`${analyticsKpis.closedOrdersCount} comandas fechadas`}
+        />
+        <KpiCard
+          variant="accent"
+          icon={<HandCoins className="size-4" aria-hidden="true" />}
+          label="Comissões"
+          value={commissionsValue === null ? "—" : <SensitiveValue>{formatPriceFromCents(commissionsValue, locale, currency)}</SensitiveValue>}
+          subtitle="Comissões no período"
+        />
+        <KpiCard
+          variant={analyticsKpis.totalOutflowsCents > 0 ? "danger" : "neutral"}
+          valueTone={analyticsKpis.totalOutflowsCents > 0 ? "danger" : "default"}
+          icon={<TrendingUp className="size-4" aria-hidden="true" />}
+          label="Saídas / sangrias"
+          value={<SensitiveValue>{formatPriceFromCents(analyticsKpis.totalOutflowsCents, locale, currency)}</SensitiveValue>}
+          subtitle="Despesas pagas + vales"
+        />
+        <KpiCard
+          variant={debtTotalCents > 0 ? "warning" : "neutral"}
+          valueTone={debtTotalCents > 0 ? "danger" : "default"}
+          icon={<CreditCard className="size-4" aria-hidden="true" />}
+          label="Fiado em aberto"
+          value={<SensitiveValue>{formatPriceFromCents(debtTotalCents, locale, currency)}</SensitiveValue>}
+          subtitle={`${debitClients.length} comandas`}
+        />
+        {resultValue !== null && (
+          <KpiCard
+            variant="accent"
+            icon={<Wallet className="size-4" aria-hidden="true" />}
+            label="Resultado"
+            value={<SensitiveValue>{formatPriceFromCents(resultValue, locale, currency)}</SensitiveValue>}
+            subtitle={t.finance.netFormula}
+          />
+        )}
       </section>
 
       {/* Entradas por Meio de Pagamento e por Origem */}
@@ -450,8 +485,4 @@ export default function FinanceReportAnalyticsPage() {
       </div>
     </div>
   );
-}
-
-function KpiCard({ icon, label, value, detail }: { icon: ReactNode; label: string; value: ReactNode; detail: string }) {
-  return <article className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs"><div className="flex items-center gap-2 text-xs font-semibold text-ink-muted"><span className="text-ink-secondary">{icon}</span>{label}</div><div className="mt-2 truncate text-xl font-bold tabular-nums text-ink">{value}</div><p className="mt-1 truncate text-[11px] text-ink-muted" title={detail}>{detail}</p></article>;
 }

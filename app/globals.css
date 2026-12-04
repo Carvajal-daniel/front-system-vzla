@@ -215,6 +215,31 @@
   stroke-width: 1.75;
 }
 
+/* Hierarquia tipográfica discreta para categorias da sidebar (acima da regra mínima de 12px do escopo) */
+.owner-font-scope .owner-sidebar .sidebar-section-label,
+.owner-sidebar .sidebar-section-label {
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+/* Superfície ativa refinada da sidebar: mistura sutil do acento sobre a superfície neutra */
+.dashboard-shell .sidebar-item-active {
+  background-color: color-mix(in srgb, var(--accent-primary) 7%, var(--surface-subtle));
+}
+
+/* Realce âmbar/ouro sutil e adaptativo para o Clube de Assinaturas (via token semântico --status-warning) */
+.dashboard-shell .sidebar-club-item:hover {
+  background-color: color-mix(in srgb, var(--status-warning) 9%, transparent);
+}
+
+.dashboard-shell .sidebar-club-item[data-active="true"] {
+  background-color: color-mix(in srgb, var(--status-warning) 12%, var(--surface-subtle));
+}
+
 /* ============================================================================
  * Acabamento exclusivo dos dashboards autenticados (.dashboard-shell)
  * Não afeta Landing (/), Auth (/login, /register), Booking (/book/*) ou Review.
