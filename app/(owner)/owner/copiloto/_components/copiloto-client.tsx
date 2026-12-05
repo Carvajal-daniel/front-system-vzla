@@ -17,54 +17,59 @@ import {
   BookOpen,
   CalendarDays,
   Check,
+  CheckCircle2,
   Clock,
   Copy,
   Crown,
   Database,
+  Lightbulb,
   Loader2,
+  MessageSquareText,
   Receipt,
   RefreshCw,
   RotateCcw,
-  MessageSquareText,
+  ShieldAlert,
   Square,
   SquarePen,
-  TrendingUp,
   Users,
-  Lightbulb,
+  XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useSession } from "@/components/ui/auth-guard";
 import { Button } from "@/components/ui/button";
 import { SafeMarkdown } from "@/components/ui/safe-markdown";
-import { StatusDot } from "@/components/ui/status-badge";
+import { StatusBadge, StatusDot } from "@/components/ui/status-badge";
 import { ApiError } from "@/lib/api-client";
+import { getAssistantCopy } from "@/lib/i18n/assistant";
+import { useLocale } from "@/lib/i18n/locale-context";
 import {
   intelligenceApi,
   notifyIntelligenceInsightsUpdated,
+  OPEN_COPILOT_EVENT,
+  type OpenCopilotEventDetail,
+  type PendingCopilotAction,
   type ProactiveInsightItem,
   type ProactiveInsightModule,
+  type StrategicDiagnosticsResponse,
 } from "@/lib/intelligence-api";
-import { NAV_LABELS } from "@/lib/nav-labels";
-import {
-  aiCopilotApi,
-  type CopilotHistoryMessage,
-} from "@/lib/whatsapp-intelligence";
+import { getNavLabels } from "@/lib/nav-labels";
+import { type CopilotHistoryMessage } from "@/lib/whatsapp-intelligence";
 import { InsightAssistDrawer } from "./insight-assist-drawer";
 
 type CopilotTab = "ask" | "create" | "analyze";
 type ModuleFilter = "ALL" | ProactiveInsightModule;
+
+interface ChatPendingAction extends PendingCopilotAction {
+  resolution?: "CONFIRMED" | "CANCELED";
+  resolutionMessage?: string;
+}
 
 interface ChatMessage {
   id: string;
   sender: "user" | "bot";
   text: string;
   promptForRegenerate?: string;
-}
-
-interface AnalyzeCardState {
-  loading: boolean;
-  reply: string | null;
-  error: string | null;
+  pendingAction?: ChatPendingAction;
 }
 
 const MAX_PROMPT_LENGTH = 2000;
@@ -72,65 +77,19 @@ const MAX_PROMPT_LENGTH = 2000;
 // Estado em memória por empresa para preservar o histórico do Assistente ao navegar entre telas
 const assistantMessagesByCompany = new Map<string, ChatMessage[]>();
 
-const MODULE_LABELS: Record<ProactiveInsightModule, string> = {
-  AGENDA: "Agenda",
-  FINANCE: "Financeiro",
-  CLIENTS: "Clientes",
-  SERVICES: "Serviços",
-  INVENTORY: "Estoque",
-  TEAM: "Equipe",
-  WHATSAPP: "WhatsApp",
-};
-
-const ASK_SHORTCUTS = [
-  {
-    id: "book-appointment",
-    icon: CalendarDays,
-    title: "Criar e confirmar agendamento",
-    prompt:
-      "Como faço para criar um novo agendamento, confirmar o horário e gerenciar bloqueios na Agenda?",
-  },
-  {
-    id: "register-payment",
-    icon: Receipt,
-    title: "Registrar pagamento e fechar comanda",
-    prompt:
-      "Como registrar pagamentos, fechar uma comanda e acompanhar saldos em aberto no módulo Financeiro?",
-  },
-  {
-    id: "setup-club",
-    icon: Crown,
-    title: "Configurar Clube VIP e recorrência",
-    prompt:
-      "Como configurar planos do Clube VIP, inscrever clientes e acompanhar renovações recorrentes?",
-  },
-] as const;
-
-const ANALYZE_CARDS = [
-  {
-    id: "idle-hours",
-    icon: Clock,
-    title: "Horários mais ociosos da semana",
-    prompt:
-      "Analise meus dados reais e aponte os horários e dias mais ociosos da semana, sugerindo ações práticas para aumentar a ocupação.",
-  },
-  {
-    id: "team-revenue",
-    icon: Users,
-    title: "Faturamento e ticket médio por profissional",
-    prompt:
-      "Faça uma análise do faturamento, volume de atendimentos e ticket médio por profissional com base nos dados disponíveis.",
-  },
-  {
-    id: "monthly-revenue",
-    icon: TrendingUp,
-    title: "Comparativo de receita mensal",
-    prompt:
-      "Apresente um comparativo da receita mensal, destacando tendências, comandas abertas e pontos de atenção no caixa.",
-  },
-] as const;
+function formatCurrencyCents(cents: number, locale: string): string {
+  return new Intl.NumberFormat(locale === "es" ? "es-ES" : "pt-BR", {
+    style: "currency",
+    currency: "BRL",
+  }).format(cents / 100);
+}
 
 export function CopilotoClient() {
+  const { locale } = useLocale();
+  const es = locale === "es";
+  const copy = useMemo(() => getAssistantCopy(locale), [locale]);
+  const navLabels = useMemo(() => getNavLabels(locale), [locale]);
+
   const { session } = useSession();
   const searchParams = useSearchParams();
   const companyId = session.company.id;
@@ -143,6 +102,17 @@ export function CopilotoClient() {
       : "ask";
 
   const [activeTab, setActiveTab] = useState<CopilotTab>(resolvedInitialTab);
+  const [prevTabParam, setPrevTabParam] = useState(initialTabParam);
+  if (initialTabParam !== prevTabParam) {
+    setPrevTabParam(initialTabParam);
+    if (
+      initialTabParam === "ask" ||
+      initialTabParam === "create" ||
+      initialTabParam === "analyze"
+    ) {
+      setActiveTab(initialTabParam);
+    }
+  }
   const [messages, setMessages] = useState<ChatMessage[]>(() => {
     return assistantMessagesByCompany.get(companyId) ?? [];
   });
@@ -152,6 +122,9 @@ export function CopilotoClient() {
   const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [resolvingActionId, setResolvingActionId] = useState<string | null>(
+    null,
+  );
 
   // Auto-scroll inteligente na conversa
   const [userScrolledUp, setUserScrolledUp] = useState(false);
@@ -166,10 +139,16 @@ export function CopilotoClient() {
   const [activeInsight, setActiveInsight] =
     useState<ProactiveInsightItem | null>(null);
 
-  // Aba Analisar: resultados inline via POST /v1/ai/copilot/chat
-  const [analyzeState, setAnalyzeState] = useState<
-    Record<string, AnalyzeCardState>
-  >({});
+  // Aba Analisar: Diagnósticos Estratégicos Acionáveis (/v1/intelligence/diagnostics)
+  const [diagnostics, setDiagnostics] =
+    useState<StrategicDiagnosticsResponse | null>(null);
+  const [loadingDiagnostics, setLoadingDiagnostics] = useState(
+    resolvedInitialTab === "analyze",
+  );
+  const [diagnosticsError, setDiagnosticsError] = useState<string | null>(null);
+  const [creatingFromDiagnostic, setCreatingFromDiagnostic] = useState<
+    string | null
+  >(null);
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
@@ -178,23 +157,10 @@ export function CopilotoClient() {
 
   const inConversation = messages.length > 0;
 
-  // Sincroniza query ?tab=create ao navegar a partir da página Inteligência
-  useEffect(() => {
-    if (
-      initialTabParam === "ask" ||
-      initialTabParam === "create" ||
-      initialTabParam === "analyze"
-    ) {
-      setActiveTab(initialTabParam);
-    }
-  }, [initialTabParam]);
-
-  // Preserva histórico em memória ao trocar de página
   useEffect(() => {
     assistantMessagesByCompany.set(companyId, messages);
   }, [companyId, messages]);
 
-  // Auto-ajuste de altura do textarea (2 até 8 linhas)
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
@@ -202,7 +168,6 @@ export function CopilotoClient() {
     el.style.height = `${Math.min(el.scrollHeight, 192)}px`;
   }, [input, inConversation]);
 
-  // Auto-scroll somente se o usuário não rolou para cima
   useEffect(() => {
     if (!inConversation || userScrolledUp) return;
     endRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -214,29 +179,108 @@ export function CopilotoClient() {
     };
   }, []);
 
-  const loadInsights = useCallback(async (silent = false) => {
-    if (!silent) setLoadingInsights(true);
-    setInsightsError(null);
-    try {
-      const res = await intelligenceApi.listInsights({
-        status: "PENDING",
-        limit: 50,
-      });
-      setInsights(res.insights);
-    } catch (error) {
-      setInsightsError(
-        error instanceof ApiError
-          ? error.message
-          : "Não foi possível carregar as oportunidades pendentes.",
-      );
-    } finally {
-      if (!silent) setLoadingInsights(false);
-    }
-  }, []);
+  const loadInsights = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoadingInsights(true);
+      setInsightsError(null);
+      try {
+        const res = await intelligenceApi.listInsights({
+          status: "PENDING",
+          scope: "ACTIONABLE",
+          limit: 50,
+        });
+        setInsights(res.insights);
+      } catch (error) {
+        setInsightsError(
+          error instanceof ApiError ? error.message : copy.create.loadError,
+        );
+      } finally {
+        if (!silent) setLoadingInsights(false);
+      }
+    },
+    [copy.create.loadError],
+  );
 
   useEffect(() => {
-    void loadInsights(false);
-  }, [loadInsights]);
+    const controller = new AbortController();
+    void intelligenceApi
+      .listInsights(
+        { status: "PENDING", scope: "ACTIONABLE", limit: 50 },
+        controller.signal,
+      )
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setInsights(res.insights);
+          setInsightsError(null);
+        }
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setInsightsError(
+            error instanceof ApiError ? error.message : copy.create.loadError,
+          );
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoadingInsights(false);
+        }
+      });
+    return () => controller.abort();
+  }, [copy.create.loadError]);
+
+  const loadDiagnostics = useCallback(
+    async (force = false) => {
+      if (loadingDiagnostics && !force) return;
+      if (diagnostics && !force) return;
+      setLoadingDiagnostics(true);
+      setDiagnosticsError(null);
+      try {
+        const data = await intelligenceApi.getDiagnostics();
+        setDiagnostics(data);
+      } catch (error) {
+        setDiagnosticsError(
+          error instanceof ApiError ? error.message : copy.analyze.error,
+        );
+      } finally {
+        setLoadingDiagnostics(false);
+      }
+    },
+    [copy.analyze.error, diagnostics, loadingDiagnostics],
+  );
+
+  useEffect(() => {
+    if (activeTab !== "analyze" || diagnostics) return;
+    const controller = new AbortController();
+    void intelligenceApi
+      .getDiagnostics(controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setDiagnostics(data);
+          setDiagnosticsError(null);
+        }
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setDiagnosticsError(
+            error instanceof ApiError ? error.message : copy.analyze.error,
+          );
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoadingDiagnostics(false);
+        }
+      });
+    return () => controller.abort();
+  }, [activeTab, copy.analyze.error, diagnostics]);
+
+  function handleSelectTab(tabId: CopilotTab) {
+    setActiveTab(tabId);
+    if (tabId === "analyze" && !diagnostics) {
+      setLoadingDiagnostics(true);
+    }
+  }
 
   const moduleCounts = useMemo(() => {
     const counts: Partial<Record<ProactiveInsightModule, number>> = {};
@@ -247,10 +291,10 @@ export function CopilotoClient() {
   }, [insights]);
 
   const availableModules = useMemo(() => {
-    return (Object.keys(MODULE_LABELS) as ProactiveInsightModule[]).filter(
+    return (Object.keys(copy.modules) as ProactiveInsightModule[]).filter(
       (mod) => (moduleCounts[mod] ?? 0) > 0,
     );
-  }, [moduleCounts]);
+  }, [copy.modules, moduleCounts]);
 
   const filteredInsights = useMemo(() => {
     if (moduleFilter === "ALL") return insights;
@@ -260,7 +304,8 @@ export function CopilotoClient() {
   function handleMessagesScroll() {
     const el = scrollContainerRef.current;
     if (!el) return;
-    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const distanceFromBottom =
+      el.scrollHeight - el.scrollTop - el.clientHeight;
     setUserScrolledUp(distanceFromBottom > 64);
   }
 
@@ -269,100 +314,132 @@ export function CopilotoClient() {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }
 
-  async function handleSendPrompt(promptText?: string, replaceBotMsgId?: string) {
-    const q = (promptText ?? input).trim().slice(0, MAX_PROMPT_LENGTH);
-    if (!q || streaming) return;
+  const handleSendPrompt = useCallback(
+    async (promptText?: string, replaceBotMsgId?: string) => {
+      const q = (promptText ?? input).trim().slice(0, MAX_PROMPT_LENGTH);
+      if (!q || streaming) return;
 
-    setActiveTab("ask");
-    setChatError(null);
-    setLastFailedPrompt(null);
-    setConfirmClear(false);
-    setUserScrolledUp(false);
+      setActiveTab("ask");
+      setChatError(null);
+      setLastFailedPrompt(null);
+      setConfirmClear(false);
+      setUserScrolledUp(false);
 
-    const baseMessages = replaceBotMsgId
-      ? messages.filter((m) => m.id !== replaceBotMsgId)
-      : messages;
+      const baseMessages = replaceBotMsgId
+        ? messages.filter((m) => m.id !== replaceBotMsgId)
+        : messages;
 
-    const historyPayload: CopilotHistoryMessage[] = baseMessages
-      .slice(-10)
-      .filter((item) => item.text.trim().length > 0)
-      .map((item) => ({
-        role: item.sender === "user" ? "user" : "assistant",
-        content: item.text,
-      }));
+      const historyPayload: CopilotHistoryMessage[] = baseMessages
+        .slice(-10)
+        .filter((item) => item.text.trim().length > 0)
+        .map((item) => ({
+          role: item.sender === "user" ? "user" : "assistant",
+          content: item.text,
+        }));
 
-    const userMsgId = `u-${Date.now()}`;
-    const botMsgId = replaceBotMsgId ?? `b-${Date.now() + 1}`;
+      const userMsgId = `u-${Date.now()}`;
+      const botMsgId = replaceBotMsgId ?? `b-${Date.now() + 1}`;
 
-    if (replaceBotMsgId) {
-      setMessages((prev) =>
-        prev.map((item) =>
-          item.id === replaceBotMsgId
-            ? { ...item, text: "", promptForRegenerate: q }
-            : item,
-        ),
-      );
-    } else {
-      setMessages((prev) => [
-        ...prev,
-        { id: userMsgId, sender: "user", text: q },
-        { id: botMsgId, sender: "bot", text: "", promptForRegenerate: q },
-      ]);
-      setInput("");
-    }
-
-    setStreaming(true);
-
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    let receivedAnyChunk = false;
-
-    try {
-      await intelligenceApi.streamCopilot({
-        message: q,
-        history: historyPayload,
-        signal: controller.signal,
-        onChunk: (chunk) => {
-          receivedAnyChunk = true;
-          setMessages((prev) =>
-            prev.map((item) =>
-              item.id === botMsgId
-                ? { ...item, text: `${item.text}${chunk}` }
-                : item,
-            ),
-          );
-        },
-      });
-
-      if (!receivedAnyChunk) {
+      if (replaceBotMsgId) {
         setMessages((prev) =>
           prev.map((item) =>
-            item.id === botMsgId && !item.text
+            item.id === replaceBotMsgId
               ? {
                   ...item,
-                  text: `Não recebi conteúdo do ${NAV_LABELS.assistant} agora. Tente reformular sua pergunta.`,
+                  text: "",
+                  pendingAction: undefined,
+                  promptForRegenerate: q,
                 }
               : item,
           ),
         );
+      } else {
+        setMessages((prev) => [
+          ...prev,
+          { id: userMsgId, sender: "user", text: q },
+          { id: botMsgId, sender: "bot", text: "", promptForRegenerate: q },
+        ]);
+        setInput("");
       }
-    } catch (error) {
-      if (controller.signal.aborted) return;
-      const errMsg =
-        error instanceof ApiError && error.status === 402
-          ? "Você atingiu a cota mensal de atendimentos IA do seu plano. Acesse Configurações para fazer upgrade."
-          : `Não consegui consultar o ${NAV_LABELS.assistant} agora. Tente novamente em alguns instantes.`;
-      setChatError(errMsg);
-      setLastFailedPrompt(q);
-      setMessages((prev) =>
-        prev.filter((item) => !(item.id === botMsgId && !item.text)),
-      );
-    } finally {
-      setStreaming(false);
-    }
-  }
+
+      setStreaming(true);
+
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      let receivedAnyChunk = false;
+
+      try {
+        await intelligenceApi.streamCopilot({
+          message: q,
+          history: historyPayload,
+          signal: controller.signal,
+          onChunk: (chunk) => {
+            receivedAnyChunk = true;
+            setMessages((prev) =>
+              prev.map((item) =>
+                item.id === botMsgId
+                  ? { ...item, text: `${item.text}${chunk}` }
+                  : item,
+              ),
+            );
+          },
+          onPendingAction: (action) => {
+            setMessages((prev) =>
+              prev.map((item) =>
+                item.id === botMsgId ? { ...item, pendingAction: action } : item,
+              ),
+            );
+          },
+        });
+
+        if (!receivedAnyChunk) {
+          setMessages((prev) =>
+            prev.map((item) =>
+              item.id === botMsgId && !item.text
+                ? {
+                    ...item,
+                    text: es
+                      ? `No recibí respuesta de ${navLabels.assistant} ahora. Intenta reformular tu pregunta.`
+                      : `Não recebi conteúdo do ${navLabels.assistant} agora. Tente reformular sua pergunta.`,
+                  }
+                : item,
+            ),
+          );
+        }
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        const errMsg =
+          error instanceof ApiError && error.status === 402
+            ? es
+              ? "Has alcanzado la cuota mensual de IA de tu plan. Accede a Configuración para actualizar."
+              : "Você atingiu a cota mensal de atendimentos IA do seu plano. Acesse Configurações para fazer upgrade."
+            : es
+              ? `No pude consultar al ${navLabels.assistant} ahora. Inténtalo nuevamente en unos instantes.`
+              : `Não consegui consultar o ${navLabels.assistant} agora. Tente novamente em alguns instantes.`;
+        setChatError(errMsg);
+        setLastFailedPrompt(q);
+        setMessages((prev) =>
+          prev.filter((item) => !(item.id === botMsgId && !item.text)),
+        );
+      } finally {
+        setStreaming(false);
+      }
+    },
+    [es, input, messages, navLabels.assistant, streaming],
+  );
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<OpenCopilotEventDetail>).detail;
+      if (detail?.prompt) {
+        void handleSendPrompt(detail.prompt);
+      }
+    };
+    window.addEventListener(OPEN_COPILOT_EVENT, handler);
+    return () => window.removeEventListener(OPEN_COPILOT_EVENT, handler);
+  }, [handleSendPrompt]);
 
   function handleStopStreaming() {
     abortRef.current?.abort();
@@ -387,10 +464,90 @@ export function CopilotoClient() {
     try {
       await navigator.clipboard.writeText(msg.text);
       setCopiedMsgId(msg.id);
-      toast.success("Resposta copiada.");
+      toast.success(es ? "Respuesta copiada." : "Resposta copiada.");
       setTimeout(() => setCopiedMsgId(null), 2000);
     } catch {
-      toast.error("Não foi possível copiar a resposta.");
+      toast.error(
+        es
+          ? "No fue posible copiar la respuesta."
+          : "Não foi possível copiar a resposta.",
+      );
+    }
+  }
+
+  async function handleConfirmPendingAction(
+    msgId: string,
+    action: ChatPendingAction,
+  ) {
+    if (resolvingActionId) return;
+    setResolvingActionId(action.id);
+    try {
+      await intelligenceApi.confirmCopilotAction(action.id);
+      toast.success(copy.confirmationCard.confirmToast);
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === msgId && m.pendingAction
+            ? {
+                ...m,
+                pendingAction: {
+                  ...m.pendingAction,
+                  status: "EXECUTED",
+                  resolution: "CONFIRMED",
+                  resolutionMessage: copy.confirmationCard.confirmedLabel,
+                },
+              }
+            : m,
+        ),
+      );
+      await loadInsights(true);
+      notifyIntelligenceInsightsUpdated();
+    } catch (error) {
+      toast.error(
+        error instanceof ApiError
+          ? error.message
+          : es
+            ? "No fue posible ejecutar la acción."
+            : "Não foi possível executar esta ação.",
+      );
+    } finally {
+      setResolvingActionId(null);
+    }
+  }
+
+  async function handleCancelPendingAction(
+    msgId: string,
+    action: ChatPendingAction,
+  ) {
+    if (resolvingActionId) return;
+    setResolvingActionId(action.id);
+    try {
+      await intelligenceApi.cancelCopilotAction(action.id);
+      toast.info(copy.confirmationCard.cancelToast);
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === msgId && m.pendingAction
+            ? {
+                ...m,
+                pendingAction: {
+                  ...m.pendingAction,
+                  status: "CANCELED",
+                  resolution: "CANCELED",
+                  resolutionMessage: copy.confirmationCard.canceledLabel,
+                },
+              }
+            : m,
+        ),
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof ApiError
+          ? error.message
+          : es
+            ? "No fue posible cancelar la acción."
+            : "Não foi possível cancelar esta ação.",
+      );
+    } finally {
+      setResolvingActionId(null);
     }
   }
 
@@ -401,8 +558,8 @@ export function CopilotoClient() {
       const res = await intelligenceApi.refreshInsights();
       toast.success(
         res.createdCount > 0
-          ? `Radar atualizado: ${res.createdCount} nova(s) oportunidade(s) encontrada(s).`
-          : "Radar atualizado: nenhuma nova oportunidade pendente no momento.",
+          ? `${res.createdCount} ${copy.create.refreshedCreated}`
+          : copy.create.refreshedNone,
       );
       await loadInsights(true);
       notifyIntelligenceInsightsUpdated();
@@ -410,7 +567,7 @@ export function CopilotoClient() {
       toast.error(
         error instanceof ApiError
           ? error.message
-          : "Não foi possível atualizar o radar de oportunidades.",
+          : copy.create.loadError,
       );
     } finally {
       setRefreshingInsights(false);
@@ -422,7 +579,9 @@ export function CopilotoClient() {
     setDismissingId(insight.id);
     try {
       await intelligenceApi.dismissInsight(insight.id);
-      toast.success("Oportunidade dispensada.");
+      toast.success(
+        es ? "Oportunidad descartada." : "Oportunidade dispensada.",
+      );
       if (activeInsight?.id === insight.id) {
         setActiveInsight(null);
       }
@@ -432,54 +591,137 @@ export function CopilotoClient() {
       toast.error(
         error instanceof ApiError
           ? error.message
-          : "Não foi possível dispensar esta oportunidade.",
+          : es
+            ? "No fue posible descartar esta oportunidad."
+            : "Não foi possível dispensar esta oportunidade.",
       );
     } finally {
       setDismissingId(null);
     }
   }
 
-  async function handleRunAnalysis(cardId: string, prompt: string) {
-    if (analyzeState[cardId]?.loading) return;
-    setAnalyzeState((prev) => ({
-      ...prev,
-      [cardId]: {
-        loading: true,
-        reply: prev[cardId]?.reply ?? null,
-        error: null,
-      },
-    }));
+  async function handleTransformDiagnosticToAction(input: {
+    key: string;
+    diagnosticType: "IDLENESS_MAP" | "VIP_RISK" | "TEAM_RETURN";
+    collaboratorId?: string;
+    dayOfWeek?: number;
+    shift?: "MORNING" | "AFTERNOON" | "EVENING";
+  }) {
+    if (creatingFromDiagnostic) return;
+    setCreatingFromDiagnostic(input.key);
     try {
-      const res = await aiCopilotApi.chat(prompt);
-      setAnalyzeState((prev) => ({
-        ...prev,
-        [cardId]: {
-          loading: false,
-          reply: res.reply?.trim() ?? "",
-          error: null,
-        },
-      }));
+      const res = await intelligenceApi.createOpportunityFromDiagnostic({
+        diagnosticType: input.diagnosticType,
+        ...(input.collaboratorId ? { collaboratorId: input.collaboratorId } : {}),
+        ...(input.dayOfWeek !== undefined ? { dayOfWeek: input.dayOfWeek } : {}),
+        ...(input.shift ? { shift: input.shift } : {}),
+      });
+      await loadInsights(true);
+      notifyIntelligenceInsightsUpdated();
+      setActiveTab("create");
+      setActiveInsight(res.insight);
     } catch (error) {
-      const message =
-        error instanceof ApiError && error.status === 402
-          ? "Cota mensal de IA excedida (HTTP 402). Faça upgrade em Configurações."
-          : error instanceof ApiError
-            ? error.message
-            : "Não foi possível gerar a análise agora. Tente novamente.";
-      setAnalyzeState((prev) => ({
-        ...prev,
-        [cardId]: { loading: false, reply: null, error: message },
-      }));
+      toast.error(
+        error instanceof ApiError
+          ? error.message
+          : es
+            ? "No fue posible crear la oportunidad ahora."
+            : "Não foi possível criar a oportunidade agora.",
+      );
+    } finally {
+      setCreatingFromDiagnostic(null);
     }
   }
 
-  const tabs: Array<{ id: CopilotTab; label: string; icon: typeof BookOpen; count?: number }> = [
-    { id: "ask", label: "Perguntar", icon: BookOpen },
-    { id: "create", label: "Criar", icon: Lightbulb, count: insights.length },
-    { id: "analyze", label: "Analisar", icon: BarChart3 },
+  const tabs: Array<{
+    id: CopilotTab;
+    label: string;
+    icon: typeof BookOpen;
+    count?: number;
+  }> = [
+    { id: "ask", label: copy.tabs.ask, icon: BookOpen },
+    { id: "create", label: copy.tabs.create, icon: Lightbulb, count: insights.length },
+    { id: "analyze", label: copy.tabs.analyze, icon: BarChart3 },
   ];
 
+  const shortcutIcons = [Receipt, CalendarDays, Crown] as const;
   const canSend = input.trim().length > 0 && !streaming;
+
+  function renderConfirmationCard(
+    msgId: string,
+    action: ChatPendingAction,
+  ) {
+    const isResolved =
+      action.resolution === "CONFIRMED" ||
+      action.resolution === "CANCELED" ||
+      action.status !== "PENDING";
+    const isBusy = resolvingActionId === action.id;
+
+    return (
+      <div className="mt-3 space-y-3 rounded-xl border border-border-strong bg-subtle/60 p-4 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <StatusBadge
+            tone={
+              action.resolution === "CONFIRMED"
+                ? "success"
+                : action.resolution === "CANCELED"
+                  ? "neutral"
+                  : "warning"
+            }
+            label={
+              action.resolution === "CONFIRMED"
+                ? copy.confirmationCard.confirmedLabel
+                : action.resolution === "CANCELED"
+                  ? copy.confirmationCard.canceledLabel
+                  : copy.confirmationCard.badge
+            }
+          />
+          {!isResolved && (
+            <span className="text-[11px] font-medium text-ink-muted">
+              {copy.confirmationCard.expiresPrefix}
+            </span>
+          )}
+        </div>
+
+        <p className="text-sm font-medium leading-snug text-ink">
+          {action.previewText}
+        </p>
+
+        {!isResolved && (
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <Button
+              type="button"
+              disabled={isBusy}
+              onClick={() => void handleConfirmPendingAction(msgId, action)}
+              className="min-h-10 cursor-pointer gap-1.5 bg-accent px-4 text-xs font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-50"
+            >
+              {isBusy ? (
+                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <CheckCircle2 className="size-3.5" aria-hidden="true" />
+              )}
+              <span>
+                {isBusy
+                  ? copy.confirmationCard.confirming
+                  : copy.confirmationCard.confirm}
+              </span>
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isBusy}
+              onClick={() => void handleCancelPendingAction(msgId, action)}
+              className="min-h-10 cursor-pointer gap-1.5 text-xs font-semibold"
+            >
+              <XCircle className="size-3.5" aria-hidden="true" />
+              <span>{copy.confirmationCard.cancel}</span>
+            </Button>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   function renderComposer() {
     return (
@@ -505,15 +747,15 @@ export function CopilotoClient() {
                 void handleSendPrompt();
               }
             }}
-            aria-label={`Escreva sua pergunta para o ${NAV_LABELS.assistant}`}
-            placeholder={`Pergunte algo sobre ${companyName}…`}
+            aria-label={`${copy.header.placeholder} ${companyName}`}
+            placeholder={`${copy.header.placeholder} ${companyName}…`}
             className="max-h-48 min-h-12 w-full resize-none bg-transparent text-[15px] leading-6 text-ink placeholder:text-ink-muted outline-none focus:outline-none focus-visible:outline-none"
           />
 
           <div className="mt-2 flex items-center justify-between gap-3">
             <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-ink-muted">
               <Database className="size-3.5 shrink-0" aria-hidden="true" />
-              <span className="truncate">Dados da empresa</span>
+              <span className="truncate">{copy.header.companyData}</span>
             </span>
 
             <div className="flex shrink-0 items-center gap-2.5">
@@ -527,8 +769,8 @@ export function CopilotoClient() {
                 <button
                   type="button"
                   onClick={handleStopStreaming}
-                  aria-label="Parar resposta"
-                  title="Parar"
+                  aria-label={copy.header.stop}
+                  title={copy.header.stop}
                   className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full border border-border-strong bg-subtle text-ink transition-[background-color,transform] duration-150 hover:bg-canvas active:scale-[0.97]"
                 >
                   <Square className="size-4 fill-current" aria-hidden="true" />
@@ -537,8 +779,8 @@ export function CopilotoClient() {
                 <button
                   type="submit"
                   disabled={!canSend}
-                  aria-label="Enviar pergunta"
-                  title="Enviar"
+                  aria-label={copy.header.send}
+                  title={copy.header.send}
                   className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full bg-accent text-accent-ink transition-[background-color,color,transform] duration-150 hover:bg-accent-hover active:scale-[0.97] disabled:cursor-not-allowed disabled:bg-subtle disabled:text-ink-muted disabled:hover:bg-subtle"
                 >
                   <ArrowUp className="size-4" aria-hidden="true" />
@@ -549,7 +791,7 @@ export function CopilotoClient() {
         </form>
 
         <p className="mt-2 text-center text-xs text-ink-muted opacity-0 transition-opacity duration-150 group-focus-within:opacity-100">
-          Enter envia · Shift+Enter quebra linha
+          {copy.header.enterHint}
         </p>
       </div>
     );
@@ -557,14 +799,14 @@ export function CopilotoClient() {
 
   function renderCreateSection() {
     return (
-      <section aria-label="Oportunidades para criar" className="w-full space-y-4">
+      <section aria-label={copy.create.title} className="w-full space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-base font-semibold text-ink">
-              Oportunidades sugeridas
+              {copy.create.title}
             </h2>
             <p className="text-xs text-ink-secondary">
-              Revise cada oportunidade com o {NAV_LABELS.assistant} antes de enviar mensagens ou aplicar mudanças.
+              {copy.create.subtitle}
             </p>
           </div>
 
@@ -580,15 +822,14 @@ export function CopilotoClient() {
             ) : (
               <RefreshCw className="size-3.5 text-accent" aria-hidden="true" />
             )}
-            <span>Atualizar oportunidades</span>
+            <span>{copy.create.refresh}</span>
           </Button>
         </div>
 
-        {/* Chips de filtro por módulo com contagem */}
         {insights.length > 0 && (
           <div
             role="group"
-            aria-label="Filtrar oportunidades por módulo"
+            aria-label={copy.create.title}
             className="flex flex-wrap items-center gap-1.5"
           >
             <button
@@ -601,7 +842,7 @@ export function CopilotoClient() {
                   : "border-border-subtle bg-surface text-ink-secondary hover:bg-subtle/60 hover:text-ink"
               }`}
             >
-              Todos ({insights.length})
+              {copy.create.all} ({insights.length})
             </button>
             {availableModules.map((mod) => {
               const selected = moduleFilter === mod;
@@ -617,7 +858,7 @@ export function CopilotoClient() {
                       : "border-border-subtle bg-surface text-ink-secondary hover:bg-subtle/60 hover:text-ink"
                   }`}
                 >
-                  {MODULE_LABELS[mod]} ({moduleCounts[mod] ?? 0})
+                  {copy.modules[mod]} ({moduleCounts[mod] ?? 0})
                 </button>
               );
             })}
@@ -636,7 +877,7 @@ export function CopilotoClient() {
               onClick={() => void loadInsights(false)}
               className="min-h-11 cursor-pointer text-xs font-semibold sm:min-h-9"
             >
-              Tentar de novo
+              {copy.create.retry}
             </Button>
           </div>
         )}
@@ -644,15 +885,15 @@ export function CopilotoClient() {
         {loadingInsights ? (
           <div className="flex items-center justify-center gap-2 py-12 text-xs text-ink-muted">
             <Loader2 className="size-4 animate-spin text-accent" aria-hidden="true" />
-            <span>Buscando oportunidades…</span>
+            <span>{copy.create.loading}</span>
           </div>
         ) : filteredInsights.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-border-subtle bg-surface/60 px-5 py-10 text-center">
             <p className="text-sm font-semibold text-ink">
-              Nenhuma oportunidade pendente neste filtro
+              {copy.create.emptyTitle}
             </p>
             <p className="mt-1 text-xs text-ink-muted">
-              Clique em &quot;Atualizar oportunidades&quot; para buscar novas sugestões com base nos dados reais.
+              {copy.create.emptySubtitle}
             </p>
           </div>
         ) : (
@@ -668,7 +909,7 @@ export function CopilotoClient() {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <StatusDot
                         tone="neutral"
-                        label={MODULE_LABELS[insight.module] ?? insight.module}
+                        label={copy.modules[insight.module] ?? insight.module}
                       />
                       {insight.impactLabel && (
                         <span className="text-xs font-medium text-ink-secondary tabular-nums">
@@ -691,7 +932,9 @@ export function CopilotoClient() {
                       onClick={() => void handleDismissInsight(insight)}
                       className="min-h-11 cursor-pointer rounded-lg px-2.5 text-xs font-medium text-ink-secondary transition-colors hover:bg-subtle hover:text-ink disabled:opacity-50 sm:min-h-9"
                     >
-                      {isDismissing ? "Dispensando…" : "Dispensar"}
+                      {isDismissing
+                        ? copy.create.dismissing
+                        : copy.create.dismiss}
                     </button>
 
                     <Button
@@ -701,7 +944,7 @@ export function CopilotoClient() {
                       className="min-h-11 cursor-pointer gap-1.5 text-xs font-semibold sm:min-h-9"
                     >
                       <MessageSquareText className="size-3.5 text-accent" aria-hidden="true" />
-                      <span>Criar com o {NAV_LABELS.assistant}</span>
+                      <span>{copy.create.openWithAssistant}</span>
                     </Button>
                   </div>
                 </article>
@@ -714,98 +957,377 @@ export function CopilotoClient() {
   }
 
   function renderAnalyzeSection() {
-    return (
-      <section
-        data-motion="stagger"
-        aria-label="Análises rápidas"
-        className="flex w-full flex-col gap-2"
-      >
-        {ANALYZE_CARDS.map((card) => {
-          const Icon = card.icon;
-          const state = analyzeState[card.id];
-          return (
-            <div key={card.id} className="w-full space-y-2">
-              <button
-                type="button"
-                disabled={state?.loading}
-                onClick={() => void handleRunAnalysis(card.id, card.prompt)}
-                className="copilot-row-hover group/row flex min-h-[52px] w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface px-4 text-left shadow-xs active:scale-[0.99] disabled:cursor-wait disabled:opacity-75 sm:min-h-12"
-              >
-                <span className="flex min-w-0 items-center gap-3">
-                  <Icon
-                    className="size-[18px] shrink-0 text-ink-secondary"
-                    aria-hidden="true"
-                  />
-                  <span className="truncate text-sm font-medium text-ink">
-                    {card.title}
-                  </span>
-                </span>
-                {state?.loading ? (
-                  <Loader2
-                    className="size-4 shrink-0 animate-spin text-accent"
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <ArrowRight
-                    className="size-4 shrink-0 text-ink-muted transition-[transform,color] duration-150 group-hover/row:translate-x-0.5 group-hover/row:text-accent"
-                    aria-hidden="true"
-                  />
-                )}
-              </button>
+    const worstSlot = diagnostics?.worstIdlenessSlot ?? null;
+    const topIdleCells = [...(diagnostics?.idlenessHeatmap ?? [])]
+      .sort((a, b) => b.idlenessPercent - a.idlenessPercent)
+      .slice(0, 6);
 
-              {state?.error && (
-                <div
-                  role="alert"
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface px-4 py-3 text-xs text-ink shadow-xs"
+    return (
+      <section aria-label={copy.analyze.title} className="w-full space-y-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-base font-semibold text-ink">
+              {copy.analyze.title}
+            </h2>
+            <p className="text-xs text-ink-secondary">
+              {copy.analyze.subtitle}
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={loadingDiagnostics}
+            onClick={() => void loadDiagnostics(true)}
+            className="min-h-11 shrink-0 cursor-pointer gap-1.5 text-xs font-semibold sm:min-h-9"
+          >
+            {loadingDiagnostics ? (
+              <Loader2 className="size-3.5 animate-spin text-accent" aria-hidden="true" />
+            ) : (
+              <RefreshCw className="size-3.5 text-accent" aria-hidden="true" />
+            )}
+            <span>{copy.analyze.refresh}</span>
+          </Button>
+        </div>
+
+        {diagnosticsError && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface px-4 py-3 text-xs text-ink shadow-xs"
+          >
+            <span className="flex items-center gap-2">
+              <AlertCircle
+                className="size-4 shrink-0 text-[var(--status-danger)]"
+                aria-hidden="true"
+              />
+              <span>{diagnosticsError}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => void loadDiagnostics(true)}
+              className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 font-semibold text-ink hover:underline"
+            >
+              <RotateCcw className="size-3.5 text-accent" aria-hidden="true" />
+              <span>{copy.analyze.retry}</span>
+            </button>
+          </div>
+        )}
+
+        {loadingDiagnostics && !diagnostics ? (
+          <div className="flex items-center justify-center gap-2 py-12 text-xs text-ink-muted">
+            <Loader2 className="size-4 animate-spin text-accent" aria-hidden="true" />
+            <span>{copy.analyze.loading}</span>
+          </div>
+        ) : diagnostics ? (
+          <div className="space-y-4">
+            {/* Diagnóstico 1: Mapa de Ociosidade por Dia e Turno */}
+            <article className="space-y-4 rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-0.5">
+                  <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
+                    <Clock className="size-4 text-accent" aria-hidden="true" />
+                    <span>{copy.analyze.idlenessTitle}</span>
+                  </h3>
+                  <p className="text-xs text-ink-secondary">
+                    {copy.analyze.idlenessSubtitle}
+                  </p>
+                </div>
+
+                <Button
+                  type="button"
+                  disabled={creatingFromDiagnostic !== null}
+                  onClick={() =>
+                    void handleTransformDiagnosticToAction({
+                      key: "IDLENESS_MAP",
+                      diagnosticType: "IDLENESS_MAP",
+                      ...(worstSlot
+                        ? {
+                            dayOfWeek: worstSlot.dayOfWeek,
+                            shift: worstSlot.shift,
+                          }
+                        : {}),
+                    })
+                  }
+                  className="min-h-9 shrink-0 cursor-pointer gap-1.5 bg-accent px-3.5 text-xs font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-50"
                 >
-                  <span className="flex items-center gap-2">
-                    <AlertCircle
-                      className="size-4 shrink-0 text-[var(--status-danger)]"
-                      aria-hidden="true"
-                    />
-                    <span>{state.error}</span>
+                  {creatingFromDiagnostic === "IDLENESS_MAP" ? (
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <ArrowRight className="size-3.5" aria-hidden="true" />
+                  )}
+                  <span>
+                    {creatingFromDiagnostic === "IDLENESS_MAP"
+                      ? copy.analyze.creatingAction
+                      : copy.analyze.transformToAction}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => void handleRunAnalysis(card.id, card.prompt)}
-                    className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 font-semibold text-ink hover:underline"
-                  >
-                    <RotateCcw className="size-3.5 text-accent" aria-hidden="true" />
-                    <span>Tentar de novo</span>
-                  </button>
+                </Button>
+              </div>
+
+              {topIdleCells.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-border-subtle bg-canvas/40 px-4 py-3 text-xs text-ink-muted">
+                  {copy.analyze.idlenessEmpty}
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {topIdleCells.map((cell) => (
+                    <div
+                      key={`${cell.dayOfWeek}-${cell.shift}`}
+                      className="space-y-1.5 rounded-xl border border-border-subtle bg-canvas/40 p-3"
+                    >
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-ink">
+                          {copy.analyze.daysShort[cell.dayOfWeek]} ·{" "}
+                          {copy.analyze.shifts[cell.shift]}
+                        </span>
+                        <span className="font-semibold text-ink-secondary tabular-nums">
+                          {cell.idlenessPercent}%
+                        </span>
+                      </div>
+                      <div className="h-1.5 overflow-hidden rounded-full bg-subtle">
+                        <div
+                          className="h-full rounded-full bg-accent"
+                          style={{ width: `${cell.idlenessPercent}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
+            </article>
 
-              {state?.reply !== undefined &&
-                state.reply !== null &&
-                !state.loading && (
-                  <div className="rounded-xl border border-border-subtle bg-surface p-4 shadow-xs">
-                    {state.reply ? (
-                      <SafeMarkdown
-                        content={state.reply}
-                        className="text-[15px] leading-[1.6]"
-                      />
-                    ) : (
-                      <p className="text-xs text-ink-muted">
-                        Sem dados suficientes para este período.
-                      </p>
+            {/* Diagnóstico 2: Previsibilidade do Clube VIP & Risco */}
+            <article className="space-y-4 rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-0.5">
+                  <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
+                    <Crown className="size-4 text-accent" aria-hidden="true" />
+                    <span>{copy.analyze.vipTitle}</span>
+                  </h3>
+                  <p className="text-xs text-ink-secondary">
+                    {copy.analyze.vipSubtitle}
+                  </p>
+                </div>
+
+                <Button
+                  type="button"
+                  disabled={
+                    creatingFromDiagnostic !== null ||
+                    diagnostics.vipClubPredictability.atRiskCount === 0
+                  }
+                  onClick={() =>
+                    void handleTransformDiagnosticToAction({
+                      key: "VIP_RISK",
+                      diagnosticType: "VIP_RISK",
+                    })
+                  }
+                  className="min-h-9 shrink-0 cursor-pointer gap-1.5 bg-accent px-3.5 text-xs font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-50"
+                >
+                  {creatingFromDiagnostic === "VIP_RISK" ? (
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <ArrowRight className="size-3.5" aria-hidden="true" />
+                  )}
+                  <span>
+                    {creatingFromDiagnostic === "VIP_RISK"
+                      ? copy.analyze.creatingAction
+                      : copy.analyze.transformToAction}
+                  </span>
+                </Button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                <div className="rounded-xl border border-border-subtle bg-canvas/40 p-3">
+                  <p className="text-[11px] font-medium text-ink-muted">
+                    {copy.analyze.vipActiveLabel}
+                  </p>
+                  <p className="mt-1 text-lg font-bold text-ink tabular-nums">
+                    {diagnostics.vipClubPredictability.activeSubscribers}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-border-subtle bg-canvas/40 p-3">
+                  <p className="text-[11px] font-medium text-ink-muted">
+                    {copy.analyze.vipMrrLabel}
+                  </p>
+                  <p className="mt-1 text-lg font-bold text-ink tabular-nums">
+                    {formatCurrencyCents(
+                      diagnostics.vipClubPredictability.mrrCents,
+                      locale,
                     )}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-border-subtle bg-canvas/40 p-3">
+                  <p className="text-[11px] font-medium text-ink-muted">
+                    {copy.analyze.vipRiskLabel}
+                  </p>
+                  <p className="mt-1 flex items-center gap-1.5 text-lg font-bold text-ink tabular-nums">
+                    <ShieldAlert
+                      className="size-4 text-[var(--status-warning)]"
+                      aria-hidden="true"
+                    />
+                    <span>{diagnostics.vipClubPredictability.atRiskCount}</span>
+                  </p>
+                </div>
+              </div>
+
+              {diagnostics.vipClubPredictability.atRiskSubscribers.length ===
+              0 ? (
+                <p className="text-xs text-ink-muted">{copy.analyze.vipNoRisk}</p>
+              ) : (
+                <ul className="space-y-1.5 text-xs">
+                  {diagnostics.vipClubPredictability.atRiskSubscribers
+                    .slice(0, 4)
+                    .map((sub) => (
+                      <li
+                        key={sub.clientId}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-border-subtle bg-canvas/40 px-3 py-2"
+                      >
+                        <span className="truncate font-semibold text-ink">
+                          {sub.clientName} ·{" "}
+                          <span className="font-normal text-ink-secondary">
+                            {sub.planName}
+                          </span>
+                        </span>
+                        <span className="shrink-0 font-medium text-ink-secondary tabular-nums">
+                          {sub.daysSinceLastVisit} {copy.analyze.vipRiskDays}
+                        </span>
+                      </li>
+                    ))}
+                </ul>
+              )}
+            </article>
+
+            {/* Diagnóstico 3: Taxa de Retorno por Profissional */}
+            <article className="space-y-4 rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-0.5">
+                  <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
+                    <Users className="size-4 text-accent" aria-hidden="true" />
+                    <span>{copy.analyze.teamTitle}</span>
+                  </h3>
+                  <p className="text-xs text-ink-secondary">
+                    {copy.analyze.teamSubtitle}
+                  </p>
+                </div>
+
+                <Button
+                  type="button"
+                  disabled={creatingFromDiagnostic !== null}
+                  onClick={() =>
+                    void handleTransformDiagnosticToAction({
+                      key: "TEAM_RETURN",
+                      diagnosticType: "TEAM_RETURN",
+                    })
+                  }
+                  className="min-h-9 shrink-0 cursor-pointer gap-1.5 bg-accent px-3.5 text-xs font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-50"
+                >
+                  {creatingFromDiagnostic === "TEAM_RETURN" ? (
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <ArrowRight className="size-3.5" aria-hidden="true" />
+                  )}
+                  <span>
+                    {creatingFromDiagnostic === "TEAM_RETURN"
+                      ? copy.analyze.creatingAction
+                      : copy.analyze.transformToAction}
+                  </span>
+                </Button>
+              </div>
+
+              {diagnostics.teamReturnRates.length === 0 ? (
+                <p className="text-xs text-ink-muted">{copy.analyze.teamEmpty}</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {diagnostics.teamReturnRates.map((member) => (
+                    <div
+                      key={member.collaboratorId}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-canvas/40 px-3.5 py-2.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-ink">
+                          {member.collaboratorName}
+                        </p>
+                        <p className="text-ink-muted tabular-nums">
+                          {member.completedAppointments60d}{" "}
+                          {copy.analyze.teamCompletedLabel}
+                          {member.averageRating !== null
+                            ? ` · ★ ${member.averageRating}/5`
+                            : ""}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <StatusDot
+                          tone={
+                            member.returnRatePercent >= 50
+                              ? "success"
+                              : member.returnRatePercent >= 25
+                                ? "warning"
+                                : "neutral"
+                          }
+                          label={`${member.returnRatePercent}% ${copy.analyze.teamReturnLabel}`}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </article>
+
+            {/* Diagnóstico 4: Destaques Analíticos (Financeiro, Equipe, Serviços & Estoque) */}
+            {diagnostics.analyticalHighlights &&
+              diagnostics.analyticalHighlights.length > 0 && (
+                <article className="space-y-4 rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
+                  <div className="space-y-0.5">
+                    <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
+                      <Lightbulb className="size-4 text-accent" aria-hidden="true" />
+                      <span>{copy.analyze.highlightsTitle}</span>
+                    </h3>
+                    <p className="text-xs text-ink-secondary">
+                      {copy.analyze.highlightsSubtitle}
+                    </p>
                   </div>
-                )}
-            </div>
-          );
-        })}
+
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    {diagnostics.analyticalHighlights.map((item) => {
+                      const modLabel =
+                        copy.modules[
+                          item.module as keyof typeof copy.modules
+                        ] ?? item.module;
+                      return (
+                        <div
+                          key={item.id}
+                          className="space-y-1.5 rounded-xl border border-border-subtle bg-canvas/40 p-3.5"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <StatusDot tone="neutral" label={modLabel} />
+                            {item.impactLabel && (
+                              <span className="rounded-md border border-border-subtle bg-surface px-2 py-0.5 text-[11px] font-medium text-ink-secondary">
+                                {item.impactLabel}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs font-semibold text-ink">
+                            {item.title}
+                          </p>
+                          <p className="text-xs leading-relaxed text-ink-secondary">
+                            {item.description}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </article>
+              )}
+          </div>
+        ) : null}
       </section>
     );
   }
 
   return (
     <div className="mx-auto w-full min-w-0 px-0.5 sm:px-0">
-      {/* ESTADO VAZIO (centralizado vertical e horizontalmente, bloco único de até 720px) */}
       {!inConversation ? (
         <div
           className={`mx-auto flex w-full max-w-[720px] flex-col items-center gap-6 ${
-            activeTab === "create"
+            activeTab === "create" || activeTab === "analyze"
               ? "min-h-[calc(100dvh-10rem)] pt-4 pb-8 lg:min-h-[calc(100dvh-8rem)]"
               : "min-h-[calc(100dvh-10rem)] justify-center pb-[10dvh] sm:pb-[12dvh] lg:min-h-[calc(100dvh-8rem)]"
           }`}
@@ -822,21 +1344,21 @@ export function CopilotoClient() {
             </div>
 
             <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-[30px] sm:leading-[1.2]">
-              Olá! Como posso ajudar{" "}
-              <span className="font-normal">{companyName}</span> hoje?
+              {copy.header.greetingPrefix}{" "}
+              <span className="font-normal">{companyName}</span>{" "}
+              {copy.header.greetingSuffix}
             </h1>
 
             <p className="mx-auto max-w-xl text-[15px] leading-snug text-ink-secondary">
-              Pergunte, crie ações a partir de oportunidades ou analise o negócio.
+              {copy.header.subtitle}
             </p>
           </header>
 
           {renderComposer()}
 
-          {/* Segmented control centralizado (40px de altura) */}
           <div
             role="tablist"
-            aria-label={`Modos do ${NAV_LABELS.assistant}`}
+            aria-label={navLabels.assistant}
             className="inline-flex h-10 max-w-full items-center gap-0.5 rounded-xl border border-border-subtle bg-subtle p-1"
           >
             {tabs.map((tab) => {
@@ -848,7 +1370,7 @@ export function CopilotoClient() {
                   type="button"
                   role="tab"
                   aria-selected={selected}
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => handleSelectTab(tab.id)}
                   className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition-[background-color,color,box-shadow] duration-150 active:scale-[0.98] ${
                     selected
                       ? "bg-surface text-ink shadow-xs"
@@ -870,15 +1392,14 @@ export function CopilotoClient() {
             })}
           </div>
 
-          {/* Aba Perguntar: 3 linhas compactas com largura do composer */}
           {activeTab === "ask" && (
             <section
               data-motion="stagger"
-              aria-label="Sugestões para começar"
+              aria-label={copy.tabs.ask}
               className="flex w-full flex-col gap-2"
             >
-              {ASK_SHORTCUTS.map((item) => {
-                const Icon = item.icon;
+              {copy.askShortcuts.map((item, idx) => {
+                const Icon = shortcutIcons[idx % shortcutIcons.length];
                 return (
                   <button
                     key={item.id}
@@ -905,22 +1426,17 @@ export function CopilotoClient() {
             </section>
           )}
 
-          {/* Aba Criar */}
           {activeTab === "create" && renderCreateSection()}
-
-          {/* Aba Analisar: mesmo padrão de linhas compactas */}
           {activeTab === "analyze" && renderAnalyzeSection()}
         </div>
       ) : (
-        /* MODO CONVERSA (coluna 740px, cabeçalho fino sticky, mensagens com respiro de 24px e composer fixo na base) */
         <section
-          aria-label={`Conversa com o ${NAV_LABELS.assistant}`}
+          aria-label={navLabels.assistant}
           className="mx-auto flex min-h-[calc(100dvh-10rem)] w-full max-w-[740px] flex-col lg:min-h-[calc(100dvh-8rem)]"
         >
-          {/* Cabeçalho fino e sticky sem faixa colorida */}
           <header className="sticky top-14 z-20 flex items-center justify-between gap-3 border-b border-border-subtle bg-canvas/90 py-2.5 backdrop-blur-md">
             <h1 className="text-sm font-semibold text-ink">
-              {NAV_LABELS.assistant}
+              {navLabels.assistant}
             </h1>
 
             <button
@@ -930,11 +1446,14 @@ export function CopilotoClient() {
               className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-xs font-semibold text-ink shadow-xs transition-[background-color,border-color,transform] duration-150 hover:border-border-strong hover:bg-subtle active:scale-[0.97] sm:min-h-9"
             >
               <SquarePen className="size-3.5 text-accent" aria-hidden="true" />
-              <span>{confirmClear ? "Confirmar?" : "Nova conversa"}</span>
+              <span>
+                {confirmClear
+                  ? copy.header.confirmClear
+                  : copy.header.newConversation}
+              </span>
             </button>
           </header>
 
-          {/* Mensagens ou painel da aba selecionada */}
           <div className="relative flex-1">
             {activeTab === "ask" ? (
               <div
@@ -966,12 +1485,12 @@ export function CopilotoClient() {
                       <div className="min-w-0 flex-1 space-y-2">
                         <div className="flex items-center gap-2">
                           <p className="text-[13px] font-semibold text-ink">
-                            {NAV_LABELS.assistant}
+                            {navLabels.assistant}
                           </p>
                           {!msg.text && (
                             <span
                               className="inline-flex items-center gap-1"
-                              aria-label="Digitando"
+                              aria-label={copy.header.typing}
                             >
                               <span className="motion-typing-dot size-1.5 rounded-full bg-ink-muted" />
                               <span
@@ -993,16 +1512,23 @@ export function CopilotoClient() {
                           />
                         )}
 
+                        {msg.pendingAction &&
+                          renderConfirmationCard(msg.id, msg.pendingAction)}
+
                         {msg.text && !streaming && (
                           <div className="flex items-center gap-1 pt-0.5 opacity-100 transition-opacity duration-150 sm:opacity-0 sm:group-hover/msg:opacity-100 sm:group-focus-within/msg:opacity-100">
                             <button
                               type="button"
                               onClick={() => void handleCopyMessage(msg)}
                               aria-label={
-                                copiedMsgId === msg.id ? "Copiado" : "Copiar"
+                                copiedMsgId === msg.id
+                                  ? copy.header.copied
+                                  : copy.header.copy
                               }
                               title={
-                                copiedMsgId === msg.id ? "Copiado" : "Copiar"
+                                copiedMsgId === msg.id
+                                  ? copy.header.copied
+                                  : copy.header.copy
                               }
                               className="grid size-11 cursor-pointer place-items-center rounded-lg text-ink-secondary transition-[background-color,color,transform] duration-150 hover:bg-subtle hover:text-ink active:scale-[0.95] sm:size-8"
                             >
@@ -1025,14 +1551,11 @@ export function CopilotoClient() {
                                     msg.id,
                                   )
                                 }
-                                aria-label="Gerar novamente"
-                                title="Gerar novamente"
+                                aria-label={copy.header.regenerate}
+                                title={copy.header.regenerate}
                                 className="grid size-11 cursor-pointer place-items-center rounded-lg text-ink-secondary transition-[background-color,color,transform] duration-150 hover:bg-subtle hover:text-ink active:scale-[0.95] sm:size-8"
                               >
-                                <RotateCcw
-                                  className="size-4"
-                                  aria-hidden="true"
-                                />
+                                <RotateCcw className="size-4" aria-hidden="true" />
                               </button>
                             )}
                           </div>
@@ -1057,11 +1580,8 @@ export function CopilotoClient() {
                 onClick={scrollToBottom}
                 className="fixed bottom-44 left-1/2 z-20 inline-flex min-h-10 -translate-x-1/2 cursor-pointer items-center gap-1.5 rounded-full border border-border-strong bg-surface px-3.5 text-xs font-semibold text-ink shadow-md transition-colors hover:bg-subtle"
               >
-                <ArrowDown
-                  className="size-3.5 text-accent"
-                  aria-hidden="true"
-                />
-                <span>Ir para o fim</span>
+                <ArrowDown className="size-3.5 text-accent" aria-hidden="true" />
+                <span>{copy.header.goToEnd}</span>
               </button>
             )}
           </div>
@@ -1085,13 +1605,12 @@ export function CopilotoClient() {
                   className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 font-semibold text-ink hover:underline"
                 >
                   <RotateCcw className="size-3.5 text-accent" aria-hidden="true" />
-                  <span>Tentar de novo</span>
+                  <span>{copy.create.retry}</span>
                 </button>
               )}
             </div>
           )}
 
-          {/* Composer sticky na base com gradiente de fade de 24px e safe-area */}
           <div className="sticky bottom-0 z-20 mt-auto pb-[max(0.25rem,env(safe-area-inset-bottom))]">
             <div
               aria-hidden="true"
@@ -1101,7 +1620,7 @@ export function CopilotoClient() {
               {!streaming && (
                 <div
                   role="tablist"
-                  aria-label={`Modos do ${NAV_LABELS.assistant}`}
+                  aria-label={navLabels.assistant}
                   className="flex flex-wrap items-center gap-1.5"
                 >
                   {tabs.map((tab) => {
@@ -1113,7 +1632,7 @@ export function CopilotoClient() {
                         type="button"
                         role="tab"
                         aria-selected={selected}
-                        onClick={() => setActiveTab(tab.id)}
+                        onClick={() => handleSelectTab(tab.id)}
                         className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
                           selected
                             ? "border-border-strong bg-subtle text-ink"
@@ -1142,12 +1661,12 @@ export function CopilotoClient() {
         </section>
       )}
 
-      {/* Drawer lateral de criação assistida */}
       {activeInsight && (
         <InsightAssistDrawer
+          key={activeInsight.id}
           insight={activeInsight}
           moduleLabel={
-            MODULE_LABELS[activeInsight.module] ?? activeInsight.module
+            copy.modules[activeInsight.module] ?? activeInsight.module
           }
           companyName={companyName}
           onClose={() => setActiveInsight(null)}

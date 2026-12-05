@@ -55,6 +55,7 @@ import {
   type GuidedReceptionistConfig,
 } from "./_components/guided-prompt-config";
 import { WhatsAppOverviewCards } from "./_components/overview-cards";
+import { OwnerWhatsappProactiveCard } from "./_components/owner-whatsapp-proactive-card";
 import { WhatsAppChannelsSplitPanel } from "./_components/whatsapp-channels-split-panel";
 
 const fieldClass =
@@ -91,7 +92,7 @@ export default function WhatsAppSettingsPage() {
   const [channelsOverview, setChannelsOverview] =
     useState<WhatsAppChannelsOverviewResponse | null>(null);
   const [activeSubTab, setActiveSubTab] = useState<
-    "channels" | "receptionist" | "reminders" | "inbox"
+    "channels" | "receptionist" | "reminders" | "owner" | "inbox"
   >("channels");
   // Etapa 5: Pesquisa de satisfação automática (+10 min) e link Google Meu Negócio
   const [surveyEnabled, setSurveyEnabled] = useState(true);
@@ -121,7 +122,18 @@ export default function WhatsAppSettingsPage() {
   const [savingSettings, setSavingSettings] = useState(false);
 
   // Contatos silenciados (não clientes) persistidos localmente por empresa
-  const [mutedContacts, setMutedContacts] = useState<MutedContactItem[]>([]);
+  const [mutedContacts, setMutedContacts] = useState<MutedContactItem[]>(() => {
+    if (typeof window === "undefined" || !companyId) return [];
+    try {
+      const raw = window.localStorage.getItem(getMutedStorageKey(companyId));
+      if (!raw) return [];
+      const parsed = JSON.parse(raw) as MutedContactItem[];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   // Bloco secundário Datafy (Campanhas em Massa)
   const [showDatafy, setShowDatafy] = useState(false);
@@ -129,20 +141,6 @@ export default function WhatsAppSettingsPage() {
   const [datafyInstanceId, setDatafyInstanceId] = useState("");
   const [datafyApiToken, setDatafyApiToken] = useState("");
   const [savingDatafy, setSavingDatafy] = useState(false);
-
-  useEffect(() => {
-    if (typeof window === "undefined" || !companyId) return;
-    try {
-      const raw = window.localStorage.getItem(getMutedStorageKey(companyId));
-      if (!raw) return;
-      const parsed = JSON.parse(raw) as MutedContactItem[];
-      if (Array.isArray(parsed)) {
-        setMutedContacts(parsed);
-      }
-    } catch {
-      // Ignora conteúdo inválido no storage local
-    }
-  }, [companyId]);
 
   const persistMutedContacts = useCallback(
     (next: MutedContactItem[]) => {
@@ -190,6 +188,7 @@ export default function WhatsAppSettingsPage() {
         setChannelsState(channels);
         setConversations(convRes.conversations ?? []);
         setBillingUsage(usageRes);
+        setNowMs(Date.now());
 
         const evo = channels.channels.find((c) => c.provider === "EVOLUTION");
         const resolvedStatus =
@@ -215,19 +214,64 @@ export default function WhatsAppSettingsPage() {
   );
 
   useEffect(() => {
-    void loadAll(true);
+    let active = true;
+    void Promise.all([
+      whatsappConnectionApi.get(),
+      whatsappConnectionApi.getChannelsStatus(),
+      whatsappInboxApi
+        .listConversations()
+        .catch(() => ({ conversations: [] as WhatsAppConversationItem[] })),
+      intelligenceApi.getBillingUsage().catch(() => null),
+    ])
+      .then(([state, channels, convRes, usageRes]) => {
+        if (!active) return;
+        syncFromState(state);
+        setChannelsState(channels);
+        setConversations(convRes.conversations ?? []);
+        setBillingUsage(usageRes);
+        setNowMs(Date.now());
+
+        const evo = channels.channels.find((c) => c.provider === "EVOLUTION");
+        const resolvedStatus =
+          evo?.status ?? state.evolution.status ?? "DISCONNECTED";
+        notifyWhatsAppConnectionUpdated(resolvedStatus);
+        if (resolvedStatus === "CONNECTED") {
+          setConnectResult(null);
+        }
+      })
+      .catch((error) => {
+        if (!active) return;
+        const message =
+          error instanceof ApiError
+            ? error.message
+            : es
+              ? "No fue posible cargar el estado de WhatsApp."
+              : "Não foi possível carregar o status do WhatsApp.";
+        toast.error(message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
     void whatsappChannelsApi
       .getOverview()
-      .then((res) => setChannelsOverview(res))
+      .then((res) => {
+        if (active) setChannelsOverview(res);
+      })
       .catch(() => undefined);
     void whatsappChannelsApi
       .getSurveySettings()
       .then((res) => {
+        if (!active) return;
         setSurveyEnabled(res.enablePostVisitSurvey);
         setGoogleReviewUrl(res.googleReviewUrl ?? "");
       })
       .catch(() => undefined);
-  }, [loadAll]);
+
+    return () => {
+      active = false;
+    };
+  }, [es, syncFromState]);
 
   const currentEvolutionStatus =
     evolutionChannel?.status ?? connection?.evolution.status ?? "DISCONNECTED";
@@ -267,7 +311,6 @@ export default function WhatsAppSettingsPage() {
 
   // Conversas pausadas ou em modo HUMAN aguardando atendente humano
   const humanQueueCount = useMemo(() => {
-    const nowMs = Date.now();
     return conversations.filter((conv) => {
       if (conv.assignedMode === "HUMAN") return true;
       if (conv.aiPausedUntil) {
@@ -276,7 +319,7 @@ export default function WhatsAppSettingsPage() {
       }
       return false;
     }).length;
-  }, [conversations]);
+  }, [conversations, nowMs]);
 
   const handleGenerateConnection = useCallback(async () => {
     setConnecting(true);
@@ -556,10 +599,11 @@ export default function WhatsAppSettingsPage() {
           >
             {(
               [
-                { id: "channels", label: "Conexão & Canais" },
-                { id: "receptionist", label: "Recepcionista" },
-                { id: "reminders", label: "Lembretes & Regras" },
-                { id: "inbox", label: "Inbox & Atendimento" },
+                { id: "channels", label: es ? "Conexión & Canales" : "Conexão & Canais" },
+                { id: "receptionist", label: es ? "Recepcionista" : "Recepcionista" },
+                { id: "owner", label: es ? "WhatsApp del Dueño" : "WhatsApp do Dono" },
+                { id: "reminders", label: es ? "Recordatorios & Reglas" : "Lembretes & Regras" },
+                { id: "inbox", label: es ? "Inbox & Atención" : "Inbox & Atendimento" },
               ] as const
             ).map((tab) => (
               <button
@@ -573,8 +617,9 @@ export default function WhatsAppSettingsPage() {
                 onKeyDown={(event) => {
                   if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
                   event.preventDefault();
-                  const index = tab.id === "channels" ? 0 : tab.id === "receptionist" ? 1 : tab.id === "reminders" ? 2 : 3;
-                  const next = ["channels", "receptionist", "reminders", "inbox"][(index + (event.key === "ArrowRight" ? 1 : 3)) % 4] as typeof activeSubTab;
+                  const order = ["channels", "receptionist", "owner", "reminders", "inbox"] as const;
+                  const index = order.indexOf(tab.id);
+                  const next = order[(index + (event.key === "ArrowRight" ? 1 : order.length - 1)) % order.length];
                   setActiveSubTab(next);
                   document.getElementById(`whatsapp-settings-tab-${next}`)?.focus();
                 }}
@@ -671,9 +716,17 @@ export default function WhatsAppSettingsPage() {
               <GuidedAiConfigurator es={es} companyName={companyName} config={guidedConfig} saving={savingSettings} onSaveConfig={handleSaveGuidedTopic} />
             </div>
           )}
-          {/* ABA 3: Lembretes & Regras (inclui Etapa 5: Pesquisa Pós-Atendimento +10 min & Google Meu Negócio) */}
+          {/* ABA 2B: WhatsApp do Proprietário (Assistente Proativo) */}
+          {activeSubTab === "owner" && (
+            <div role="tabpanel" className="space-y-4">
+              <OwnerWhatsappProactiveCard />
+            </div>
+          )}
+
+          {/* ABA 3: Lembretes & Regras (inclui WhatsApp do Proprietário e Pesquisa Pós-Atendimento) */}
           {activeSubTab === "reminders" && (
             <div className="space-y-4">
+              <OwnerWhatsappProactiveCard />
               <section className="space-y-4 rounded-2xl border border-border-subtle bg-surface p-5 sm:p-6 shadow-xs">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>

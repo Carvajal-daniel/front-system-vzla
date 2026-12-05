@@ -31,6 +31,7 @@ import type { SaveEntry } from "./settings-primitives";
 import { ScheduleSettingsPanel } from "./settings/schedule-panel";
 import { ClientFieldsPanel } from "./settings/client-fields-panel";
 import { RemindersPanel } from "./settings/reminders-panel";
+import { OwnerWhatsappProactiveCard } from "../owner/settings/whatsapp/_components/owner-whatsapp-proactive-card";
 
 const settingsAreas = [
   { id: "company", pt: "Empresa", es: "Empresa", description: "Dados, endereço, fuso horário e moeda", descriptionEs: "Datos, dirección, zona horaria y moneda", Icon: Building2 },
@@ -76,9 +77,18 @@ export function SettingsPanel() {
 
   const registerSave = useCallback((form: HTMLFormElement, entry: SaveEntry | null) => {
     setSaveEntries((current) => {
+      const prev = current.get(form);
+      if (entry === null) {
+        if (!prev) return current;
+        const next = new Map(current);
+        next.delete(form);
+        return next;
+      }
+      if (prev && prev.dirty === entry.dirty && prev.saving === entry.saving) {
+        return current;
+      }
       const next = new Map(current);
-      if (entry) next.set(form, entry);
-      else next.delete(form);
+      next.set(form, entry);
       return next;
     });
   }, []);
@@ -158,7 +168,7 @@ export function SettingsPanel() {
     <SettingsSaveContext.Provider value={saveContext}>
       <div className="w-full min-w-0 space-y-6 px-4 pb-24 sm:px-6 lg:px-8">
           <main id="settings-content" className="min-w-0">
-            <div className="space-y-5 [&_a]:cursor-pointer [&_button:not(:disabled)]:cursor-pointer [&_input:not(:disabled)]:cursor-pointer [&_select:not(:disabled)]:cursor-pointer [&_textarea:not(:disabled)]:cursor-pointer">
+            <div className="space-y-5 [&_a]:cursor-pointer [&_button:not(:disabled)]:cursor-pointer [&_input[type='checkbox']:not(:disabled)]:cursor-pointer [&_input[type='radio']:not(:disabled)]:cursor-pointer [&_input[type='range']:not(:disabled)]:cursor-pointer [&_select:not(:disabled)]:cursor-pointer [&_input:not([type='checkbox']):not([type='radio']):not([type='range']):not(:disabled)]:cursor-text [&_textarea:not(:disabled)]:cursor-text">
               <header className="flex items-center gap-3">
                 <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent"><ActiveAreaIcon className="size-5" aria-hidden="true" /></span>
                 <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -304,19 +314,23 @@ function CompanyPanel({ settings }: { settings: CompanySettings }) {
   const [companyName, setCompanyName] = useState(session.company.companyName);
   const [ownerName, setOwnerName] = useState(session.name);
   const [avatarUrl, setAvatarUrl] = useState(session.company.avatarUrl ?? session.avatarUrl ?? null);
-  const storedPhoneCountry = ownerCountryCodes.find((code) => session.phone.startsWith(code))
-    ?? (/^58\d{10}$/.test(session.phone) ? "+58" : /^55\d{10,11}$/.test(session.phone) ? "+55" : undefined);
+  const rawSessionPhone = session.phone ?? "";
+  const storedPhoneCountry = ownerCountryCodes.find((code) => rawSessionPhone.startsWith(code))
+    ?? (/^58\d{10}$/.test(rawSessionPhone) ? "+58" : /^55\d{10,11}$/.test(rawSessionPhone) ? "+55" : undefined);
   const [phoneCountryDraft, setPhoneCountry] = useState<PhoneCountryCode>();
   const phoneCountry = phoneCountryDraft ?? storedPhoneCountry ?? countryDefaults[countryCode].ddi;
   const [phoneDraft, setPhone] = useState<string>();
-  const phone = phoneDraft ?? stripNonDigits(session.phone).slice(storedPhoneCountry ? storedPhoneCountry.length - 1 : 0);
+  const storedNationalPhone = stripNonDigits(rawSessionPhone).slice(storedPhoneCountry ? storedPhoneCountry.length - 1 : 0);
+  const phone = phoneDraft ?? storedNationalPhone;
   const [documentDraft, setDocumentDraft] = useState<Partial<Record<CompanyCountry, CompanyDocuments>>>({});
   const storedDocumentsCountry = settings.documents?.countryCode ?? savedCountry;
   const documents = documentDraft[countryCode] ?? (countryCode === storedDocumentsCountry ? settings.documents ?? {} : {});
+  const avatarChanged = avatarUrl !== (session.company.avatarUrl ?? session.avatarUrl ?? null);
+  const phoneChanged = phone !== storedNationalPhone || phoneCountry !== (storedPhoneCountry ?? countryDefaults[savedCountry].ddi);
   const profileChanged = companyName !== session.company.companyName || ownerName !== session.name ||
-    avatarUrl !== (session.company.avatarUrl ?? session.avatarUrl ?? null) ||
-    phoneDraft !== undefined || phoneCountryDraft !== undefined;
+    avatarChanged || phoneChanged;
   const [descriptionDraft, setDescriptionDraft] = useState<string>();
+  const hasCompanyChanges = profileChanged || countryChanged || Boolean(documentDraft[countryCode]) || descriptionDraft !== undefined;
 
   function submitProfile(event: FormEvent) {
     event.preventDefault();
@@ -335,11 +349,18 @@ function CompanyPanel({ settings }: { settings: CompanySettings }) {
         setDocumentDraft({});
         setDescriptionDraft(undefined);
       }
-      try {
-        if (profileChanged) await apiRequest("/me/profile", { method: "PATCH", body: {
-          companyName: companyName.trim(), name: ownerName.trim(), avatarUrl, phone: formatPhoneToE164(phoneCountry, phone),
-        } });
-      } finally {
+      if (profileChanged) {
+        await apiRequest("/me/profile", {
+          method: "PATCH",
+          body: {
+            companyName: companyName.trim(),
+            name: ownerName.trim(),
+            phone: formatPhoneToE164(phoneCountry, phone),
+            ...(avatarChanged ? { avatarUrl } : {}),
+          },
+        });
+        setPhone(undefined);
+        setPhoneCountry(undefined);
         await refreshSession();
       }
     });
@@ -375,10 +396,27 @@ function CompanyPanel({ settings }: { settings: CompanySettings }) {
               const placeholder = brazil ? (personal ? "000.000.000-00" : "00.000.000/0000-00")
                 : (personal ? "V-12.345.678" : "J-12345678-9");
               const mask = (value: string) => brazil ? maskBrazilianDocument(value, placeholder) : value;
+              const currentValue = mask(documents[key] ?? "");
               return <Field key={key} label={label}>
                 <input className={field} inputMode={brazil ? "numeric" : undefined} maxLength={brazil ? placeholder.length : 32}
-                  value={mask(documents[key] ?? "")} placeholder={placeholder}
-                  onChange={(event) => setDocumentDraft({ ...documentDraft, [countryCode]: { ...documents, [key]: mask(event.target.value) } })} />
+                  value={currentValue} placeholder={placeholder}
+                  onChange={(event) => {
+                    const nextRaw = event.target.value;
+                    if (!brazil) {
+                      setDocumentDraft({ ...documentDraft, [countryCode]: { ...documents, [key]: nextRaw } });
+                      return;
+                    }
+                    // Permite apagar com Backspace mesmo quando o cursor está sobre um separador da máscara (., -, /).
+                    const currentDigits = stripNonDigits(currentValue);
+                    let nextDigits = stripNonDigits(nextRaw);
+                    if (nextRaw.length < currentValue.length && nextDigits === currentDigits && currentDigits.length > 0) {
+                      const cursor = event.target.selectionStart ?? nextRaw.length;
+                      const digitsBeforeCursor = stripNonDigits(nextRaw.slice(0, cursor)).length;
+                      const removeIndex = Math.max(0, digitsBeforeCursor - 1);
+                      nextDigits = currentDigits.slice(0, removeIndex) + currentDigits.slice(removeIndex + 1);
+                    }
+                    setDocumentDraft({ ...documentDraft, [countryCode]: { ...documents, [key]: mask(nextDigits) } });
+                  }} />
               </Field>;
             })}
           </div>
@@ -390,9 +428,21 @@ function CompanyPanel({ settings }: { settings: CompanySettings }) {
         <p id="booking-description-help" className="-mt-3 text-sm text-ink-secondary">
           {es ? "Aparece en el enlace de reservas." : "Aparece no link de agendamento."}
         </p>
-        <Save state={save} disabled={settings.countryCodeConfigured === undefined} />
+        <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
+          <Button
+            type="submit"
+            disabled={!hasCompanyChanges || save.saving}
+            className="min-h-11 bg-accent px-5 text-sm font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-50"
+          >
+            {save.saving
+              ? es ? "Guardando…" : "Salvando…"
+              : es ? "Guardar cambios" : "Salvar alterações"}
+          </Button>
+        </div>
+        <Save state={save} dirty={hasCompanyChanges} ready={settings.countryCodeConfigured !== undefined} />
       </form>
     </Card>
+    <OwnerWhatsappProactiveCard defaultPhone={session.phone} />
     <CompanyAddressCard key={countryCode} countryCode={countryCode} settings={settings} disabled={countryChanged || save.saving} />
   </>;
 }
@@ -604,10 +654,11 @@ function AgendaPanel({ publicLink = false, tab = "link" }: { publicLink?: boolea
   const url = typeof window === "undefined" ? path : new URL(path, window.location.origin).href;
   const originPrefix = typeof window === "undefined" ? "/" : `${window.location.origin}/`;
   const minutes = (value: number) => `${value} min`;
-
-  useEffect(() => {
-    setQr("");
-  }, [url]);
+  const [prevQrUrl, setPrevQrUrl] = useState(url);
+  if (url !== prevQrUrl) {
+    setPrevQrUrl(url);
+    if (qr) setQr("");
+  }
 
   const values = { ...settings, ...draft };
   const selectClass = field + " cursor-pointer disabled:cursor-not-allowed disabled:bg-subtle disabled:opacity-50";
@@ -687,7 +738,7 @@ function AgendaPanel({ publicLink = false, tab = "link" }: { publicLink?: boolea
             <a className="text-sm font-semibold text-accent underline" download="atelier-agenda-agendamento.png" href={qr}>{es ? "Descargar PNG" : "Baixar PNG"}</a>
           </div>}
         </section>
-        <Save state={save} disabled={!Object.keys(draft).length} />
+        <Save state={save} dirty={Object.keys(draft).length > 0} />
       </Card>
     </>}
     {publicLink && tab === "rules" && <>
@@ -741,7 +792,7 @@ function AgendaPanel({ publicLink = false, tab = "link" }: { publicLink?: boolea
         <div className="sm:max-w-sm">{limit("maxActiveBookingsPerClient", es ? "Máximo de reservas activas por cliente" : "Máximo de agendamentos ativos por cliente", [1, 2, 3, 4, 5, 10])}</div>
         {toggle("newBookingCancelsPrevious", es ? "Una nueva reserva cancela la anterior" : "Novo agendamento cancela o anterior")}
       </Card>
-      <Save state={save} disabled={!Object.keys(draft).length} />
+      <Save state={save} dirty={Object.keys(draft).length > 0} />
     </>}
   </form>
   </>;
@@ -768,7 +819,7 @@ function PackagesPanel() {
         <textarea className={field + " py-2"} rows={3} maxLength={1000} value={current.notes}
           onChange={(event) => setDraft({ ...draft, notes: event.target.value })} />
       </Field>
-      <Save state={save} disabled={!Object.keys(draft).length} />
+      <Save state={save} dirty={Object.keys(draft).length > 0} />
     </form>
     <Link className="inline-block text-sm font-semibold text-ink underline" href="/owner/services/packages">
       {es ? "Gestionar paquetes de servicios" : "Gerenciar pacotes de serviços"}
@@ -796,7 +847,7 @@ function RegionPanel() {
           {!IANA_TIMEZONES.some((zone) => zone.value === timezone) && <option value={timezone}>{timezone}</option>}
           {IANA_TIMEZONES.map((zone) => <option key={zone.value} value={zone.value}>{zone.label}</option>)}
         </select></Field>
-        <Save state={timezoneSave} disabled={timezone === session.company.timezone} />
+        <Save state={timezoneSave} dirty={timezone !== session.company.timezone} />
       </form>
     </Card>
     <Card title={t.finance.baseCurrency}>
@@ -811,7 +862,7 @@ function RegionPanel() {
         <Field label={t.dashboard.currency}><select className={field} value={currency} onChange={(event) => setCurrency(event.target.value as Currency)}>
           <option value="BRL">BRL · R$</option><option value="USD">USD · $</option><option value="VES">VES · Bs.</option>
         </select></Field>
-        <Save state={currencySave} disabled={currency === session.company.currency} />
+        <Save state={currencySave} dirty={currency !== session.company.currency} />
       </form>
     </Card>
   </>;

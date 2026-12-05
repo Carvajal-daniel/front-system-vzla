@@ -80,33 +80,87 @@ export function useSave() {
   return { saving, saved, error, run };
 }
 
-export function Save({ state, disabled }: { state: ReturnType<typeof useSave>; disabled?: boolean }) {
+export function Save({
+  state,
+  disabled,
+  dirty: explicitDirty,
+  ready = true,
+}: {
+  state: ReturnType<typeof useSave>;
+  disabled?: boolean;
+  dirty?: boolean;
+  ready?: boolean;
+}) {
   const saveContext = useContext(SettingsSaveContext);
   const anchor = useRef<HTMLSpanElement>(null);
   const baseline = useRef<string | null>(null);
+  const wasReady = useRef<boolean>(ready);
+  const wasSaved = useRef<boolean>(false);
+  const lastRegistered = useRef<{ dirty: boolean; saving: boolean } | null>(null);
   useEffect(() => {
     const form = anchor.current?.closest("form");
     if (!form || !saveContext) return;
     const signature = () => JSON.stringify(Array.from(form.elements).filter((element): element is HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement =>
       element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement,
     ).map((element) => [element.name, element.type, element.value, element instanceof HTMLInputElement ? element.checked : null]));
-    if (baseline.current === null || state.saved) baseline.current = signature();
-    const update = () => {
-      const dirty = !disabled && baseline.current !== signature();
-      saveContext.register(form, { dirty, saving: state.saving, submit: () => form.requestSubmit() });
+
+    // Captura o baseline apenas quando o formulário está pronto (ready) ou na transição para salvo.
+    // Não reinicia o baseline quando `disabled` muda (ex.: validação temporária ou estado limpo -> sujo).
+    if (ready && (baseline.current === null || !wasReady.current || (state.saved && !wasSaved.current))) {
+      baseline.current = signature();
+    }
+    wasReady.current = ready;
+    wasSaved.current = state.saved;
+
+    let timerId: number | null = null;
+    const syncRegistration = () => {
+      const isDirty = !disabled && (
+        explicitDirty !== undefined
+          ? explicitDirty
+          : ready && baseline.current !== null && baseline.current !== signature()
+      );
+      if (
+        lastRegistered.current &&
+        lastRegistered.current.dirty === isDirty &&
+        lastRegistered.current.saving === state.saving
+      ) {
+        return;
+      }
+      lastRegistered.current = { dirty: isDirty, saving: state.saving };
+      saveContext.register(form, { dirty: isDirty, saving: state.saving, submit: () => form.requestSubmit() });
     };
-    const updateAfterAction = () => window.setTimeout(update, 0);
-    form.addEventListener("input", update);
-    form.addEventListener("change", update);
-    form.addEventListener("click", updateAfterAction);
-    update();
+
+    // Adia a sincronização após eventos nativos do formulário para não disparar re-render
+    // síncrono antes da delegação de onChange do React 19 (evita resetar o valor do input).
+    const scheduleSync = () => {
+      if (timerId !== null) window.clearTimeout(timerId);
+      timerId = window.setTimeout(() => {
+        timerId = null;
+        syncRegistration();
+      }, 0);
+    };
+
+    form.addEventListener("input", scheduleSync);
+    form.addEventListener("change", scheduleSync);
+    form.addEventListener("click", scheduleSync);
+    syncRegistration();
     return () => {
-      form.removeEventListener("input", update);
-      form.removeEventListener("change", update);
-      form.removeEventListener("click", updateAfterAction);
+      if (timerId !== null) window.clearTimeout(timerId);
+      form.removeEventListener("input", scheduleSync);
+      form.removeEventListener("change", scheduleSync);
+      form.removeEventListener("click", scheduleSync);
+    };
+  }, [disabled, explicitDirty, ready, saveContext, state.saved, state.saving]);
+
+  useEffect(() => {
+    const form = anchor.current?.closest("form");
+    if (!form || !saveContext) return;
+    return () => {
+      lastRegistered.current = null;
       saveContext.register(form, null);
     };
-  }, [disabled, saveContext, state.saved, state.saving]);
+  }, [saveContext]);
+
   return <span ref={anchor} hidden aria-hidden="true" />;
 }
 

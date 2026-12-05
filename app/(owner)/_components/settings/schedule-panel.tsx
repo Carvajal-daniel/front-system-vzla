@@ -22,7 +22,9 @@ const presets = [
 ] as const;
 
 function minutes(value: string) {
+  if (!value || !value.includes(":")) return Number.NaN;
   const [hours, mins] = value.split(":").map(Number);
+  if (!Number.isFinite(hours) || !Number.isFinite(mins)) return Number.NaN;
   return hours * 60 + mins;
 }
 
@@ -139,7 +141,7 @@ export function ScheduleSettingsPanel() {
         <span className="text-sm font-semibold text-ink">{es ? `${openDays} días abiertos` : `${openDays} dias abertos`}</span>
         <span className="text-sm text-ink-secondary">{es ? `Semana ${firstOpenDay?.shifts[0].start ?? "—"}–${firstOpenDay?.shifts.at(-1)?.end ?? "—"}` : `Semana ${firstOpenDay?.shifts[0].start ?? "—"}–${firstOpenDay?.shifts.at(-1)?.end ?? "—"}`}</span>
         <form className="flex items-center gap-2" onSubmit={(event) => { event.preventDefault(); if (intervalDraft === undefined) return; void intervalSave.run(async () => { await saveCompanySettings(session.company.id, { agendaInterval: intervalDraft }); setIntervalDraft(undefined); }); }}>
-          <span className="text-xs font-medium text-ink-muted">Grade</span><AgendaIntervalChips value={currentInterval} onChange={setIntervalDraft} /><Save state={intervalSave} disabled={intervalDraft === undefined} />
+          <span className="text-xs font-medium text-ink-muted">Grade</span><AgendaIntervalChips value={currentInterval} onChange={setIntervalDraft} /><Save state={intervalSave} dirty={intervalDraft !== undefined} />
         </form>
       </div>      <form className="space-y-4" onSubmit={submitSchedule}>
         <div className="flex flex-wrap items-center gap-2 border-b border-border-subtle pb-4">
@@ -176,7 +178,7 @@ export function ScheduleSettingsPanel() {
                   </div>
                   {day.shifts.length > 1 && <div className="col-span-2 flex flex-wrap gap-2 xl:col-start-1 xl:col-end-6">{day.shifts.slice(1).map((shift, index) => <div key={`${shift.start}-${shift.end}-${index}`} className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-subtle px-2.5 py-1"><span className="text-xs text-ink-secondary">{es ? "Pausa" : "Intervalo"}</span><span className="text-xs tabular-nums text-ink">{day.shifts[index].end}–{shift.start}</span><Button type="button" variant="ghost" className="size-8 min-h-8 min-w-8 p-0" aria-label={`${es ? "Quitar pausa" : "Remover intervalo"} ${index + 1}, ${dayLabel}`} onClick={() => removeBreak(day, index + 1)}><Trash2 className="size-4" aria-hidden="true" /></Button></div>)}</div>}
                   <div aria-label={es ? `Horario de ${dayLabel}` : `Faixa de horário de ${dayLabel}`} className="relative col-span-2 h-4 min-w-0 overflow-hidden rounded-full bg-subtle xl:col-span-1 xl:col-start-6">
-                    {day.shifts.map((shift, index) => { const left = Math.max(0, minutes(shift.start) / 1440 * 100); const right = Math.min(100, minutes(shift.end) / 1440 * 100); return <span key={`${shift.start}-${shift.end}-${index}`} className="absolute inset-y-0 rounded-full bg-accent" style={{ left: `${left}%`, width: `${Math.max(0, right - left)}%` }} />; })}
+                    {day.shifts.map((shift, index) => { const startMin = minutes(shift.start); const endMin = minutes(shift.end); const left = Number.isFinite(startMin) ? Math.max(0, startMin / 1440 * 100) : 0; const right = Number.isFinite(endMin) ? Math.min(100, endMin / 1440 * 100) : left; return <span key={`${shift.start}-${shift.end}-${index}`} className="absolute inset-y-0 rounded-full bg-accent" style={{ left: `${left}%`, width: `${Math.max(0, right - left)}%` }} />; })}
                     <span className="sr-only">{first.start} – {last.end}</span>
                   </div>
                   {dayInvalid && <p role="alert" className="col-span-2 text-sm text-rose-600 dark:text-rose-400 xl:col-span-full">{es ? "La hora de cierre debe ser posterior a la apertura y los intervalos no pueden superponerse." : "O fechamento deve ser depois da abertura, e os intervalos não podem se sobrepor."}</p>}
@@ -185,7 +187,18 @@ export function ScheduleSettingsPanel() {
             </article>;
           })}
         </div>        {invalid && <p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{es ? "Corrige los horarios indicados antes de guardar." : "Corrija os horários indicados antes de salvar."}</p>}
-        <div className="flex justify-end"><Save state={scheduleSave} disabled={invalid} /></div>
+        <div className="flex justify-end gap-3 pt-1">
+          <Button
+            type="submit"
+            disabled={invalid || scheduleSave.saving}
+            className="min-h-11 bg-accent px-5 text-sm font-semibold text-accent-ink hover:bg-accent-hover disabled:opacity-50"
+          >
+            {scheduleSave.saving
+              ? es ? "Guardando…" : "Salvando…"
+              : es ? "Guardar horarios" : "Salvar horários"}
+          </Button>
+          <Save state={scheduleSave} disabled={invalid} />
+        </div>
       </form>
     </Card>
   </div>;

@@ -146,7 +146,7 @@ export function RemindersPanel() {
             </div>
           </div>}
         </fieldset>
-        <div className={`mt-5 flex justify-end transition-opacity ${current.enabled ? "" : "opacity-70"}`}><Save state={save} disabled={!Object.keys(draft).length && templateDraft === undefined} /></div>
+        <div className={`mt-5 flex justify-end transition-opacity ${current.enabled ? "" : "opacity-70"}`}><Save state={save} dirty={Object.keys(draft).length > 0 || templateDraft !== undefined} /></div>
       </Card>
     </form>
 

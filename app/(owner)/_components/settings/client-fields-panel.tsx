@@ -144,7 +144,7 @@ export function ClientFieldsPanel() {
           <Toggle label={es ? "Activar recordatorio de cumpleaños en el CRM" : "Ativar radar de aniversariantes no CRM"} checked={birthdayRadar} disabled={!hasBirthDate} onChange={setRadarDraft} />
         </div>
       </section>
-      <div className="flex justify-end"><Save state={save} disabled={!dirty} /></div>
+      <div className="flex justify-end"><Save state={save} dirty={dirty} /></div>
     </form>
   </Card>;
 }

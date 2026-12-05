@@ -113,6 +113,7 @@ export function NotificationsBell({
     NotificationItemDTO[]
   >([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [unpaidCompleted, setUnpaidCompleted] = useState<Appointment[]>([]);
   const [unreadIds, setUnreadIds] = useState<Set<string>>(() => new Set());
   const [aiInsights, setAiInsights] = useState<ProactiveInsightItem[]>([]);
@@ -162,6 +163,7 @@ export function NotificationsBell({
     try {
       const data = await intelligenceApi.listInsights({
         status: "PENDING",
+        scope: "ACTIONABLE",
         limit: 5,
       });
       const fresh = knownInsightIdsRef.current.size === 0
@@ -186,6 +188,7 @@ export function NotificationsBell({
           new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
       );
       setAppointments(sorted);
+      setNowMs(Date.now());
 
       // Consulta resumos reais de pagamento para identificar atendimentos concluídos com saldo em aberto
       if (isOwner) {
@@ -334,16 +337,15 @@ export function NotificationsBell({
   );
 
   const awaitingConclusion = useMemo(() => {
-    const now = Date.now();
     return appointments
       .filter((a) => {
         if (a.awaitingClosure) return false;
         if (a.status !== "CONFIRMED") return false;
         const endTs = Date.parse(a.endsAt);
-        return Number.isFinite(endTs) && endTs < now;
+        return Number.isFinite(endTs) && endTs < nowMs;
       })
       .slice(0, 8);
-  }, [appointments]);
+  }, [appointments, nowMs]);
 
   const awaitingClosureOrders = useMemo(
     () => appointments.filter((a) => a.awaitingClosure === true),

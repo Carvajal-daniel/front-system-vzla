@@ -71,8 +71,37 @@ export function PhoneInput({
           aria-describedby={error ? `${id}-error` : undefined}
           onChange={(e) => {
             const maxDigits = countryCode === "+55" || countryCode === "+58" ? 11 : countryCode === "+1" ? 10 : 9;
-            const digits = stripNonDigits(e.target.value).slice(0, maxDigits);
-            onChange(digits);
+            const currentDigits = stripNonDigits(value);
+            const nextRaw = e.target.value;
+            let digits = stripNonDigits(nextRaw);
+
+            // Ao colar número completo com DDI (ex.: +55 85 99284-2910), remove o DDI automaticamente.
+            const ddiDigits = stripNonDigits(countryCode);
+            if (
+              ddiDigits &&
+              digits.startsWith(ddiDigits) &&
+              digits.length > maxDigits
+            ) {
+              digits = digits.slice(ddiDigits.length);
+            }
+
+            // Permite apagar com Backspace mesmo quando o cursor está sobre um separador da máscara (-, ), espaço).
+            if (
+              nextRaw.length < displayValue.length &&
+              digits === currentDigits &&
+              currentDigits.length > 0
+            ) {
+              const cursor = e.target.selectionStart ?? nextRaw.length;
+              const digitsBeforeCursor = stripNonDigits(
+                nextRaw.slice(0, cursor),
+              ).length;
+              const removeIndex = Math.max(0, digitsBeforeCursor - 1);
+              digits =
+                currentDigits.slice(0, removeIndex) +
+                currentDigits.slice(removeIndex + 1);
+            }
+
+            onChange(digits.slice(0, maxDigits));
           }}
           className={[
             "min-h-11 min-w-0 flex-1 rounded-xl border bg-surface px-3.5 text-sm text-ink tabular-nums",

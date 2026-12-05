@@ -9,8 +9,8 @@ import {
   Copy,
   ExternalLink,
   Loader2,
-  Send,
   MessageSquareText,
+  Send,
   Undo2,
   X,
 } from "lucide-react";
@@ -19,12 +19,13 @@ import { Button } from "@/components/ui/button";
 import { SafeMarkdown } from "@/components/ui/safe-markdown";
 import { StatusDot } from "@/components/ui/status-badge";
 import { ApiError } from "@/lib/api-client";
+import { getAssistantCopy } from "@/lib/i18n/assistant";
+import { useLocale } from "@/lib/i18n/locale-context";
 import {
   intelligenceApi,
   type ExecuteProactiveInsightResponse,
   type ProactiveInsightItem,
 } from "@/lib/intelligence-api";
-import { NAV_LABELS } from "@/lib/nav-labels";
 import { marketingAttributionApi } from "@/lib/marketing-attribution-api";
 import {
   whatsappConnectionApi,
@@ -40,6 +41,43 @@ export type InsightCategory = "MESSAGE" | "CREATION" | "OTHER";
 export interface InsightRecipient {
   name: string;
   phone: NormalizedWhatsAppPhone;
+  reason?: string | null;
+}
+
+function interpolateDraftForDisplay(
+  rawText: string,
+  recipients: InsightRecipient[],
+): string {
+  const trimmed = rawText.trim();
+  if (!trimmed) return "";
+
+  if (recipients.length === 1 && recipients[0]) {
+    const fullName = recipients[0].name.trim();
+    const firstName = fullName.split(/\s+/)[0] ?? fullName;
+    if (firstName && firstName.toLowerCase() !== "cliente") {
+      return trimmed
+        .replace(/\{\{\s*(?:first_name|primeiro_nome|nome)\s*\}\}/gi, firstName)
+        .replace(/\{\{\s*name\s*\}\}/gi, fullName);
+    }
+  }
+
+  return trimmed
+    .replace(/,\s*\{\{\s*(?:first_name|primeiro_nome|nome|name)\s*\}\}/gi, "")
+    .replace(/\s+\{\{\s*(?:first_name|primeiro_nome|nome|name)\s*\}\}/gi, "")
+    .replace(/\{\{\s*(?:first_name|primeiro_nome|nome|name)\s*\}\}/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .replace(/\s+([!?.,])/g, "$1")
+    .trim();
+}
+
+function buildBatchPreview(draft: string, firstRecipientName: string): string {
+  const firstName = firstRecipientName.trim().split(/\s+/)[0] ?? "";
+  if (!firstName || !draft.trim()) return draft.trim();
+  const trimmed = draft.trim();
+  if (/^(Oi|Olá|Ola|Hola)([!,.])/i.test(trimmed)) {
+    return trimmed.replace(/^(Oi|Olá|Ola|Hola)([!,.])/i, `$1 ${firstName}$2`);
+  }
+  return trimmed;
 }
 
 export function classifyInsight(insight: ProactiveInsightItem): InsightCategory {
@@ -49,8 +87,21 @@ export function classifyInsight(insight: ProactiveInsightItem): InsightCategory 
 
   if (
     actionType === "SEND_APOLOGY_WHATSAPP" ||
+    actionType === "SEND_WHATSAPP_MESSAGE" ||
     actionType === "WHATSAPP_BROADCAST" ||
-    insight.type === "UNHAPPY_CLIENT_RESCUE"
+    insight.type === "UNHAPPY_CLIENT_RESCUE" ||
+    insight.type === "DETRACTOR_RATING_ALERT" ||
+    insight.type === "NEGATIVE_NPS_ALERT" ||
+    insight.type === "NEGATIVE_REVIEW_RESCUE" ||
+    insight.type === "CANCELED_SLOT_RECOVERY" ||
+    insight.type === "VIP_RISK_ALERT" ||
+    insight.type === "BIRTHDAY_GREETING" ||
+    insight.type === "PIX_REMINDER" ||
+    insight.type === "IDLENESS_CAMPAIGN" ||
+    insight.type === "TEAM_RETURN_RECOVERY" ||
+    insight.type === "INACTIVE_CLIENTS_WINBACK" ||
+    typeof payload.clientPhone === "string" ||
+    (Array.isArray(payload.recipients) && payload.recipients.length > 0)
   ) {
     return "MESSAGE";
   }
@@ -74,37 +125,63 @@ export function classifyInsight(insight: ProactiveInsightItem): InsightCategory 
 function extractRecipients(insight: ProactiveInsightItem): InsightRecipient[] {
   const payload = insight.actionPayload ?? {};
   const list: InsightRecipient[] = [];
-
-  if (typeof payload.clientPhone === "string" && payload.clientPhone.trim()) {
-    list.push({
-      name:
-        typeof payload.clientName === "string" && payload.clientName.trim()
-          ? payload.clientName.trim()
-          : "Cliente",
-      phone: normalizeBrazilianWhatsAppPhone(payload.clientPhone),
-    });
-  }
+  const seen = new Set<string>();
 
   if (Array.isArray(payload.recipients)) {
     for (const raw of payload.recipients) {
       if (!raw || typeof raw !== "object") continue;
-      const item = raw as { clientName?: unknown; clientPhone?: unknown };
+      const item = raw as {
+        clientName?: unknown;
+        clientPhone?: unknown;
+        reason?: unknown;
+      };
       if (typeof item.clientPhone === "string" && item.clientPhone.trim()) {
+        const phone = normalizeBrazilianWhatsAppPhone(item.clientPhone);
+        const key = phone.normalized || phone.raw;
+        if (seen.has(key)) continue;
+        seen.add(key);
         list.push({
           name:
             typeof item.clientName === "string" && item.clientName.trim()
               ? item.clientName.trim()
               : "Cliente",
-          phone: normalizeBrazilianWhatsAppPhone(item.clientPhone),
+          phone,
+          reason:
+            typeof item.reason === "string" && item.reason.trim()
+              ? item.reason.trim()
+              : null,
         });
       }
+    }
+  }
+
+  if (typeof payload.clientPhone === "string" && payload.clientPhone.trim()) {
+    const phone = normalizeBrazilianWhatsAppPhone(payload.clientPhone);
+    const key = phone.normalized || phone.raw;
+    if (!seen.has(key)) {
+      seen.add(key);
+      list.unshift({
+        name:
+          typeof payload.clientName === "string" && payload.clientName.trim()
+            ? payload.clientName.trim()
+            : "Cliente",
+        phone,
+        reason:
+          typeof payload.recipientReason === "string" &&
+          payload.recipientReason.trim()
+            ? payload.recipientReason.trim()
+            : null,
+      });
     }
   }
 
   return list;
 }
 
-function extractInitialDraft(insight: ProactiveInsightItem): string {
+function extractInitialDraft(
+  insight: ProactiveInsightItem,
+  recipients: InsightRecipient[],
+): string {
   const payload = insight.actionPayload ?? {};
   for (const key of [
     "draftMessage",
@@ -115,13 +192,16 @@ function extractInitialDraft(insight: ProactiveInsightItem): string {
   ]) {
     const val = payload[key];
     if (typeof val === "string" && val.trim()) {
-      return val.trim();
+      return interpolateDraftForDisplay(val.trim(), recipients);
     }
   }
   return "";
 }
 
-function buildCreationDraft(insight: ProactiveInsightItem): {
+function buildCreationDraft(
+  insight: ProactiveInsightItem,
+  es: boolean,
+): {
   title: string;
   fields: Array<{ label: string; value: string }>;
   copyText: string;
@@ -137,65 +217,90 @@ function buildCreationDraft(insight: ProactiveInsightItem): {
   if (serviceA && serviceB) {
     const comboName = `Combo ${serviceA} + ${serviceB}`;
     const fields = [
-      { label: "Nome sugerido", value: comboName },
-      { label: "Serviços incluídos", value: `${serviceA} + ${serviceB}` },
+      { label: es ? "Nombre sugerido" : "Nome sugerido", value: comboName },
       {
-        label: "Justificativa",
+        label: es ? "Servicios incluidos" : "Serviços incluídos",
+        value: `${serviceA} + ${serviceB}`,
+      },
+      {
+        label: es ? "Justificación" : "Justificativa",
         value: insight.impactLabel ?? insight.description,
       },
     ];
     return {
-      title: "Rascunho do pacote / combo",
+      title: es ? "Borrador del paquete / combo" : "Rascunho do pacote / combo",
       fields,
-      copyText: `${comboName}\nServiços: ${serviceA} + ${serviceB}\nMotivo: ${insight.description}`,
+      copyText: `${comboName}\n${serviceA} + ${serviceB}\n${insight.description}`,
       targetHref: "/owner/services/packages",
-      targetLabel: "Abrir Pacotes",
+      targetLabel: es ? "Abrir Paquetes" : "Abrir Pacotes",
     };
   }
 
   return {
-    title: "Rascunho sugerido",
+    title: es ? "Borrador sugerido" : "Rascunho sugerido",
     fields: [
-      { label: "Proposta", value: insight.title },
-      { label: "Detalhes", value: insight.description },
+      { label: es ? "Propuesta" : "Proposta", value: insight.title },
+      { label: es ? "Detalles" : "Detalhes", value: insight.description },
     ],
     copyText: `${insight.title}\n${insight.description}`,
     targetHref: "/owner/services",
-    targetLabel: "Abrir Serviços",
+    targetLabel: es ? "Abrir Servicios" : "Abrir Serviços",
   };
 }
 
-function resolveOtherModuleLink(insight: ProactiveInsightItem): {
+function resolveOtherModuleLink(
+  insight: ProactiveInsightItem,
+  es: boolean,
+): {
   href: string;
   label: string;
 } {
   switch (insight.module) {
     case "INVENTORY":
-      return { href: "/owner/inventory", label: "Abrir Estoque" };
+      return {
+        href: "/owner/inventory",
+        label: es ? "Abrir Inventario" : "Abrir Estoque",
+      };
     case "TEAM":
-      return { href: "/owner/team", label: "Abrir Equipe" };
+      return {
+        href: "/owner/team",
+        label: es ? "Abrir Equipo" : "Abrir Equipe",
+      };
     case "FINANCE":
-      return { href: "/owner/finance", label: "Abrir Financeiro" };
+      return {
+        href: "/owner/finance",
+        label: es ? "Abrir Finanzas" : "Abrir Financeiro",
+      };
     case "CLIENTS":
-      return { href: "/owner/clients", label: "Abrir Clientes" };
+      return {
+        href: "/owner/clients",
+        label: es ? "Abrir Clientes" : "Abrir Clientes",
+      };
     case "AGENDA":
-      return { href: "/owner/appointments", label: "Abrir Agenda" };
+      return {
+        href: "/owner/appointments",
+        label: es ? "Abrir Agenda" : "Abrir Agenda",
+      };
     case "SERVICES":
-      return { href: "/owner/services", label: "Abrir Serviços" };
+      return {
+        href: "/owner/services",
+        label: es ? "Abrir Servicios" : "Abrir Serviços",
+      };
     default:
       return { href: "/owner/whatsapp", label: "Abrir Inbox" };
   }
 }
 
-function mapFriendlyExecutionError(error: unknown): {
+function mapFriendlyExecutionError(error: unknown, es: boolean): {
   friendly: string;
   technical: string | null;
 } {
   if (error instanceof ApiError) {
     if (error.status === 402) {
       return {
-        friendly:
-          "Cota mensal do plano excedida (HTTP 402). Faça upgrade em Configurações para liberar novos disparos automáticos.",
+        friendly: es
+          ? "Cuota mensual del plan excedida (HTTP 402). Actualiza tu plan en Configuración."
+          : "Cota mensal do plano excedida (HTTP 402). Faça upgrade em Configurações para liberar novos disparos automáticos.",
         technical: error.message,
       };
     }
@@ -208,26 +313,29 @@ function mapFriendlyExecutionError(error: unknown): {
       lower.includes("telefone")
     ) {
       return {
-        friendly:
-          "Não conseguimos enviar para este número. Confira se tem DDD e 9 dígitos.",
+        friendly: es
+          ? "No pudimos completar esta acción. Revisa los datos o el número de teléfono."
+          : "Não conseguimos concluir esta ação. Confira o número ou os dados do atendimento.",
         technical: `HTTP ${error.status}: ${error.message}`,
       };
     }
     return {
-      friendly: "Não foi possível concluir o envio agora. Tente novamente.",
+      friendly: error.message,
       technical: `HTTP ${error.status}: ${error.message}`,
     };
   }
 
   if (error instanceof Error) {
     return {
-      friendly: "Não foi possível concluir esta ação agora. Tente novamente.",
+      friendly: error.message,
       technical: error.message,
     };
   }
 
   return {
-    friendly: "Não foi possível concluir esta ação agora.",
+    friendly: es
+      ? "No fue posible concluir esta acción ahora."
+      : "Não foi possível concluir esta ação agora.",
     technical: null,
   };
 }
@@ -247,13 +355,32 @@ export function InsightAssistDrawer({
   onExecuted: () => Promise<void>;
   onDismiss: (insight: ProactiveInsightItem) => Promise<void>;
 }) {
+  const { locale } = useLocale();
+  const es = locale === "es";
+  const copy = getAssistantCopy(locale).drawer;
+
   const category = useMemo(() => classifyInsight(insight), [insight]);
-  const recipients = useMemo(() => extractRecipients(insight), [insight]);
-  const initialDraft = useMemo(() => extractInitialDraft(insight), [insight]);
-  const creationDraft = useMemo(() => buildCreationDraft(insight), [insight]);
-  const otherLink = useMemo(() => resolveOtherModuleLink(insight), [insight]);
+  const initialRecipients = useMemo(() => extractRecipients(insight), [insight]);
+  const [resolvedRecipients, setResolvedRecipients] =
+    useState<InsightRecipient[] | null>(null);
+  const recipients = resolvedRecipients ?? initialRecipients;
+  const initialDraft = useMemo(
+    () => extractInitialDraft(insight, initialRecipients),
+    [insight, initialRecipients],
+  );
+  const creationDraft = useMemo(
+    () => buildCreationDraft(insight, es),
+    [insight, es],
+  );
+  const otherLink = useMemo(
+    () => resolveOtherModuleLink(insight, es),
+    [insight, es],
+  );
 
   const [draft, setDraft] = useState(initialDraft);
+  const [loadingInitialDraft, setLoadingInitialDraft] = useState(
+    category === "MESSAGE" && initialDraft.trim().length === 0,
+  );
   const [previousDraft, setPreviousDraft] = useState<string | null>(null);
   const [adjustPrompt, setAdjustPrompt] = useState("");
   const [adjusting, setAdjusting] = useState(false);
@@ -261,7 +388,9 @@ export function InsightAssistDrawer({
 
   const [whatsappStatus, setWhatsappStatus] =
     useState<EvolutionConnectionStatus | null>(null);
-  const [checkingWhatsapp, setCheckingWhatsapp] = useState(category === "MESSAGE");
+  const [checkingWhatsapp, setCheckingWhatsapp] = useState(
+    category === "MESSAGE",
+  );
 
   const [executing, setExecuting] = useState(false);
   const [executeError, setExecuteError] = useState<{
@@ -274,13 +403,42 @@ export function InsightAssistDrawer({
 
   const adjustAbortRef = useRef<AbortController | null>(null);
 
+  // Se for insight de comunicação sem rascunho prévio, carrega a proposta pronta via IA
+  // e sincroniza eventuais destinatários resolvidos pelo backend.
   useEffect(() => {
-    setDraft(initialDraft);
-    setPreviousDraft(null);
-    setAssistantNote(null);
-    setExecuteError(null);
-    setExecuteResult(null);
-  }, [insight.id, initialDraft]);
+    if (category !== "MESSAGE" || initialDraft.trim().length > 0) return;
+    let active = true;
+    void intelligenceApi
+      .prepareInsightDraft(insight.id)
+      .then((res) => {
+        if (!active) return;
+        const nextRecipients =
+          Array.isArray(res.recipients) && res.recipients.length > 0
+            ? res.recipients
+                .filter((r) => Boolean(r.clientPhone?.trim()))
+                .map((r) => ({
+                  name: r.clientName?.trim() || "Cliente",
+                  phone: normalizeBrazilianWhatsAppPhone(r.clientPhone),
+                  reason: r.reason ?? null,
+                }))
+            : initialRecipients;
+        if (Array.isArray(res.recipients) && res.recipients.length > 0) {
+          setResolvedRecipients(nextRecipients);
+        }
+        if (res.draftMessage) {
+          setDraft(
+            interpolateDraftForDisplay(res.draftMessage, nextRecipients),
+          );
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setLoadingInitialDraft(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [category, initialDraft, initialRecipients, insight.id]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -295,17 +453,22 @@ export function InsightAssistDrawer({
     };
   }, [executing, onClose]);
 
-  // Pré-checagem do status real da instância WhatsApp para insights de mensagem
   useEffect(() => {
     if (category !== "MESSAGE") return;
     const controller = new AbortController();
-    setCheckingWhatsapp(true);
     void whatsappConnectionApi
       .getChannelsStatus(controller.signal)
       .then((res) => {
         if (controller.signal.aborted) return;
         const evolution = res.channels.find((c) => c.provider === "EVOLUTION");
-        setWhatsappStatus(evolution?.status ?? "DISCONNECTED");
+        const official = res.channels.find(
+          (c) => c.provider === "META_OFFICIAL",
+        );
+        const connected =
+          evolution?.status === "CONNECTED" || official?.status === "CONNECTED";
+        setWhatsappStatus(
+          connected ? "CONNECTED" : (evolution?.status ?? "DISCONNECTED"),
+        );
       })
       .catch(() => {
         if (!controller.signal.aborted) setWhatsappStatus(null);
@@ -325,13 +488,11 @@ export function InsightAssistDrawer({
     [recipients],
   );
   const whatsappConnected = whatsappStatus === "CONNECTED";
-  const isBroadcast =
-    typeof insight.actionPayload?.actionType === "string" &&
-    insight.actionPayload.actionType === "WHATSAPP_BROADCAST";
 
   const canSendMessages =
     category === "MESSAGE" &&
     !checkingWhatsapp &&
+    !loadingInitialDraft &&
     whatsappConnected &&
     recipients.length > 0 &&
     invalidRecipients.length === 0 &&
@@ -351,16 +512,16 @@ export function InsightAssistDrawer({
 
     const prevText = draft;
     const lower = trimmedInstruction.toLowerCase();
-    const inferredTone = lower.includes("curta")
-      ? "SHORTER"
-      : lower.includes("amig")
-        ? "FRIENDLIER"
-        : lower.includes("agendar") || lower.includes("horário")
-          ? "INVITE_BOOKING"
-          : "CUSTOM";
+    const inferredTone =
+      lower.includes("curta") || lower.includes("corta")
+        ? "SHORTER"
+        : lower.includes("amig")
+          ? "FRIENDLIER"
+          : lower.includes("agendar") || lower.includes("horário") || lower.includes("horario")
+            ? "INVITE_BOOKING"
+            : "CUSTOM";
 
     try {
-      // Etapa 7: envia opportunityId, type, metricsPayload e entityContext restringindo a resposta ao card aberto.
       const res = await marketingAttributionApi.adjustOpportunity({
         opportunityId: insight.id,
         type: insight.type,
@@ -381,14 +542,18 @@ export function InsightAssistDrawer({
 
       if (category === "MESSAGE") {
         setPreviousDraft(prevText);
-        setDraft(res.adjustedMessage);
+        setDraft(interpolateDraftForDisplay(res.adjustedMessage, recipients));
       } else {
         setAssistantNote(res.adjustedMessage);
       }
       setAdjustPrompt("");
     } catch {
       if (!controller.signal.aborted) {
-        toast.error(`Não foi possível ajustar com o ${NAV_LABELS.assistant} agora.`);
+        toast.error(
+          es
+            ? "No fue posible ajustar el borrador ahora."
+            : "Não foi possível ajustar o rascunho agora.",
+        );
       }
     } finally {
       setAdjusting(false);
@@ -405,10 +570,12 @@ export function InsightAssistDrawer({
     try {
       await navigator.clipboard.writeText(creationDraft.copyText);
       setCopiedDraft(true);
-      toast.success("Rascunho copiado.");
+      toast.success(es ? "Borrador copiado." : "Rascunho copiado.");
       setTimeout(() => setCopiedDraft(false), 2000);
     } catch {
-      toast.error("Não foi possível copiar o rascunho.");
+      toast.error(
+        es ? "No se pudo copiar el borrador." : "Não foi possível copiar o rascunho.",
+      );
     }
   }
 
@@ -418,22 +585,21 @@ export function InsightAssistDrawer({
     setExecuteError(null);
     try {
       const overrideMessage =
-        category === "MESSAGE" && !isBroadcast && draft.trim()
-          ? draft.trim()
-          : undefined;
-      const res = await intelligenceApi.executeInsight(
-        insight.id,
-        overrideMessage,
-      );
+        category === "MESSAGE" && draft.trim() ? draft.trim() : undefined;
+      const res = await intelligenceApi.executeInsight(insight.id, {
+        ...(overrideMessage ? { overrideMessage } : {}),
+      });
       setExecuteResult(res);
       toast.success(
         res.dispatchedMessagesCount > 0
-          ? `${res.dispatchedMessagesCount} mensagem(ns) enviada(s).`
-          : "Oportunidade marcada como concluída.",
+          ? `${res.dispatchedMessagesCount} ${es ? "mensaje(s) enviado(s)." : "mensagem(ns) enviada(s)."}`
+          : es
+            ? "Oportunidad marcada como concluida."
+            : "Oportunidade marcada como concluída.",
       );
       await onExecuted();
     } catch (error) {
-      setExecuteError(mapFriendlyExecutionError(error));
+      setExecuteError(mapFriendlyExecutionError(error, es));
     } finally {
       setExecuting(false);
     }
@@ -467,7 +633,7 @@ export function InsightAssistDrawer({
             </div>
             <h2
               id="insight-assist-title"
-              className="text-base font-semibold text-ink leading-snug"
+              className="text-base font-semibold leading-snug text-ink"
             >
               {insight.title}
             </h2>
@@ -477,7 +643,7 @@ export function InsightAssistDrawer({
             type="button"
             disabled={executing}
             onClick={onClose}
-            aria-label="Fechar painel"
+            aria-label={copy.close}
             className="grid min-h-11 min-w-11 shrink-0 cursor-pointer place-items-center rounded-lg text-ink-secondary transition-colors hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-9 sm:min-w-9"
           >
             <X className="size-4" aria-hidden="true" />
@@ -486,7 +652,6 @@ export function InsightAssistDrawer({
 
         {/* Corpo com scroll */}
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5">
-          {/* Resumo */}
           <p className="text-sm leading-relaxed text-ink-secondary">
             {insight.description}
           </p>
@@ -499,7 +664,7 @@ export function InsightAssistDrawer({
                   className="size-4 shrink-0 text-[var(--status-success)]"
                   aria-hidden="true"
                 />
-                <span>Ação concluída</span>
+                <span>{copy.doneTitle}</span>
               </div>
               {category === "MESSAGE" && (
                 <div className="grid grid-cols-3 gap-2 text-center text-xs">
@@ -507,19 +672,19 @@ export function InsightAssistDrawer({
                     <p className="font-semibold text-ink tabular-nums">
                       {executeResult.dispatchedMessagesCount}
                     </p>
-                    <p className="text-ink-muted">Enviadas</p>
+                    <p className="text-ink-muted">{copy.sentCount}</p>
                   </div>
                   <div className="rounded-lg border border-border-subtle bg-surface p-2">
                     <p className="font-semibold text-ink tabular-nums">
                       {executeResult.skippedQuotaCount}
                     </p>
-                    <p className="text-ink-muted">Puladas (cota)</p>
+                    <p className="text-ink-muted">{copy.skippedQuota}</p>
                   </div>
                   <div className="rounded-lg border border-border-subtle bg-surface p-2">
                     <p className="font-semibold text-ink tabular-nums">
                       {invalidRecipients.length}
                     </p>
-                    <p className="text-ink-muted">Inválidos</p>
+                    <p className="text-ink-muted">{copy.invalidCount}</p>
                   </div>
                 </div>
               )}
@@ -528,7 +693,7 @@ export function InsightAssistDrawer({
                 onClick={onClose}
                 className="inline-flex min-h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:border-border-strong hover:bg-subtle"
               >
-                <span>Ver no Inbox</span>
+                <span>{copy.viewInbox}</span>
                 <ExternalLink className="size-3.5 text-accent" aria-hidden="true" />
               </Link>
             </div>
@@ -537,20 +702,19 @@ export function InsightAssistDrawer({
           {/* CASO A: Insights que enviam mensagem WhatsApp */}
           {category === "MESSAGE" && !executeResult && (
             <div className="space-y-4">
-              {/* Status da instância WhatsApp */}
               <div className="flex items-center justify-between gap-2 rounded-xl border border-border-subtle bg-canvas/50 px-3.5 py-2.5">
                 <span className="text-xs font-medium text-ink-secondary">
-                  Instância WhatsApp
+                  {copy.whatsappInstance}
                 </span>
                 {checkingWhatsapp ? (
                   <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
                     <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                    Verificando…
+                    {copy.checking}
                   </span>
                 ) : (
                   <StatusDot
                     tone={whatsappConnected ? "success" : "danger"}
-                    label={whatsappConnected ? "Conectado" : "Desconectado"}
+                    label={whatsappConnected ? copy.connected : copy.disconnected}
                   />
                 )}
               </div>
@@ -565,35 +729,34 @@ export function InsightAssistDrawer({
                     aria-hidden="true"
                   />
                   <span>
-                    Conecte sua instância do WhatsApp em{" "}
+                    {copy.connectHintPrefix}{" "}
                     <Link
                       href="/owner/settings/whatsapp"
                       className="font-semibold text-accent underline"
                     >
-                      Config. do WhatsApp
+                      {copy.connectHintLink}
                     </Link>{" "}
-                    antes de enviar mensagens.
+                    {copy.connectHintSuffix}
                   </span>
                 </div>
               )}
 
-              {/* Lista de destinatários com validação 55+DDD+9 dígitos */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-ink">
-                    Destinatários ({recipients.length})
+                    {copy.recipients} ({recipients.length})
                   </span>
                   <span className="text-ink-muted tabular-nums">
-                    {validRecipients.length} válido(s)
+                    {validRecipients.length} {copy.valid}
                     {invalidRecipients.length > 0
-                      ? ` · ${invalidRecipients.length} inválido(s)`
+                      ? ` · ${invalidRecipients.length} ${copy.invalid}`
                       : ""}
                   </span>
                 </div>
 
                 {recipients.length === 0 ? (
                   <p className="rounded-xl border border-dashed border-border-subtle p-3 text-xs text-ink-muted">
-                    Nenhum destinatário informado neste insight.
+                    {copy.noRecipients}
                   </p>
                 ) : (
                   <ul className="max-h-44 space-y-1.5 overflow-y-auto rounded-xl border border-border-subtle bg-canvas/40 p-2.5">
@@ -608,13 +771,18 @@ export function InsightAssistDrawer({
                           </span>
                           <StatusDot
                             tone={rec.phone.valid ? "success" : "danger"}
-                            label={rec.phone.valid ? "Válido" : "Inválido"}
+                            label={rec.phone.valid ? copy.valid : copy.invalid}
                           />
                         </div>
                         <span className="text-ink-secondary tabular-nums">
                           {rec.phone.formatted}
                           {rec.phone.normalized ? ` · ${rec.phone.normalized}` : ""}
                         </span>
+                        {rec.reason && (
+                          <span className="text-[11px] font-medium text-accent">
+                            {rec.reason}
+                          </span>
+                        )}
                         {rec.phone.issue && (
                           <span className="text-[var(--status-danger-ink)]">
                             {rec.phone.issue}
@@ -634,21 +802,18 @@ export function InsightAssistDrawer({
                       className="mt-0.5 size-4 shrink-0 text-[var(--status-warning)]"
                       aria-hidden="true"
                     />
-                    <span>
-                      Há número(s) sem DDI 55 ou sem o 9º dígito. Corrija o cadastro do cliente antes de enviar para evitar erro na Evolution API.
-                    </span>
+                    <span>{copy.invalidPhoneAlert}</span>
                   </div>
                 )}
               </div>
 
-              {/* Rascunho editável + ajustes rápidos */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <label
                     htmlFor="assist-message-draft"
                     className="text-xs font-semibold text-ink"
                   >
-                    Mensagem
+                    {copy.messageLabel}
                   </label>
                   {previousDraft !== null && (
                     <button
@@ -657,37 +822,47 @@ export function InsightAssistDrawer({
                       className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-accent hover:underline"
                     >
                       <Undo2 className="size-3.5" aria-hidden="true" />
-                      <span>Desfazer</span>
+                      <span>{copy.undo}</span>
                     </button>
                   )}
                 </div>
-                <textarea
-                  id="assist-message-draft"
-                  rows={4}
-                  value={draft}
-                  disabled={adjusting || executing}
-                  onChange={(e) => setDraft(e.target.value)}
-                  placeholder="Escreva ou ajuste a mensagem antes de enviar…"
-                  className="w-full rounded-xl border border-border-strong bg-canvas/50 p-3 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
-                />
 
-                {isBroadcast && (
-                  <p className="text-xs text-ink-muted">
-                    Nota: no backend atual, disparos em lote usam o template salvo no insight; edições customizadas em lote dependem de suporte a `overrideMessage` no endpoint.
-                  </p>
+                {loadingInitialDraft ? (
+                  <div className="flex items-center gap-2 rounded-xl border border-border-subtle bg-canvas/40 p-4 text-xs text-ink-muted">
+                    <Loader2 className="size-4 animate-spin text-accent" aria-hidden="true" />
+                    <span>{copy.generatingDraft}</span>
+                  </div>
+                ) : (
+                  <textarea
+                    id="assist-message-draft"
+                    rows={4}
+                    value={draft}
+                    disabled={adjusting || executing}
+                    onChange={(e) => setDraft(e.target.value)}
+                    placeholder={copy.messagePlaceholder}
+                    className="w-full rounded-xl border border-border-strong bg-canvas/50 p-3 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+                  />
                 )}
 
-                {/* Ajustes rápidos */}
+                {!loadingInitialDraft && recipients.length > 1 && recipients[0] && draft.trim() && (
+                  <div className="space-y-1 rounded-xl border border-border-subtle bg-canvas/40 px-3 py-2 text-[11px] text-ink-secondary">
+                    <p>{copy.batchPersonalizationHint}</p>
+                    <p className="text-ink">
+                      <span className="font-semibold">
+                        {copy.batchPreviewPrefix}{" "}
+                        {recipients[0].name.split(/\s+/)[0]}:
+                      </span>{" "}
+                      {buildBatchPreview(draft, recipients[0].name)}
+                    </p>
+                  </div>
+                )}
+
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {[
-                    "Mais curta",
-                    "Mais amigável",
-                    "Convidar para agendar",
-                  ].map((chip) => (
+                  {copy.quickChips.map((chip) => (
                     <button
                       key={chip}
                       type="button"
-                      disabled={adjusting || executing}
+                      disabled={adjusting || executing || loadingInitialDraft}
                       onClick={() => void handleAskAssistantToAdjust(chip)}
                       className="min-h-9 cursor-pointer rounded-lg border border-border-subtle bg-surface px-2.5 text-xs font-medium text-ink-secondary transition-colors hover:border-border-strong hover:bg-subtle hover:text-ink disabled:opacity-50"
                     >
@@ -699,7 +874,7 @@ export function InsightAssistDrawer({
             </div>
           )}
 
-          {/* CASO B: Insights de criação (combo, pacote, cupom, preço) */}
+          {/* CASO C: Insights de criação */}
           {category === "CREATION" && !executeResult && (
             <div className="space-y-4">
               <div className="space-y-2.5 rounded-xl border border-border-subtle bg-canvas/50 p-4">
@@ -713,11 +888,14 @@ export function InsightAssistDrawer({
                     className="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs font-semibold text-ink hover:border-border-strong hover:bg-subtle"
                   >
                     {copiedDraft ? (
-                      <Check className="size-3.5 text-[var(--status-success)]" aria-hidden="true" />
+                      <Check
+                        className="size-3.5 text-[var(--status-success)]"
+                        aria-hidden="true"
+                      />
                     ) : (
                       <Copy className="size-3.5" aria-hidden="true" />
                     )}
-                    <span>{copiedDraft ? "Copiado" : "Copiar"}</span>
+                    <span>{copiedDraft ? (es ? "Copiado" : "Copiado") : (es ? "Copiar" : "Copiar")}</span>
                   </button>
                 </div>
 
@@ -742,7 +920,7 @@ export function InsightAssistDrawer({
             </div>
           )}
 
-          {/* CASO C: Demais insights (estoque, equipe, financeiro) */}
+          {/* CASO D: Demais insights */}
           {category === "OTHER" && !executeResult && (
             <div className="space-y-3">
               <Link
@@ -756,12 +934,12 @@ export function InsightAssistDrawer({
             </div>
           )}
 
-          {/* Mini-conversa com o Assistente no contexto do insight */}
+          {/* Campo "Peça ao Assistente para ajustar" */}
           {!executeResult && (
             <div className="space-y-2.5 border-t border-border-subtle pt-4">
               <p className="flex items-center gap-1.5 text-xs font-semibold text-ink">
                 <MessageSquareText className="size-3.5 text-accent" aria-hidden="true" />
-                <span>Peça ao {NAV_LABELS.assistant} para ajustar</span>
+                <span>{copy.askAdjustTitle}</span>
               </p>
               <form
                 onSubmit={(e) => {
@@ -775,7 +953,7 @@ export function InsightAssistDrawer({
                   value={adjustPrompt}
                   disabled={adjusting || executing}
                   onChange={(e) => setAdjustPrompt(e.target.value)}
-                  placeholder="Ex.: deixe mais direto, sugira preço ou argumentos…"
+                  placeholder={copy.askAdjustPlaceholder}
                   className="min-h-10 flex-1 rounded-xl border border-border-subtle bg-canvas/50 px-3 text-xs text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
                 />
                 <Button
@@ -787,7 +965,7 @@ export function InsightAssistDrawer({
                   {adjusting ? (
                     <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
                   ) : (
-                    <span>Ajustar</span>
+                    <span>{copy.adjustBtn}</span>
                   )}
                 </Button>
               </form>
@@ -800,7 +978,6 @@ export function InsightAssistDrawer({
             </div>
           )}
 
-          {/* Erro amigável com detalhes técnicos expansíveis */}
           {executeError && (
             <div
               role="alert"
@@ -816,7 +993,7 @@ export function InsightAssistDrawer({
               {executeError.technical && (
                 <details className="pl-6 text-ink-secondary">
                   <summary className="cursor-pointer font-semibold hover:text-ink">
-                    Detalhes técnicos
+                    {es ? "Detalles técnicos" : "Detalhes técnicos"}
                   </summary>
                   <p className="mt-1 break-words font-mono text-xs text-ink-muted">
                     {executeError.technical}
@@ -827,7 +1004,7 @@ export function InsightAssistDrawer({
           )}
         </div>
 
-        {/* Rodapé de ações */}
+        {/* Rodapé */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle px-5 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
           <button
             type="button"
@@ -835,7 +1012,7 @@ export function InsightAssistDrawer({
             onClick={() => void onDismiss(insight)}
             className="min-h-10 cursor-pointer rounded-lg px-3 text-xs font-medium text-ink-secondary transition-colors hover:bg-subtle hover:text-ink disabled:opacity-50"
           >
-            Dispensar
+            {copy.dismiss}
           </button>
 
           <div className="flex items-center gap-2">
@@ -846,7 +1023,7 @@ export function InsightAssistDrawer({
               onClick={onClose}
               className="min-h-10 cursor-pointer text-xs font-semibold"
             >
-              {executeResult ? "Fechar" : "Cancelar"}
+              {executeResult ? copy.closeBtn : copy.cancel}
             </Button>
 
             {!executeResult && (
@@ -859,17 +1036,17 @@ export function InsightAssistDrawer({
                 {executing ? (
                   <>
                     <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                    <span>Enviando…</span>
+                    <span>{copy.sending}</span>
                   </>
                 ) : category === "MESSAGE" ? (
                   <>
                     <Send className="size-3.5" aria-hidden="true" />
-                    <span>Aprovar e enviar</span>
+                    <span>{copy.approveAndSendWhatsapp}</span>
                   </>
                 ) : (
                   <>
                     <CheckCircle2 className="size-3.5" aria-hidden="true" />
-                    <span>Marcar como feito</span>
+                    <span>{copy.markAsDone}</span>
                   </>
                 )}
               </Button>

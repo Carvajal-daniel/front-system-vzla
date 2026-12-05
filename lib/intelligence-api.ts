@@ -45,6 +45,71 @@ export interface ExecuteProactiveInsightResponse {
   skippedQuotaCount: number;
 }
 
+export interface ExecuteProactiveInsightOptions {
+  overrideMessage?: string;
+  appointmentAction?: "COMPLETE" | "NO_SHOW";
+  paymentMethod?: "PIX" | "CREDIT_CARD" | "DEBIT_CARD" | "CASH" | "TRANSFER" | "OTHER";
+}
+
+export interface PendingCopilotAction {
+  id: string;
+  toolName: string;
+  previewText: string;
+  payloadJson: Record<string, unknown>;
+  status: "PENDING" | "EXECUTED" | "EXPIRED" | "CANCELED";
+  expiresAt: string;
+}
+
+export interface StrategicDiagnosticsResponse {
+  companyId: string;
+  timezone: string;
+  idlenessHeatmap: Array<{
+    dayOfWeek: number;
+    shift: "MORNING" | "AFTERNOON" | "EVENING";
+    availableMinutes: number;
+    bookedMinutes: number;
+    idlenessPercent: number;
+  }>;
+  worstIdlenessSlot: {
+    dayOfWeek: number;
+    shift: "MORNING" | "AFTERNOON" | "EVENING";
+    idlenessPercent: number;
+  } | null;
+  vipClubPredictability: {
+    activeSubscribers: number;
+    mrrCents: number;
+    projectedNext30DaysCents: number;
+    atRiskCount: number;
+    atRiskSubscribers: Array<{
+      clientId: string;
+      clientName: string;
+      clientPhone: string;
+      planName: string;
+      priceCents: number;
+      daysSinceLastVisit: number;
+    }>;
+  };
+  teamReturnRates: Array<{
+    collaboratorId: string;
+    collaboratorName: string;
+    completedAppointments60d: number;
+    uniqueClients60d: number;
+    returningClients60d: number;
+    returnRatePercent: number;
+    averageRating: number | null;
+    goalProgressPercent: number | null;
+  }>;
+  analyticalHighlights?: Array<{
+    id: string;
+    module: string;
+    type: string;
+    title: string;
+    description: string;
+    impactLabel: string | null;
+    createdAt: string;
+  }>;
+}
+
 export interface ModuleAnalysisInsightItem {
   title: string;
   detail: string;
@@ -129,6 +194,7 @@ export const intelligenceApi = {
     params?: {
       module?: ProactiveInsightModule;
       status?: ProactiveInsightStatus;
+      scope?: "ACTIONABLE" | "PASSIVE" | "ALL";
       limit?: number;
     },
     signal?: AbortSignal,
@@ -137,6 +203,7 @@ export const intelligenceApi = {
       query: {
         module: params?.module,
         status: params?.status,
+        scope: params?.scope,
         limit: params?.limit,
       },
       signal,
@@ -148,15 +215,76 @@ export const intelligenceApi = {
       { method: "POST" },
     ),
 
-  executeInsight: (insightId: string, overrideMessage?: string) =>
-    apiRequest<ExecuteProactiveInsightResponse>(
+  executeInsight: (
+    insightId: string,
+    overrideOrOptions?: string | ExecuteProactiveInsightOptions,
+  ) => {
+    const body =
+      typeof overrideOrOptions === "string"
+        ? overrideOrOptions.trim()
+          ? { overrideMessage: overrideOrOptions.trim() }
+          : {}
+        : {
+            ...(overrideOrOptions?.overrideMessage?.trim()
+              ? { overrideMessage: overrideOrOptions.overrideMessage.trim() }
+              : {}),
+            ...(overrideOrOptions?.appointmentAction
+              ? { appointmentAction: overrideOrOptions.appointmentAction }
+              : {}),
+            ...(overrideOrOptions?.paymentMethod
+              ? { paymentMethod: overrideOrOptions.paymentMethod }
+              : {}),
+          };
+
+    return apiRequest<ExecuteProactiveInsightResponse>(
       `/v1/intelligence/insights/${encodeURIComponent(insightId)}/execute`,
       {
         method: "POST",
-        body: overrideMessage?.trim()
-          ? { overrideMessage: overrideMessage.trim() }
-          : {},
+        body,
       },
+    );
+  },
+
+  prepareInsightDraft: (insightId: string) =>
+    apiRequest<{
+      draftMessage: string;
+      recipients?: Array<{
+        clientId?: string | null;
+        clientName: string;
+        clientPhone: string;
+        reason?: string | null;
+      }>;
+    }>(
+      `/v1/intelligence/insights/${encodeURIComponent(insightId)}/prepare-draft`,
+      { method: "POST", body: {} },
+    ),
+
+  confirmCopilotAction: (actionId: string) =>
+    apiRequest<{ action: PendingCopilotAction; result: Record<string, unknown> }>(
+      `/v1/intelligence/copilot/actions/${encodeURIComponent(actionId)}/confirm`,
+      { method: "POST", body: {} },
+    ),
+
+  cancelCopilotAction: (actionId: string) =>
+    apiRequest<{ action: PendingCopilotAction }>(
+      `/v1/intelligence/copilot/actions/${encodeURIComponent(actionId)}/cancel`,
+      { method: "POST", body: {} },
+    ),
+
+  getDiagnostics: (signal?: AbortSignal) =>
+    apiRequest<StrategicDiagnosticsResponse>("/v1/intelligence/diagnostics", {
+      signal,
+    }),
+
+  createOpportunityFromDiagnostic: (input: {
+    diagnosticType: "IDLENESS_MAP" | "VIP_RISK" | "TEAM_RETURN";
+    collaboratorId?: string;
+    dayOfWeek?: number;
+    shift?: "MORNING" | "AFTERNOON" | "EVENING";
+  }) =>
+    apiRequest<{ insight: ProactiveInsightItem }>(
+      "/v1/intelligence/diagnostics/create-opportunity",
+      { method: "POST", body: input },
     ),
 
   dismissInsight: (insightId: string) =>
@@ -180,6 +308,7 @@ export const intelligenceApi = {
     currentModule?: IntelligenceModule;
     history?: CopilotHistoryMessage[];
     onChunk: (chunk: string) => void;
+    onPendingAction?: (action: PendingCopilotAction) => void;
     signal?: AbortSignal;
   }): Promise<void> {
     const token = getStoredToken();
@@ -239,11 +368,15 @@ export const intelligenceApi = {
         try {
           const parsed = JSON.parse(jsonPart) as {
             chunk?: string;
+            pendingAction?: PendingCopilotAction;
             done?: boolean;
             error?: string;
           };
           if (typeof parsed.chunk === "string" && parsed.chunk.length > 0) {
             params.onChunk(parsed.chunk);
+          }
+          if (parsed.pendingAction && params.onPendingAction) {
+            params.onPendingAction(parsed.pendingAction);
           }
           if (parsed.error) {
             throw new Error(parsed.error);
