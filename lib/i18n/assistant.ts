@@ -34,6 +34,16 @@ export interface AssistantCopy {
   };
   askShortcuts: Array<{ id: string; title: string; prompt: string }>;
   confirmationCard: {
+    stockPurchase: {
+      title: string;
+      resale: string;
+      supplies: string;
+      total: string;
+      payment: string;
+      dueDate: string;
+      supplier: string;
+      boxes: (quantity: number) => string;
+    };
     badge: string;
     confirm: string;
     confirming: string;
@@ -247,8 +257,23 @@ const PT_COPY: AssistantCopy = {
       prompt:
         "Quais serviços mais faturaram nos últimos 30 dias e quais estão sem procura recente?",
     },
+    {
+      id: "stock-purchase",
+      title: "Registrar compra de estoque (ex.: 5 shampoos e 10 pomadas)",
+      prompt: "Quero registrar uma compra de estoque de 5 shampoos e 10 pomadas.",
+    },
   ],
   confirmationCard: {
+    stockPurchase: {
+      title: "Compra de Estoque",
+      resale: "Revenda",
+      supplies: "Insumo",
+      total: "Valor total",
+      payment: "Pagamento",
+      dueDate: "Vencimento",
+      supplier: "Fornecedor",
+      boxes: (quantity) => quantity === 1 ? "caixa" : "caixas",
+    },
     badge: "Confirmação necessária",
     confirm: "Confirmar",
     confirming: "Executando…",
@@ -468,8 +493,23 @@ const ES_COPY: AssistantCopy = {
       prompt:
         "¿Qué servicios facturaron más en los últimos 30 días y cuáles no tuvieron demanda reciente?",
     },
+    {
+      id: "stock-purchase",
+      title: "Registrar compra de inventario (p. ej., 5 champús y 10 pomadas)",
+      prompt: "Quiero registrar una compra de inventario de 5 champús y 10 pomadas.",
+    },
   ],
   confirmationCard: {
+    stockPurchase: {
+      title: "Compra de inventario",
+      resale: "Reventa",
+      supplies: "Insumo",
+      total: "Importe total",
+      payment: "Pago",
+      dueDate: "Vencimiento",
+      supplier: "Proveedor",
+      boxes: (quantity) => quantity === 1 ? "caja" : "cajas",
+    },
     badge: "Confirmación necesaria",
     confirm: "Confirmar",
     confirming: "Ejecutando…",

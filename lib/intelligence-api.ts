@@ -51,11 +51,25 @@ export interface ExecuteProactiveInsightOptions {
   paymentMethod?: "PIX" | "CREDIT_CARD" | "DEBIT_CARD" | "CASH" | "TRANSFER" | "OTHER";
 }
 
+export interface StockPurchaseSummary {
+  items: Array<{
+    name: string;
+    quantity: number;
+    category: "RESALE_PRODUCT" | "INTERNAL_SUPPLY";
+    unit: string;
+  }>;
+  amountCents: number;
+  currency: "BRL" | "USD" | "VES";
+  payment: string;
+  dueDate: string | null;
+  supplierName: string | null;
+}
+
 export interface PendingCopilotAction {
   id: string;
   toolName: string;
   previewText: string;
-  payloadJson: Record<string, unknown>;
+  payloadJson: Record<string, unknown> & { stockPurchaseSummary?: StockPurchaseSummary };
   status: "PENDING" | "EXECUTED" | "EXPIRED" | "CANCELED";
   expiresAt: string;
 }
@@ -305,6 +319,7 @@ export const intelligenceApi = {
   // Consome POST /v1/intelligence/copilot/stream via Server-Sent Events (SSE) palavra por palavra.
   async streamCopilot(params: {
     message: string;
+    language?: "pt" | "es";
     currentModule?: IntelligenceModule;
     history?: CopilotHistoryMessage[];
     onChunk: (chunk: string) => void;
@@ -327,6 +342,7 @@ export const intelligenceApi = {
         headers,
         body: JSON.stringify({
           message: params.message,
+          language: params.language,
           ...(params.currentModule
             ? { currentModule: params.currentModule }
             : {}),

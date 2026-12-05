@@ -25,6 +25,7 @@ import {
   Lightbulb,
   Loader2,
   MessageSquareText,
+  PackagePlus,
   Receipt,
   RefreshCw,
   RotateCcw,
@@ -77,10 +78,10 @@ const MAX_PROMPT_LENGTH = 2000;
 // Estado em memória por empresa para preservar o histórico do Assistente ao navegar entre telas
 const assistantMessagesByCompany = new Map<string, ChatMessage[]>();
 
-function formatCurrencyCents(cents: number, locale: string): string {
+function formatCurrencyCents(cents: number, locale: string, currency = "BRL"): string {
   return new Intl.NumberFormat(locale === "es" ? "es-ES" : "pt-BR", {
     style: "currency",
-    currency: "BRL",
+    currency,
   }).format(cents / 100);
 }
 
@@ -373,6 +374,7 @@ export function CopilotoClient() {
       try {
         await intelligenceApi.streamCopilot({
           message: q,
+          language: es ? "es" : "pt",
           history: historyPayload,
           signal: controller.signal,
           onChunk: (chunk) => {
@@ -656,6 +658,14 @@ export function CopilotoClient() {
       action.resolution === "CANCELED" ||
       action.status !== "PENDING";
     const isBusy = resolvingActionId === action.id;
+    const purchase = action.toolName === "registerStockPurchaseBatch"
+      ? action.payloadJson.stockPurchaseSummary
+      : undefined;
+    const stockCopy = copy.confirmationCard.stockPurchase;
+    const groups = [
+      { category: "RESALE_PRODUCT", label: stockCopy.resale },
+      { category: "INTERNAL_SUPPLY", label: stockCopy.supplies },
+    ];
 
     return (
       <div className="mt-3 space-y-3 rounded-xl border border-border-strong bg-subtle/60 p-4 shadow-xs">
@@ -683,9 +693,59 @@ export function CopilotoClient() {
           )}
         </div>
 
-        <p className="text-sm font-medium leading-snug text-ink">
-          {action.previewText}
-        </p>
+        {purchase ? (
+          <div className="space-y-3 text-sm text-ink">
+            <h3 className="font-semibold">{stockCopy.title}</h3>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {groups.map(({ category, label }) => {
+                const items = purchase.items.filter((item) => item.category === category);
+                if (items.length === 0) return null;
+                return (
+                  <div key={category}>
+                    <h4 className="mb-1 font-medium text-ink-secondary">{label}</h4>
+                    <ul className="space-y-1">
+                      {items.map((item, index) => (
+                        <li key={index} className="wrap-break-word">
+                          <span className="font-medium tabular-nums">
+                            {item.quantity}{item.unit === "BOX" ? ` ${stockCopy.boxes(item.quantity)}` : ""}
+                          </span>{" × "}{item.name}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })}
+            </div>
+            <dl className="space-y-1.5 border-t border-border-subtle pt-3">
+              <div className="flex flex-wrap justify-between gap-x-4">
+                <dt className="text-ink-secondary">{stockCopy.total}</dt>
+                <dd className="font-semibold tabular-nums">
+                  {formatCurrencyCents(purchase.amountCents, locale, purchase.currency)}
+                </dd>
+              </div>
+              <div className="flex flex-wrap justify-between gap-x-4">
+                <dt className="text-ink-secondary">{stockCopy.payment}</dt>
+                <dd className="font-medium">{purchase.payment}</dd>
+              </div>
+              {purchase.dueDate && (
+                <div className="flex flex-wrap justify-between gap-x-4">
+                  <dt className="text-ink-secondary">{stockCopy.dueDate}</dt>
+                  <dd><time dateTime={purchase.dueDate}>{purchase.dueDate.split("-").reverse().join("/")}</time></dd>
+                </div>
+              )}
+              {purchase.supplierName && (
+                <div className="flex flex-wrap justify-between gap-x-4">
+                  <dt className="text-ink-secondary">{stockCopy.supplier}</dt>
+                  <dd className="min-w-0 wrap-break-word">{purchase.supplierName}</dd>
+                </div>
+              )}
+            </dl>
+          </div>
+        ) : (
+          <p className="whitespace-pre-line text-sm font-medium leading-snug text-ink">
+            {action.previewText}
+          </p>
+        )}
 
         {!isResolved && (
           <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -1399,6 +1459,21 @@ export function CopilotoClient() {
               className="flex w-full flex-col gap-2"
             >
               {copy.askShortcuts.map((item, idx) => {
+                if (item.id === "stock-purchase") {
+                  return (
+                    <Button
+                      key={item.id}
+                      type="button"
+                      variant="outline"
+                      onClick={() => void handleSendPrompt(item.prompt)}
+                      className="h-auto min-h-10 max-w-full self-start rounded-full px-4 py-2 text-left whitespace-normal"
+                    >
+                      <PackagePlus className="size-4 shrink-0 text-accent" aria-hidden="true" />
+                      <span>{item.title}</span>
+                    </Button>
+                  );
+                }
+
                 const Icon = shortcutIcons[idx % shortcutIcons.length];
                 return (
                   <button
