@@ -142,7 +142,7 @@ export function LandingNavbar() {
             className="flex items-center justify-between gap-3"
             style={{ height: "58px" }}
           >
-            {/* Marca NomeGo by iLevenGo */}
+            {/* Marca NomeGo */}
             <Link
               href="/"
               className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-full px-1 py-1 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
@@ -162,12 +162,6 @@ export function LandingNavbar() {
                 style={{ color: "#121215" }}
               >
                 {BRAND_NAME}
-              </span>
-              <span
-                className="hidden text-xs font-medium min-[420px]:inline"
-                style={{ color: "#6D6D7A" }}
-              >
-                {LANDING_NAV.brandByLabel}
               </span>
             </Link>
 

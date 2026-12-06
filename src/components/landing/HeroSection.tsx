@@ -44,9 +44,6 @@ export function HeroSection() {
           .lp-hero-cta:hover {
             transform: translateY(-1.5px);
           }
-          .lp-hero-cta-secondary:hover {
-            background-color: #f5f3ff !important;
-          }
           .lp-hero-cta:active {
             transform: scale(0.97);
           }
@@ -105,7 +102,7 @@ export function HeroSection() {
             {HERO_CONTENT.subtitle}
           </motion.p>
 
-          {/* Hierarquia dos CTAs: gradiente primário + secundário branco com borda #27272A */}
+          {/* Os 2 botões com mesma altura, padding e tipografia */}
           <motion.div
             initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
@@ -118,11 +115,15 @@ export function HeroSection() {
           >
             <Link
               href={HERO_CONTENT.primaryCta.href}
-              className="lp-hero-cta lp-btn-gradient w-full sm:w-auto outline-none focus:outline-none focus-visible:outline-none focus:ring-0"
+              className="lp-hero-cta lp-btn-gradient inline-flex h-[50px] w-full items-center justify-center rounded-full px-7 py-3.5 text-[15px] font-semibold sm:w-auto outline-none focus:outline-none focus-visible:outline-none focus:ring-0"
               style={{
                 background:
                   "linear-gradient(90deg, #7C3AED 0%, #EC4899 55%, #F97316 100%)",
                 color: "#FFFFFF",
+                height: "50px",
+                padding: "0 28px",
+                fontSize: "15px",
+                fontWeight: 600,
                 outline: "none",
               }}
             >
@@ -136,11 +137,15 @@ export function HeroSection() {
                   reducedMotion,
                 )
               }
-              className="lp-hero-cta lp-hero-cta-secondary inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-full px-6 text-[15px] font-medium sm:w-auto outline-none focus:outline-none focus-visible:outline-none focus:ring-0"
+              className="lp-hero-cta lp-btn-dark inline-flex h-[50px] w-full cursor-pointer items-center justify-center gap-2 rounded-full border-0 bg-[#121215] px-7 py-3.5 text-[15px] font-semibold text-white shadow-sm hover:bg-zinc-800 sm:w-auto outline-none focus:outline-none focus-visible:outline-none focus:ring-0"
               style={{
-                backgroundColor: "#FFFFFF",
-                border: "1.5px solid #27272A",
-                color: "#18181B",
+                backgroundColor: "#121215",
+                color: "#FFFFFF",
+                height: "50px",
+                padding: "0 28px",
+                fontSize: "15px",
+                fontWeight: 600,
+                border: "none",
                 outline: "none",
               }}
             >

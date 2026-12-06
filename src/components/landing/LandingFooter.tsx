@@ -92,7 +92,7 @@ export function LandingFooter() {
           className="flex flex-col items-center justify-between gap-2 py-6 text-center text-xs sm:flex-row sm:text-left"
           style={{ color: "#A1A1AA" }}
         >
-          <p>{FOOTER_CONTENT.copyright}</p>
+          <p>{`© 2026 ${BRAND_NAME}. Todos os direitos reservados.`}</p>
           <p>WhatsApp 24h · Gestão por Áudio · API Oficial da Meta</p>
         </div>
       </div>

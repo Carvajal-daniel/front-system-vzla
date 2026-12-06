@@ -201,11 +201,9 @@ function ConfirmedCard({
         ...(overlayOnMobile
           ? {
             position: "relative",
-            zIndex: 20,
+            zIndex: 25,
             width: "100%",
             maxWidth: "264px",
-            marginTop: "-34px",
-            marginLeft: "0px",
           }
           : {
             position: "relative",
@@ -1159,37 +1157,74 @@ export function HeroShowcase() {
         aria-label={`Demonstração interativa do NomeGo para ${activeNiche.label}: cliente agendando pelo WhatsApp com a recepcionista IA e agenda atualizada automaticamente`}
         style={{ margin: 0, width: "100%" }}
       >
-        {/* Modo Mobile (< 768px): pilha vertical intacta */}
+        {/* Modo Mobile (< 768px): card flutuante no espaço bege livre entre a última mensagem e "Mensagem" + seta pontilhada até a Agenda */}
         <div className="lp-showcase-mobile max-w-md mx-auto flex flex-col gap-4">
-          <div style={{ position: "relative", width: "100%", maxWidth: "320px", margin: "0 auto" }}>
+          <div
+            style={{
+              position: "relative",
+              width: "100%",
+              maxWidth: "320px",
+              margin: "0 auto",
+              paddingBottom: "22px",
+            }}
+          >
             <ClientPhone niche={activeNiche} desktop={false} reducedMotion={reducedMotion} />
-            <ConfirmedCard
-              detail={activeNiche.confirmedDetail}
-              desktop={false}
-              reducedMotion={reducedMotion}
-              overlayOnMobile
-            />
-            {/* Linha pontilhada SVG violeta ligando o card flutuante à agenda confirmada abaixo */}
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 30"
-              fill="none"
+            <div
               style={{
-                display: "block",
-                width: "24px",
-                height: "30px",
-                margin: "2px auto -10px",
-                color: "#6D45F5",
+                position: "absolute",
+                top: "65%",
+                left: "0px",
+                width: "264px",
+                zIndex: 25,
               }}
             >
-              <path
-                d="M12 2v20"
+              <ConfirmedCard
+                detail={activeNiche.confirmedDetail}
+                desktop={false}
+                reducedMotion={reducedMotion}
+                overlayOnMobile
+              />
+            </div>
+            {/* Linha pontilhada SVG violeta saindo da base do card flutuante até o topo da Agenda abaixo */}
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 132"
+              fill="none"
+              style={{
+                position: "absolute",
+                left: "132px",
+                top: "348px",
+                width: "24px",
+                height: "132px",
+                transform: "translateX(-50%)",
+                zIndex: 20,
+                pointerEvents: "none",
+              }}
+            >
+              <motion.path
+                d="M12 2v118"
                 stroke="#6D45F5"
                 strokeWidth="2.2"
                 strokeDasharray="4 4"
                 strokeLinecap="round"
+                initial={reducedMotion ? { opacity: 1 } : { pathLength: 0, opacity: 0.4 }}
+                animate={{ pathLength: 1, opacity: 1 }}
+                transition={{
+                  duration: reducedMotion ? 0 : 0.55,
+                  delay: reducedMotion ? 0 : 0.45,
+                  ease: LANDING_EASE,
+                }}
               />
-              <path d="m7 19 5 8 5-8z" fill="#6D45F5" />
+              <motion.path
+                d="m7 118 5 9 5-9z"
+                fill="#6D45F5"
+                initial={{ opacity: reducedMotion ? 1 : 0 }}
+                animate={{ opacity: 1 }}
+                transition={{
+                  duration: reducedMotion ? 0 : 0.18,
+                  delay: reducedMotion ? 0 : 0.9,
+                }}
+              />
             </svg>
           </div>
           <MobileAgenda niche={activeNiche} reducedMotion={reducedMotion} />
