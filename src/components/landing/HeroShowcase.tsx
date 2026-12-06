@@ -239,12 +239,12 @@ function ConfirmedCard({
   if (!desktop) {
     return (
       <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
+        initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.95 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{
-          duration: reducedMotion ? 0.18 : 0.34,
-          delay: reducedMotion ? 0 : 0.18,
-          ease: LANDING_EASE,
+          duration: reducedMotion ? 0.18 : 0.42,
+          delay: reducedMotion ? 0 : 0.42,
+          ease: [0.22, 1, 0.36, 1],
         }}
       >
         {cardBody}
@@ -254,12 +254,12 @@ function ConfirmedCard({
 
   return (
     <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
+      initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.95 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{
-        duration: reducedMotion ? 0.18 : 0.36,
-        delay: reducedMotion ? 0 : 0.44,
-        ease: LANDING_EASE,
+        duration: reducedMotion ? 0.18 : 0.42,
+        delay: reducedMotion ? 0 : 0.52,
+        ease: [0.22, 1, 0.36, 1],
       }}
       style={{
         position: "absolute",
@@ -379,12 +379,12 @@ function ClientPhone({
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={niche.id}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
             transition={{
-              duration: reducedMotion ? 0.16 : 0.2,
-              ease: LANDING_EASE,
+              duration: reducedMotion ? 0.16 : 0.22,
+              ease: [0.22, 1, 0.36, 1],
             }}
             style={{
               display: "flex",
@@ -439,12 +439,12 @@ function ClientPhone({
   if (!desktop) {
     return (
       <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
+        initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
         transition={{
-          duration: reducedMotion ? 0.2 : 0.42,
-          delay: reducedMotion ? 0 : 0.08,
-          ease: LANDING_EASE,
+          duration: reducedMotion ? 0.2 : 0.5,
+          delay: reducedMotion ? 0 : 0.32,
+          ease: [0.22, 1, 0.36, 1],
         }}
         className="relative"
       >
@@ -455,12 +455,12 @@ function ClientPhone({
 
   return (
     <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
+      initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
       transition={{
-        duration: reducedMotion ? 0.2 : 0.46,
-        delay: reducedMotion ? 0 : 0.34,
-        ease: LANDING_EASE,
+        duration: reducedMotion ? 0.2 : 0.5,
+        delay: reducedMotion ? 0 : 0.38,
+        ease: [0.22, 1, 0.36, 1],
       }}
       style={{
         position: "absolute",
@@ -486,12 +486,12 @@ function ClientVoiceNote({
   // Posicionado na borda direita do celular, na faixa das 18:00, mantendo o chat e o rótulo "19:00" 100% livres.
   return (
     <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
+      initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.96 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{
-        duration: reducedMotion ? 0.18 : 0.36,
-        delay: reducedMotion ? 0 : 0.42,
-        ease: LANDING_EASE,
+        duration: reducedMotion ? 0.18 : 0.42,
+        delay: reducedMotion ? 0 : 0.46,
+        ease: [0.22, 1, 0.36, 1],
       }}
       style={{
         position: "absolute",
@@ -528,10 +528,10 @@ function ClientVoiceNote({
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={niche.id}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: reducedMotion ? 0.15 : 0.18, ease: LANDING_EASE }}
+          initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+          transition={{ duration: reducedMotion ? 0.15 : 0.22, ease: [0.22, 1, 0.36, 1] }}
           style={{ minWidth: 0 }}
         >
           <p style={{ fontSize: "10.5px", fontWeight: 700, color: "#0F6B5C" }}>
@@ -557,12 +557,12 @@ function VipCard({
 }) {
   return (
     <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
+      initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.95 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{
-        duration: reducedMotion ? 0.18 : 0.36,
-        delay: reducedMotion ? 0 : desktop ? 0.5 : 0.24,
-        ease: LANDING_EASE,
+        duration: reducedMotion ? 0.18 : 0.42,
+        delay: reducedMotion ? 0 : 0.52,
+        ease: [0.22, 1, 0.36, 1],
       }}
       style={{
         ...(desktop
@@ -624,12 +624,12 @@ function DesktopAgenda({
 }) {
   return (
     <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
+      initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
       transition={{
-        duration: reducedMotion ? 0.2 : 0.48,
-        delay: reducedMotion ? 0 : 0.28,
-        ease: LANDING_EASE,
+        duration: reducedMotion ? 0.2 : 0.55,
+        delay: reducedMotion ? 0 : 0.25,
+        ease: [0.22, 1, 0.36, 1],
       }}
       style={{
         position: "absolute",
@@ -742,12 +742,12 @@ function DesktopAgenda({
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={niche.id}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
+              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
               transition={{
                 duration: reducedMotion ? 0.16 : 0.22,
-                ease: LANDING_EASE,
+                ease: [0.22, 1, 0.36, 1],
               }}
               style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0 }}
             >
@@ -893,12 +893,12 @@ function MobileAgenda({
 }) {
   return (
     <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
+      initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
       transition={{
-        duration: reducedMotion ? 0.18 : 0.38,
-        delay: reducedMotion ? 0 : 0.16,
-        ease: LANDING_EASE,
+        duration: reducedMotion ? 0.18 : 0.55,
+        delay: reducedMotion ? 0 : 0.25,
+        ease: [0.22, 1, 0.36, 1],
       }}
       style={{
         width: "100%",
@@ -937,10 +937,10 @@ function MobileAgenda({
       <AnimatePresence mode="wait" initial={false}>
         <motion.ul
           key={niche.id}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: reducedMotion ? 0.16 : 0.2, ease: LANDING_EASE }}
+          initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+          transition={{ duration: reducedMotion ? 0.16 : 0.22, ease: [0.22, 1, 0.36, 1] }}
           style={{ listStyle: "none", margin: 0, padding: "10px 12px", display: "flex", flexDirection: "column", gap: "8px" }}
         >
           {niche.appointments.slice(6).map(({ professional, time, client, service, status }) => {
@@ -1065,16 +1065,16 @@ export function HeroShowcase() {
         }
       `}</style>
 
-      {/* Seletor interativo de nicho acima do mockup com indicador deslizante layoutId */}
+      {/* Seletor interativo de nicho acima do mockup */}
       <motion.div
         role="tablist"
         aria-label="Escolha o segmento do seu negócio"
-        initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
+        initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{
-          duration: reducedMotion ? 0.18 : 0.38,
-          delay: reducedMotion ? 0 : 0.24,
-          ease: LANDING_EASE,
+          duration: reducedMotion ? 0.18 : 0.5,
+          delay: reducedMotion ? 0 : 0.3,
+          ease: [0.22, 1, 0.36, 1],
         }}
         style={{
           display: "flex",

@@ -57,12 +57,12 @@ export function HeroSection() {
         <div className="mx-auto max-w-3xl text-center">
           {/* H1 original com Poppins font-medium e Instrument Serif itálico em "no piloto automático." */}
           <motion.h1
-            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 14 }}
+            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{
-              duration: reducedMotion ? 0.2 : 0.44,
-              delay: 0.04,
-              ease: LANDING_EASE,
+              duration: reducedMotion ? 0.2 : 0.5,
+              delay: reducedMotion ? 0 : 0.05,
+              ease: [0.22, 1, 0.36, 1],
             }}
             className={`${poppins.className} lp-hero-title mx-auto mt-0 max-w-3xl text-4xl font-medium leading-[1.16] tracking-normal text-[#121215] text-balance sm:text-5xl`}
             style={{ color: "#121215", textShadow: "none" }}
@@ -86,12 +86,12 @@ export function HeroSection() {
 
           {/* Subtítulo curto */}
           <motion.p
-            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
+            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{
-              duration: reducedMotion ? 0.2 : 0.4,
-              delay: reducedMotion ? 0 : 0.1,
-              ease: LANDING_EASE,
+              duration: reducedMotion ? 0.2 : 0.5,
+              delay: reducedMotion ? 0 : 0.14,
+              ease: [0.22, 1, 0.36, 1],
             }}
             className="mx-auto mt-3 max-w-2xl text-pretty text-[15px] leading-relaxed sm:text-[16.5px]"
             style={{ color: "#4A4A57" }}
@@ -101,12 +101,12 @@ export function HeroSection() {
 
           {/* Os 2 botões originais: gradiente roxo-para-laranja + escuro #121215 */}
           <motion.div
-            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
+            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{
-              duration: reducedMotion ? 0.2 : 0.38,
-              delay: reducedMotion ? 0 : 0.16,
-              ease: LANDING_EASE,
+              duration: reducedMotion ? 0.2 : 0.5,
+              delay: reducedMotion ? 0 : 0.22,
+              ease: [0.22, 1, 0.36, 1],
             }}
             className="mt-5 flex flex-col items-center justify-center gap-3 sm:flex-row"
           >
@@ -148,12 +148,12 @@ export function HeroSection() {
 
           {/* Nota discreta */}
           <motion.p
-            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
+            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{
-              duration: reducedMotion ? 0.2 : 0.34,
-              delay: reducedMotion ? 0 : 0.21,
-              ease: LANDING_EASE,
+              duration: reducedMotion ? 0.2 : 0.45,
+              delay: reducedMotion ? 0 : 0.27,
+              ease: [0.22, 1, 0.36, 1],
             }}
             className="mt-2.5 text-[12.5px]"
             style={{ color: "#6D6D7A" }}

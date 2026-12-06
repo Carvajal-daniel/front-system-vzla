@@ -96,8 +96,8 @@ export function LandingNavbar() {
         initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{
-          duration: reducedMotion ? 0.18 : 0.36,
-          ease: LANDING_EASE,
+          duration: reducedMotion ? 0.18 : 0.45,
+          ease: MENU_EASE,
         }}
         className="sticky top-0 z-50 border-b backdrop-blur-md"
         style={{
@@ -191,53 +191,72 @@ export function LandingNavbar() {
               ))}
             </ul>
 
-            {/* Direita desktop: Entrar e Testar grátis com presença equilibrada */}
+            {/* Direita desktop: Entrar e Testar grátis com feedback tátil Framer Motion */}
             <div className="hidden items-center gap-2 md:flex">
-              <Link
-                href={LANDING_NAV.loginHref}
-                className="lp-nav-tactile inline-flex cursor-pointer items-center justify-center rounded-full text-zinc-700 hover:bg-zinc-100 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
-                style={{
-                  fontSize: "14.5px",
-                  fontWeight: 600,
-                  padding: "8px 16px",
-                }}
+              <motion.div
+                whileHover={reducedMotion ? undefined : { scale: 1.03 }}
+                whileTap={reducedMotion ? undefined : { scale: 0.97 }}
+                transition={{ duration: 0.16, ease: MENU_EASE }}
               >
-                {LANDING_NAV.loginLabel}
-              </Link>
-              <Link
-                href={LANDING_NAV.ctaHref}
-                className="lp-nav-tactile inline-flex cursor-pointer items-center justify-center bg-[#121215] text-white hover:bg-zinc-800 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
-                style={{
-                  backgroundColor: "#121215",
-                  color: "#FFFFFF",
-                  fontSize: "14px",
-                  fontWeight: 600,
-                  padding: "10px 22px",
-                  borderRadius: "9999px",
-                  lineHeight: 1.2,
-                }}
+                <Link
+                  href={LANDING_NAV.loginHref}
+                  className="inline-flex cursor-pointer items-center justify-center rounded-full text-zinc-700 transition-colors hover:bg-zinc-100 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
+                  style={{
+                    fontSize: "14.5px",
+                    fontWeight: 600,
+                    padding: "8px 16px",
+                  }}
+                >
+                  {LANDING_NAV.loginLabel}
+                </Link>
+              </motion.div>
+              <motion.div
+                whileHover={reducedMotion ? undefined : { scale: 1.03 }}
+                whileTap={reducedMotion ? undefined : { scale: 0.97 }}
+                transition={{ duration: 0.16, ease: MENU_EASE }}
               >
-                {LANDING_NAV.ctaLabel}
-              </Link>
+                <Link
+                  href={LANDING_NAV.ctaHref}
+                  className="inline-flex cursor-pointer items-center justify-center bg-[#121215] text-white transition-colors hover:bg-zinc-800 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
+                  style={{
+                    backgroundColor: "#121215",
+                    color: "#FFFFFF",
+                    fontSize: "14px",
+                    fontWeight: 600,
+                    padding: "10px 22px",
+                    borderRadius: "9999px",
+                    lineHeight: 1.2,
+                  }}
+                >
+                  {LANDING_NAV.ctaLabel}
+                </Link>
+              </motion.div>
             </div>
 
             {/* Mobile: CTA em destaque + botão hambúrguer/fechar com morph suave */}
             <div className="flex shrink-0 items-center gap-2 lg:hidden">
-              <Link
-                href={LANDING_NAV.ctaHref}
-                className="lp-nav-tactile inline-flex cursor-pointer items-center justify-center bg-[#121215] text-white hover:bg-zinc-800 md:hidden outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
-                style={{
-                  backgroundColor: "#121215",
-                  color: "#FFFFFF",
-                  fontSize: "14px",
-                  fontWeight: 600,
-                  padding: "10px 22px",
-                  borderRadius: "9999px",
-                  lineHeight: 1.2,
-                }}
+              <motion.div
+                className="md:hidden"
+                whileHover={reducedMotion ? undefined : { scale: 1.03 }}
+                whileTap={reducedMotion ? undefined : { scale: 0.97 }}
+                transition={{ duration: 0.16, ease: MENU_EASE }}
               >
-                {LANDING_NAV.ctaLabel}
-              </Link>
+                <Link
+                  href={LANDING_NAV.ctaHref}
+                  className="inline-flex cursor-pointer items-center justify-center bg-[#121215] text-white transition-colors hover:bg-zinc-800 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-600"
+                  style={{
+                    backgroundColor: "#121215",
+                    color: "#FFFFFF",
+                    fontSize: "14px",
+                    fontWeight: 600,
+                    padding: "10px 22px",
+                    borderRadius: "9999px",
+                    lineHeight: 1.2,
+                  }}
+                >
+                  {LANDING_NAV.ctaLabel}
+                </Link>
+              </motion.div>
               <motion.button
                 type="button"
                 aria-expanded={mobileOpen}
