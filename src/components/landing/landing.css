@@ -1,0 +1,612 @@
+/* ============================================================================
+ * Landing Page — NomeGo by iLevenGo (100% isolado de app/globals.css)
+ * Ritmo editorial limpo, fundos full-width distintos e motion Emil Kowalski.
+ * ========================================================================== */
+
+html:has(.lp-root) {
+  scroll-behavior: smooth;
+}
+
+.lp-root {
+  --lp-white: #ffffff;
+  --lp-hero-bg: #f6f4ff;
+  --lp-lavender-bg: #f2effd;
+  --lp-peach-bg: #fdf6ee;
+  --lp-faq-bg: #f4f4f6;
+  --lp-chat-card: #f3f0ff;
+
+  --lp-dark: #121215;
+  --lp-dark-soft: #1d1d23;
+  --lp-ink: #121215;
+  --lp-text: #4a4a57;
+  --lp-muted: #6d6d7a;
+  --lp-border: #e6e3f0;
+
+  --lp-violet: #7c3aed;
+  --lp-violet-hover: #6d28d9;
+  --lp-pink: #ec4899;
+  --lp-orange: #f97316;
+  --lp-orange-hover: #ea580c;
+  --lp-emerald: #10b981;
+  --lp-amber: #f59e0b;
+
+  --lp-wa-header: #075e54;
+  --lp-wa-accent: #15803d;
+  --lp-wa-bubble: #dcfce7;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+
+  background-color: var(--lp-white);
+  color: var(--lp-ink);
+  font-size: 16px;
+  line-height: 1.6;
+  overflow-x: clip;
+}
+
+.lp-root ::selection {
+  background-color: #ede9fe;
+  color: #121215;
+}
+
+.lp-h2 {
+  font-weight: 500;
+  font-size: clamp(1.875rem, 3vw, 2.5rem);
+  line-height: 1.18;
+  letter-spacing: -0.015em;
+  color: var(--lp-ink);
+}
+
+.lp-h2-light {
+  font-weight: 500;
+  font-size: clamp(1.875rem, 3vw, 2.5rem);
+  line-height: 1.18;
+  letter-spacing: -0.015em;
+  color: #ffffff;
+}
+
+.lp-h3 {
+  font-weight: 500;
+  font-size: clamp(1.0625rem, 1.4vw, 1.25rem);
+  line-height: 1.28;
+  letter-spacing: -0.005em;
+  color: var(--lp-ink);
+}
+
+.lp-section {
+  scroll-margin-top: 76px;
+}
+
+.lp-container {
+  width: 100%;
+  max-width: 1140px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 20px;
+  padding-right: 20px;
+}
+
+@media (min-width: 640px) {
+  .lp-container {
+    padding-left: 28px;
+    padding-right: 28px;
+  }
+}
+
+/* Hero com fundo lilás-gelo suave #F6F4FF e aura radial pastel */
+.lp-hero-surface {
+  position: relative;
+  width: 100%;
+  background-color: var(--lp-hero-bg);
+  background-image:
+    radial-gradient(
+      580px circle at 22% 16%,
+      rgba(124, 58, 237, 0.12),
+      transparent 64%
+    ),
+    radial-gradient(
+      620px circle at 78% 20%,
+      rgba(249, 115, 22, 0.1),
+      transparent 64%
+    ),
+    radial-gradient(
+      700px circle at 50% 78%,
+      rgba(236, 72, 153, 0.08),
+      transparent 66%
+    );
+}
+
+.lp-hero-showcase {
+  position: relative;
+  isolation: isolate;
+  padding: 0 0 2.5rem;
+  background: radial-gradient(ellipse at 50% 54%, #d9c0fc 0%, transparent 69%);
+}
+
+.lp-hero-phone {
+  position: relative;
+  z-index: 1;
+  width: min(55%, 12rem);
+  height: 19rem;
+  margin-inline-start: max(1.625rem, calc(50% - 8rem));
+}
+
+.lp-hero-phone-chat {
+  background-image: radial-gradient(#86785f30 0.75px, transparent 0.75px);
+  background-size: 9px 9px;
+}
+
+.lp-hero-message,
+.lp-hero-audio {
+  position: absolute;
+}
+
+.lp-hero-message {
+  left: 38%;
+  top: 27%;
+  width: min(calc(100% + 0.75rem), 13rem);
+}
+
+.lp-hero-message + .lp-hero-message {
+  top: 64%;
+}
+
+.lp-hero-audio {
+  left: -1.375rem;
+  top: 46%;
+  width: min(100%, 12rem);
+}
+
+.lp-hero-arrow {
+  display: none;
+}
+
+.lp-hero-dashboard {
+  margin-top: 2rem;
+}
+
+.lp-hero-dashboard-panels {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.lp-hero-status {
+  position: absolute;
+  right: 0;
+  z-index: 2;
+}
+
+.lp-hero-booking {
+  top: 19.25rem;
+}
+
+.lp-hero-vip {
+  bottom: 0.5rem;
+}
+
+/* A faixa de métricas já é montada pela página, logo depois do Hero. */
+.lp-root .lp-hero-surface + section[aria-label="Métricas principais"] {
+  padding-block: 0;
+  background-color: transparent !important; /* Sobrescreve o fundo inline da seção. */
+}
+
+.lp-root .lp-hero-surface + section[aria-label="Métricas principais"] > .lp-container > div {
+  padding: 1.5rem 0.625rem;
+  border-radius: 1rem;
+  background-color: var(--lp-dark);
+}
+
+@media (min-width: 540px) {
+  .lp-hero-dashboard-panels {
+    grid-template-columns: minmax(0, 1fr) minmax(7.5rem, 0.66fr);
+  }
+}
+
+@media (min-width: 768px) {
+  .lp-hero-showcase {
+    min-height: 25.75rem;
+    padding: 2rem 6% 3.25rem 32%;
+  }
+
+  .lp-hero-phone {
+    position: absolute;
+    top: 3.5rem;
+    bottom: 0.75rem;
+    left: 11%;
+    width: 24%;
+    height: auto;
+    margin: 0;
+  }
+
+  .lp-hero-arrow {
+    position: absolute;
+    top: 50%;
+    left: 100%;
+    display: block;
+    width: clamp(2.75rem, 7vw, 5.5rem);
+    color: #8055c4;
+    transform: translateY(-50%);
+  }
+
+  .lp-hero-dashboard {
+    margin-top: 0;
+  }
+
+  .lp-hero-booking {
+    top: 0;
+    right: 2%;
+  }
+
+  .lp-hero-vip {
+    right: 2%;
+    bottom: 2.125rem;
+  }
+
+  .lp-root .lp-hero-surface + section[aria-label="Métricas principais"] > .lp-container > div {
+    padding-block: 2rem;
+  }
+}
+
+/* Botão Principal do Hero: pílula com gradiente vibrante */
+.lp-btn-gradient {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 24px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #7c3aed 0%, #ec4899 55%, #f97316 100%);
+  color: #ffffff;
+  font-weight: 500;
+  font-size: 15px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  box-shadow: 0 10px 24px rgba(124, 58, 237, 0.22);
+  transition:
+    transform 150ms var(--ease-out),
+    filter 180ms ease,
+    box-shadow 180ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lp-btn-gradient:hover {
+    filter: brightness(1.04);
+    box-shadow: 0 14px 30px rgba(236, 72, 153, 0.28);
+  }
+}
+
+.lp-btn-gradient:active {
+  transform: scale(0.97);
+}
+
+/* Navbar e Botões Secundários: pílula escura #121215 com texto branco */
+.lp-btn-dark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 22px;
+  border-radius: 9999px;
+  background-color: var(--lp-dark);
+  color: #ffffff;
+  font-weight: 500;
+  font-size: 15px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition:
+    transform 150ms var(--ease-out),
+    background-color 150ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lp-btn-dark:hover {
+    background-color: #24242c;
+  }
+}
+
+.lp-btn-dark:active {
+  transform: scale(0.97);
+}
+
+.lp-hero-title {
+  text-shadow: none;
+  -webkit-text-stroke: 0;
+}
+
+.lp-btn-gradient:focus,
+.lp-btn-gradient:focus-visible,
+.lp-btn-dark:focus,
+.lp-btn-dark:focus-visible {
+  outline: none;
+}
+
+/* Botões específicos dos Planos */
+.lp-btn-plan-essencial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 22px;
+  border-radius: 9999px;
+  background-color: #f4f4f5;
+  color: #121215;
+  font-weight: 500;
+  font-size: 14.5px;
+  cursor: pointer;
+  border: 1px solid #e4e4e7;
+  transition:
+    transform 150ms var(--ease-out),
+    background-color 150ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lp-btn-plan-essencial:hover {
+    background-color: #e4e4e7;
+  }
+}
+
+.lp-btn-plan-essencial:active {
+  transform: scale(0.97);
+}
+
+.lp-btn-plan-pro {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 22px;
+  border-radius: 9999px;
+  background-color: #7c3aed;
+  color: #ffffff;
+  font-weight: 500;
+  font-size: 14.5px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  box-shadow: 0 8px 20px rgba(124, 58, 237, 0.24);
+  transition:
+    transform 150ms var(--ease-out),
+    background-color 150ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lp-btn-plan-pro:hover {
+    background-color: #6d28d9;
+  }
+}
+
+.lp-btn-plan-pro:active {
+  transform: scale(0.97);
+}
+
+.lp-btn-plan-scale {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 22px;
+  border-radius: 9999px;
+  background-color: #f97316;
+  color: #ffffff;
+  font-weight: 500;
+  font-size: 14.5px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  box-shadow: 0 8px 20px rgba(249, 115, 22, 0.22);
+  transition:
+    transform 150ms var(--ease-out),
+    background-color 150ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lp-btn-plan-scale:hover {
+    background-color: #ea580c;
+  }
+}
+
+.lp-btn-plan-scale:active {
+  transform: scale(0.97);
+}
+
+/* Cards limpos (usados apenas em Recursos e Planos) */
+.lp-card {
+  background-color: var(--lp-white);
+  border: 1px solid var(--lp-border);
+  border-radius: 16px;
+  transition:
+    transform 200ms var(--ease-out),
+    border-color 200ms ease,
+    box-shadow 200ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .lp-card:hover {
+    transform: translateY(-3px);
+    border-color: #d6cff2;
+    box-shadow: 0 14px 32px rgba(18, 18, 21, 0.06);
+  }
+}
+
+/* Bento 8 cards (Recursos) */
+.lp-bento-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 18px;
+}
+
+@media (min-width: 900px) {
+  .lp-bento-grid {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .lp-bento-wide {
+    grid-column: span 7 / span 7;
+  }
+
+  .lp-bento-narrow {
+    grid-column: span 5 / span 5;
+  }
+}
+
+.lp-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+}
+
+@media (min-width: 768px) {
+  .lp-grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.lp-grid-3 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+}
+
+@media (min-width: 1024px) {
+  .lp-grid-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
+  }
+}
+
+.lp-two-col-owner {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 40px;
+  align-items: center;
+}
+
+@media (min-width: 960px) {
+  .lp-two-col-owner {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 64px;
+  }
+}
+
+.lp-two-col-steps {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 40px;
+  align-items: start;
+}
+
+@media (min-width: 960px) {
+  .lp-two-col-steps {
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    gap: 64px;
+  }
+}
+
+.lp-showcase-split {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 28px;
+  align-items: center;
+}
+
+@media (min-width: 900px) {
+  .lp-showcase-split {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 36px;
+  }
+}
+
+.lp-footer-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 40px;
+}
+
+@media (min-width: 900px) {
+  .lp-footer-grid {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.35fr);
+    gap: 48px;
+  }
+}
+
+.lp-footer-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px;
+}
+
+@media (min-width: 640px) {
+  .lp-footer-cols {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Marquee contínuo de segmentos com pausa suave no hover */
+@keyframes lp-marquee-scroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.lp-marquee-viewport {
+  overflow: hidden;
+  width: 100%;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000000 8%,
+    #000000 92%,
+    transparent
+  );
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000000 8%,
+    #000000 92%,
+    transparent
+  );
+}
+
+.lp-marquee-track {
+  display: flex;
+  width: max-content;
+  gap: 28px;
+  animation: lp-marquee-scroll 34s linear infinite;
+  will-change: transform;
+}
+
+.lp-marquee-viewport:hover .lp-marquee-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:has(.lp-root) {
+    scroll-behavior: auto;
+  }
+
+  .lp-marquee-track {
+    animation: none;
+    flex-wrap: wrap;
+    width: 100%;
+    justify-content: center;
+  }
+
+  .lp-card:hover {
+    transform: none;
+  }
+}
+
+/* Marca gigante no rodapé escuro #121215 */
+.lp-footer-wordmark {
+  font-weight: 600;
+  font-size: clamp(3.8rem, 16vw, 11.5rem);
+  line-height: 0.84;
+  letter-spacing: -0.03em;
+  color: rgba(255, 255, 255, 0.08);
+  margin-bottom: -0.16em;
+}
