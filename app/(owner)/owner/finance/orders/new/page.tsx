@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -313,7 +313,6 @@ export default function NewOrderPage() {
   const [services, setServices] = useState<Service[]>([]);
   const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
   const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
-  const [, setLoadingCatalog] = useState(true);
 
   // Modo da comanda: vinculada a cliente ou venda avulsa / produto da empresa
   const [saleMode, setSaleMode] = useState<"CLIENT" | "WALK_IN">("CLIENT");
@@ -373,7 +372,7 @@ export default function NewOrderPage() {
   }, [currency]);
 
   // Limpa qualquer rascunho residual em storage e reinicia o formulário 100% zerado
-  const resetOrderForm = () => {
+  const resetOrderForm = useCallback(() => {
     try {
       for (const storage of [window.localStorage, window.sessionStorage]) {
         for (const key of Object.keys(storage)) {
@@ -406,12 +405,11 @@ export default function NewOrderPage() {
     setSelectedPaymentMethod(countryCode === "BR" ? "PIX" : "CASH");
     setPaymentAmountInput("");
     requestKeyRef.current = crypto.randomUUID();
-  };
+  }, [countryCode]);
 
   // Carrega Catálogo e Pré-preenche se vier de um agendamento
   useEffect(() => {
     let active = true;
-    setLoadingCatalog(true);
 
     const applyAppointmentToOrder = (
       app: Partial<Appointment>,
@@ -589,15 +587,12 @@ export default function NewOrderPage() {
             collabsList,
           );
         }
-      })
-      .finally(() => {
-        if (active) setLoadingCatalog(false);
       });
 
     return () => {
       active = false;
     };
-  }, [appointmentId, editingOrderId]);
+  }, [appointmentId, editingOrderId, isEs, resetOrderForm, router]);
 
   const safeServices = Array.isArray(services) ? services : [];
   const safeCollaborators = Array.isArray(collaborators) ? collaborators : [];
@@ -1391,6 +1386,9 @@ export default function NewOrderPage() {
                 <tbody className="divide-y divide-border-subtle/50">
                   {items.map((item, idx) => {
                     const isCompanySale = item.type === "PRODUCT" && !item.collaboratorId;
+                    const selectedProduct = item.type === "PRODUCT"
+                      ? safeInventoryItems.find((product) => product.id === item.itemId)
+                      : undefined;
                     return (
                       <tr key={item.id} className="hover:bg-canvas/30 transition-colors">
                         <td className="py-2.5 px-3 whitespace-nowrap">
@@ -1473,11 +1471,17 @@ export default function NewOrderPage() {
                               {safeInventoryItems.map((p) => (
                                 <option key={p.id} value={p.id}>
                                   {p.name} ({p.currentStock} {copy.inStockSuffix})
+                                  {p.description ? ` · ${p.description.length > 72 ? p.description.slice(0, 72) + "…" : p.description}` : ""}
                                 </option>
                               ))}
                             </select>
                           ) : (
                             <span className="font-semibold text-ink">{item.name}</span>
+                          )}
+                          {selectedProduct?.description && (
+                            <p className="mt-1 max-w-64 whitespace-pre-line break-words text-xs text-ink-secondary">
+                              {selectedProduct.description}
+                            </p>
                           )}
                         </td>
 

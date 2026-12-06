@@ -57,6 +57,8 @@ export interface StockPurchaseSummary {
     quantity: number;
     category: "RESALE_PRODUCT" | "INTERNAL_SUPPLY";
     unit: string;
+    previewText?: string;
+    priceText?: string;
   }>;
   amountCents: number;
   currency: "BRL" | "USD" | "VES";

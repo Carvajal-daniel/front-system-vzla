@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { StatusBadge, StatusDot } from "@/components/ui/status-badge";
 import { ApiError } from "@/lib/api-client";
@@ -33,6 +34,11 @@ const KNOWN_COUNTRY_CODES: readonly PhoneCountryCode[] = [
   "+34",
   "+351",
 ];
+
+type OwnerSummaryTime = "dailyBriefingTime" | "nightlySummaryTime";
+type OwnerPreferences = Partial<Pick<OwnerWhatsAppPhoneDTO,
+  OwnerSummaryTime | "dailyBriefingEnabled" | "nightlySummaryEnabled" | "realtimeAlertsEnabled"
+>>;
 
 function parseInitialPhone(rawPhone?: string | null): {
   country: PhoneCountryCode;
@@ -67,7 +73,8 @@ export function OwnerWhatsappProactiveCard({
   const [countryCode, setCountryCode] = useState<PhoneCountryCode>(
     initialParsed.country,
   );
-  const [phoneDigits, setPhoneDigits] = useState(initialParsed.digits);
+  // Inicia vazio para não preencher com o telefone do dono enquanto carregamos a lista de gestores.
+  const [phoneDigits, setPhoneDigits] = useState("");
   const [label, setLabel] = useState("");
   const [requestingCode, setRequestingCode] = useState(false);
 
@@ -75,6 +82,7 @@ export function OwnerWhatsappProactiveCard({
   const [codeInputs, setCodeInputs] = useState<Record<string, string>>({});
   const [verifyingCode, setVerifyingCode] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [draftTimes, setDraftTimes] = useState<Record<string, string>>({});
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
 
   const loadList = useCallback(async (signal?: AbortSignal) => {
@@ -95,6 +103,15 @@ export function OwnerWhatsappProactiveCard({
       .then((res) => {
         if (!controller.signal.aborted) {
           setOwnerPhones(res.ownerPhones);
+          // Só sugere o telefone padrão quando não há gestor cadastrado/verificado na lista acima.
+          const hasRegisteredManager = res.ownerPhones.length > 0;
+          if (!hasRegisteredManager) {
+            const parsed = parseInitialPhone(defaultPhone);
+            setCountryCode(parsed.country);
+            setPhoneDigits((current) => current || parsed.digits);
+          } else {
+            setPhoneDigits("");
+          }
         }
       })
       .catch(() => undefined)
@@ -104,7 +121,7 @@ export function OwnerWhatsappProactiveCard({
         }
       });
     return () => controller.abort();
-  }, []);
+  }, [defaultPhone]);
 
   async function handleRequestCode(e: React.FormEvent) {
     e.preventDefault();
@@ -159,6 +176,8 @@ export function OwnerWhatsappProactiveCard({
       toast.success(copy.verifiedToast);
       setVerifyingPhone(null);
       setCodeInputs((prev) => ({ ...prev, [phone]: "" }));
+      setPhoneDigits("");
+      setLabel("");
       await loadList();
     } catch (error) {
       toast.error(
@@ -169,31 +188,19 @@ export function OwnerWhatsappProactiveCard({
     }
   }
 
-  async function handleTogglePref(
-    item: OwnerWhatsAppPhoneDTO,
-    field:
-      | "dailyBriefingEnabled"
-      | "nightlySummaryEnabled"
-      | "realtimeAlertsEnabled",
-    value: boolean,
-  ) {
+  async function savePreferences(item: OwnerWhatsAppPhoneDTO, changes: OwnerPreferences) {
     if (updatingId) return;
     setUpdatingId(item.id);
-    setOwnerPhones((prev) =>
-      prev.map((row) => (row.id === item.id ? { ...row, [field]: value } : row)),
-    );
     try {
-      await ownerWhatsappApi.updatePreferences({
+      const { ownerPhone } = await ownerWhatsappApi.updatePreferences({
         id: item.id,
-        [field]: value,
+        ...changes,
       });
+      if (ownerPhone) {
+        setOwnerPhones((prev) => prev.map((row) => row.id === item.id ? ownerPhone : row));
+      }
       toast.success(copy.updatedToast);
     } catch (error) {
-      setOwnerPhones((prev) =>
-        prev.map((row) =>
-          row.id === item.id ? { ...row, [field]: !value } : row,
-        ),
-      );
       toast.error(
         error instanceof ApiError
           ? error.message
@@ -411,12 +418,16 @@ export function OwnerWhatsappProactiveCard({
                           title: copy.dailyBriefingTitle,
                           desc: copy.dailyBriefingDesc,
                           checked: item.dailyBriefingEnabled,
+                          timeField: "dailyBriefingTime",
+                          defaultTime: "08:00",
                         },
                         {
                           key: "nightlySummaryEnabled",
                           title: copy.nightlySummaryTitle,
                           desc: copy.nightlySummaryDesc,
                           checked: item.nightlySummaryEnabled,
+                          timeField: "nightlySummaryTime",
+                          defaultTime: "20:30",
                         },
                         {
                           key: "realtimeAlertsEnabled",
@@ -425,11 +436,16 @@ export function OwnerWhatsappProactiveCard({
                           checked: item.realtimeAlertsEnabled,
                         },
                       ] as const
-                    ).map((pref) => (
-                      <label
+                    ).map((pref) => {
+                      const schedule = "timeField" in pref ? pref : null;
+                      const timeKey = schedule ? `${item.id}:${schedule.timeField}` : "";
+                      const savedTime = schedule ? item[schedule.timeField] ?? schedule.defaultTime : "";
+                      const draftTime = draftTimes[timeKey] ?? savedTime;
+                      return <div
                         key={pref.key}
-                        className="flex cursor-pointer items-start justify-between gap-3 rounded-xl border border-border-subtle bg-surface p-3"
+                        className="space-y-2.5 rounded-xl border border-border-subtle bg-surface p-3"
                       >
+                        <label className="flex cursor-pointer items-start justify-between gap-3">
                         <div className="min-w-0 space-y-0.5">
                           <span className="block text-xs font-semibold text-ink">
                             {pref.title}
@@ -444,20 +460,37 @@ export function OwnerWhatsappProactiveCard({
                             role="switch"
                             aria-checked={pref.checked}
                             className="peer sr-only"
-                            disabled={updatingId === item.id}
+                            disabled={updatingId !== null}
                             checked={pref.checked}
                             onChange={(e) =>
-                              void handleTogglePref(
-                                item,
-                                pref.key,
-                                e.target.checked,
-                              )
+                              void savePreferences(item, { [pref.key]: e.target.checked })
                             }
                           />
-                          <span className="h-6 w-11 rounded-full bg-border-strong transition-colors peer-checked:bg-accent after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-surface after:transition-transform peer-checked:after:translate-x-5" />
+                          <span className="h-6 w-11 rounded-full bg-border-strong transition-colors peer-checked:bg-accent peer-focus-visible:ring-2 peer-focus-visible:ring-accent after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-surface after:transition-transform peer-checked:after:translate-x-5" />
                         </span>
-                      </label>
-                    ))}
+                        </label>
+                        {schedule && (
+                          <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
+                            event.preventDefault();
+                            if (draftTime && draftTime !== savedTime) {
+                              void savePreferences(item, { [schedule.timeField]: draftTime });
+                            }
+                          }}>
+                            <label className="grid gap-1 text-xs text-ink-muted">
+                              {locale === "es" ? "Hora local del negocio" : "Horário local da empresa"}
+                              <Input type="time" required value={draftTime}
+                                aria-label={`${pref.title} · ${locale === "es" ? "Hora" : "Horário"}`}
+                                disabled={updatingId !== null}
+                                onChange={(event) => setDraftTimes((previous) => ({ ...previous, [timeKey]: event.target.value }))} />
+                            </label>
+                            <Button type="submit" size="sm" variant="outline"
+                              disabled={updatingId !== null || !draftTime || draftTime === savedTime}>
+                              {locale === "es" ? "Guardar" : "Salvar"}
+                            </Button>
+                          </form>
+                        )}
+                      </div>;
+                    })}
                   </div>
                 )}
               </div>

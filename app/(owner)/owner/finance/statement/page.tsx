@@ -4,28 +4,27 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowDownLeft,
   ArrowUpRight,
-  Calendar,
-  CreditCard,
   DollarSign,
   Download,
   History,
   Loader2,
+  Pencil,
   RefreshCw,
-  Search,
+  Trash2,
   Wallet,
   ExternalLink,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { apiRequest } from "@/lib/api-client";
+import { ApiError, apiRequest } from "@/lib/api-client";
 import { formatDateTimeInTimezone, formatPriceFromCents } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { useSession } from "@/components/ui/auth-guard";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { SensitiveValue } from "@/components/ui/sensitive-value";
+import { FinanceExpenseEditDialog } from "@/app/(owner)/_components/finance-expense-edit-dialog";
 import type { FinanceExpense, PaymentMethod } from "@/lib/types/finance";
-
-const dayInMs = 86_400_000;
 
 function formatIsoInTimezone(date: Date, timezone: string): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -94,11 +93,12 @@ interface CashMovement {
   occurredAt: string;
   paymentMethod?: PaymentMethod | null;
   category?: string;
+  expense?: FinanceExpense;
 }
 
 export default function FinancialStatementPage() {
   const { session } = useSession();
-  const { locale, t } = useLocale();
+  const { locale } = useLocale();
   const timezone = session.company.timezone;
   const currency = session.company.currency ?? "BRL";
 
@@ -117,6 +117,9 @@ export default function FinancialStatementPage() {
   const [totalDiscountsCents, setTotalDiscountsCents] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [selectedMovement, setSelectedMovement] = useState<CashMovement | null>(null);
+  const [editingExpense, setEditingExpense] = useState<FinanceExpense | null>(null);
+  const [pendingDeleteExpense, setPendingDeleteExpense] = useState<FinanceExpense | null>(null);
+  const [deletingExpense, setDeletingExpense] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -182,6 +185,7 @@ export default function FinancialStatementPage() {
           occurredAt: exp.paidAt || `${exp.dueDate}T12:00:00.000Z`,
           paymentMethod: exp.paymentMethod,
           category: exp.category,
+          expense: exp,
         });
       }
 
@@ -196,7 +200,10 @@ export default function FinancialStatementPage() {
   }, [fromDate, toDate]);
 
   useEffect(() => {
-    void loadData();
+    const timer = window.setTimeout(() => {
+      void loadData();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [loadData]);
 
   // Filtra por categoria
@@ -224,6 +231,29 @@ export default function FinancialStatementPage() {
 
     return { incomeCents, outflowCents, discountCents, netPeriodCents };
   }, [movements, totalDiscountsCents]);
+
+  // Excluir / estornar despesa lançada por engano e recalcular os KPIs do período imediatamente.
+  const confirmDeleteExpense = async () => {
+    if (!pendingDeleteExpense) return;
+    setDeletingExpense(true);
+    try {
+      await apiRequest(`/finance/expenses/${pendingDeleteExpense.id}`, { method: "DELETE" });
+      toast.success("Despesa excluída/estornada com sucesso!");
+      setPendingDeleteExpense(null);
+      setSelectedMovement(null);
+      void loadData();
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "FINANCE_EXPENSE_INVENTORY_LINKED") {
+        toast.error(
+          "Esta despesa pertence a uma movimentação manual de estoque e deve ser ajustada no módulo de Estoque.",
+        );
+      } else {
+        toast.error("Não foi possível excluir a despesa.");
+      }
+    } finally {
+      setDeletingExpense(false);
+    }
+  };
 
   // Exportação CSV
   const handleExportCsv = () => {
@@ -421,6 +451,7 @@ export default function FinancialStatementPage() {
                   <th className="py-3 px-4">Descrição</th>
                   <th className="py-3 px-4">Meio de Pagamento</th>
                   <th className="py-3 px-4 text-right">Valor</th>
+                  <th className="py-3 px-4 text-right">Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border-subtle/50">
@@ -470,6 +501,48 @@ export default function FinancialStatementPage() {
                           </SensitiveValue>
                         </span>
                       </td>
+
+                      <td
+                        className="py-3 px-4 text-right whitespace-nowrap"
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        {m.expense ? (
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setEditingExpense(m.expense!)}
+                              className="rounded-lg border border-border-subtle bg-surface p-1.5 text-ink-secondary hover:text-accent hover:border-accent/40 transition-colors cursor-pointer"
+                              title="Editar despesa"
+                              aria-label={`Editar despesa ${m.description}`}
+                            >
+                              <Pencil size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (m.expense?.externalSourceType === "INVENTORY_MOVEMENT") {
+                                  toast.warning(
+                                    "Despesa vinculada a movimentação manual de estoque. Ajuste pelo módulo de Estoque.",
+                                  );
+                                  return;
+                                }
+                                setPendingDeleteExpense(m.expense!);
+                              }}
+                              className="rounded-lg border border-border-subtle bg-surface p-1.5 text-ink-muted hover:text-rose-500 hover:border-rose-500/30 transition-colors cursor-pointer"
+                              title={
+                                m.expense.externalSourceType === "INVENTORY_MOVEMENT"
+                                  ? "Vinculada a movimentação manual de estoque"
+                                  : "Excluir / Estornar despesa"
+                              }
+                              aria-label={`Excluir despesa ${m.description}`}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-ink-muted">—</span>
+                        )}
+                      </td>
                     </tr>
                   );
                 })}
@@ -502,8 +575,65 @@ export default function FinancialStatementPage() {
             {selectedMovement.commissionInCents != null && <div><dt className="text-xs text-ink-muted">Comissão</dt><dd className="font-medium text-ink">{formatPriceFromCents(selectedMovement.commissionInCents, locale, currency)}</dd></div>}
           </dl>
           {selectedMovement.appointmentId && <a href={`/owner/finance?receiptId=${encodeURIComponent(selectedMovement.appointmentId)}`} className="mt-5 inline-flex min-h-10 items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-accent-ink hover:bg-accent-hover"><ExternalLink size={15} />Abrir comanda / recibo</a>}
+          {selectedMovement.expense && (
+            <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-border-subtle pt-4">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = selectedMovement.expense!;
+                  setSelectedMovement(null);
+                  setEditingExpense(target);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:border-accent transition-colors cursor-pointer"
+              >
+                <Pencil size={13} />
+                Editar despesa
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = selectedMovement.expense!;
+                  if (target.externalSourceType === "INVENTORY_MOVEMENT") {
+                    toast.warning(
+                      "Despesa vinculada a movimentação manual de estoque. Ajuste pelo módulo de Estoque.",
+                    );
+                    return;
+                  }
+                  setPendingDeleteExpense(target);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 transition-colors cursor-pointer"
+              >
+                <Trash2 size={13} />
+                Excluir / Estornar
+              </button>
+            </div>
+          )}
         </section>
       </div>}
+
+      <FinanceExpenseEditDialog
+        expense={editingExpense}
+        todayIso={todayIso}
+        onClose={() => setEditingExpense(null)}
+        onSaved={() => void loadData()}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteExpense)}
+        title="Excluir / Estornar despesa"
+        description={
+          pendingDeleteExpense
+            ? `Tem certeza que deseja excluir "${pendingDeleteExpense.description}"? Os totais e o saldo operacional líquido do período serão recalculados imediatamente.`
+            : "Tem certeza que deseja excluir esta despesa?"
+        }
+        confirmLabel="Excluir / Estornar"
+        variant="danger"
+        busy={deletingExpense}
+        onCancel={() => setPendingDeleteExpense(null)}
+        onConfirm={() => {
+          void confirmDeleteExpense();
+        }}
+      />
     </div>
   );
 }

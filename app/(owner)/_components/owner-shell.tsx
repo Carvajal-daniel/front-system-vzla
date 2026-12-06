@@ -44,6 +44,7 @@ import {
   X,
 } from "lucide-react";
 import { useLocale } from "@/lib/i18n/locale-context";
+import type { Dictionary } from "@/lib/i18n";
 import { getNavLabels } from "@/lib/nav-labels";
 import { applyDashboardTheme, useTheme } from "@/lib/theme-context";
 import { useSidebarCollapsed } from "@/lib/use-sidebar-collapsed";
@@ -53,6 +54,7 @@ import { CompanyAvatar } from "@/components/ui/company-avatar";
 import { NotificationsBell } from "@/components/ui/notifications-bell";
 import { PlanUsagePopover } from "@/components/ui/plan-usage-popover";
 import { FloatingAssistantButton } from "@/components/ui/floating-assistant-button";
+import { OwnerStockAlert } from "./owner-stock-alert";
 import { PageMotion } from "@/components/ui/page-motion";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
 import { gsap, MOTION, REDUCED_MOTION_QUERY, useGSAP } from "@/lib/motion";
@@ -189,7 +191,7 @@ function QuickCreateDropdown({
   label,
   variant = "default",
 }: {
-  product: any;
+  product: Dictionary["product"];
   compact?: boolean;
   align?: "left" | "right";
   label?: string;
@@ -349,7 +351,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
   useEffect(() => {
     document.body.classList.add("owner-font-scope", fontClassName);
     return () => document.body.classList.remove("owner-font-scope", fontClassName);
-  }, []);
+  }, [fontClassName]);
 
   useEffect(
     () => () => {
@@ -396,7 +398,10 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
   const navLabels = getNavLabels(locale);
   // Todos os grupos da sidebar iniciam recolhidos por padrão (expandem apenas por clique do usuário)
   const [activeGroup, setActiveGroup] = useState<string | null>(null);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileMenuPath, setMobileMenuPath] = useState<string | null>(null);
+  const mobileMenuOpen = mobileMenuPath === pathname;
+  if (mobileMenuPath !== null && !mobileMenuOpen) setMobileMenuPath(null);
+  const setMobileMenuOpen = (open: boolean) => setMobileMenuPath(open ? pathname : null);
   const [flyout, setFlyout] = useState<{ group: string; pathname: string } | null>(null);
   const [whatsappState, setWhatsappState] = useState<EvolutionConnectionStatus | null>(null);
   const [whatsappLoading, setWhatsappLoading] = useState(true);
@@ -522,10 +527,6 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
       );
     };
   }, []);
-
-  useEffect(() => {
-    setMobileMenuOpen(false);
-  }, [pathname]);
 
   type SidebarEntry =
     | {
@@ -759,7 +760,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
     }
     // Garante que Produtos e Estoque não permaneça ativo em sub-rotas como /categories, /suppliers ou /purchase-orders
     if (href === "/owner/inventory") {
-      return pathname === "/owner/inventory";
+      return pathname === "/owner/inventory" || pathname === "/owner/estoque";
     }
     // Mantém o item Equipe destacado nas rotas individuais /owner/collaborators/[id] e /owner/team/[id]
     if (href === "/owner/team") {
@@ -1586,6 +1587,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
       <Toaster theme={mode} richColors position="bottom-right" />
 
       <FloatingAssistantButton />
+      <OwnerStockAlert />
     </div>
   );
 }

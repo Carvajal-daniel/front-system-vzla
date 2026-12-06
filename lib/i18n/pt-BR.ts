@@ -594,6 +594,7 @@ export const ptBR: Dictionary = {
     sku: "Código interno / SKU (opcional)",
     stockQty: "Saldo em estoque",
     minStock: "Estoque mínimo",
+    alertMinimum: "Estoque mínimo para alerta",
     costPrice: "Custo unitário",
     salePrice: "Preço de venda",
     initialStock: "Estoque inicial",

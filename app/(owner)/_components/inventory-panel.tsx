@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { KpiCard, type KpiCardVariant } from "@/components/ui/kpi-card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { INVENTORY_CHANGED_EVENT } from "@/lib/api-client";
 import { getCurrencyFormatter, getTodayIsoDateInTimezone } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import {
@@ -141,6 +142,21 @@ export function InventoryPanel() {
   const money = (cents: number) => formatter.format(cents / 100);
   const formatDate = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeZone: "UTC" });
   const refresh = () => setRevision((n) => n + 1);
+
+  // Atualiza tabela, KPIs e movimentações automaticamente quando o estoque muda em outro canal (ex.: WhatsApp)
+  // ou quando o proprietário retorna à aba do painel.
+  useEffect(() => {
+    const onInventoryChanged = () => setRevision((n) => n + 1);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") setRevision((n) => n + 1);
+    };
+    window.addEventListener(INVENTORY_CHANGED_EVENT, onInventoryChanged);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener(INVENTORY_CHANGED_EVENT, onInventoryChanged);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, []);
 
   const visibleItems = (products?.items ?? []).filter((item) => {
     if (stockFilter === "low") return isLow(item);
@@ -320,6 +336,7 @@ export function InventoryPanel() {
                   return <tr key={item.id}>
                     <th scope="row" className="px-4 py-2 font-semibold">
                       {item.name}{item.sku && <span className="block font-normal text-ink-muted">{item.sku}</span>}
+                      {item.description && <p className="mt-1 max-w-64 whitespace-pre-line break-words font-normal text-ink-secondary">{item.description}</p>}
                     </th>
                     <td className="px-4 py-2 text-ink-secondary">{x.categories[item.category]}</td>
                     <td className="px-4 py-2 text-right whitespace-nowrap tabular-nums">
@@ -337,6 +354,7 @@ export function InventoryPanel() {
                         <div className="absolute right-0 z-30 mt-1 grid min-w-52 gap-1 rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg">
                           <button type="button" onClick={() => setOperation({ kind: "movement", mode: "adjust", item })} className="min-h-9 rounded-lg px-2 text-left text-sm hover:bg-muted">{x.adjustment}</button>
                           <button type="button" onClick={() => setOperation({ kind: "item", item })} className="min-h-9 rounded-lg px-2 text-left text-sm hover:bg-muted">{t.common.edit}</button>
+                          <button type="button" onClick={() => setOperation({ kind: "minimum", item })} className="min-h-9 rounded-lg px-2 text-left text-sm hover:bg-muted">{x.alertMinimum}</button>
                           <button type="button" onClick={() => { setHistoryItem(item); setMovementPage(1); setView("movements"); }} className="min-h-9 rounded-lg px-2 text-left text-sm hover:bg-muted">{x.inventoryHistory}</button>
                           <button type="button" onClick={() => setOperation({ kind: "archive", item })} className="min-h-9 rounded-lg px-2 text-left text-sm text-destructive hover:bg-destructive/10">{x.archiveItem}</button>
                         </div>
@@ -354,10 +372,20 @@ export function InventoryPanel() {
                 const low = isLow(item);
                 return <li key={item.id} className="space-y-2 p-4">
                   <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="break-words text-sm font-semibold">{item.name}</p>{item.sku && <p className="text-xs text-ink-muted">{item.sku}</p>}{(critical || low) && <span className={"mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs " + (critical ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground")}><TriangleAlert size={12} aria-hidden="true" />{critical ? x.criticalStock : x.lowStock}</span>}</div><p className="shrink-0 text-right text-sm font-semibold tabular-nums">{number.format(item.currentStock)} {item.unit}<span className="block text-xs font-normal text-ink-muted">mín. {number.format(item.minStock)}</span></p></div>
+                  {item.description && <p className="whitespace-pre-line break-words text-xs text-ink-secondary">{item.description}</p>}
                   <div className="flex items-center justify-between gap-2"><p className="text-xs text-ink-secondary">{x.categories[item.category]} · {money(item.costPriceCents)}{item.salePriceCents == null ? "" : ` · ${money(item.salePriceCents)}`}</p><div className="flex items-center gap-1">
                     <Button type="button" size="icon-sm" variant="ghost" aria-label={`${x.registerIn} · ${item.name}`} title={x.registerIn} onClick={() => setOperation({ kind: "movement", mode: "in", item })}><ArrowDownToLine aria-hidden="true" /></Button>
                     <Button type="button" size="icon-sm" variant="ghost" aria-label={`${x.registerOut} · ${item.name}`} title={x.registerOut} onClick={() => setOperation({ kind: "movement", mode: "out", item })}><ArrowUpFromLine aria-hidden="true" /></Button>
-                    <details className="group relative"><summary aria-label={`${locale === "es" ? "Más acciones" : "Mais ações"} · ${item.name}`} className="grid size-7 cursor-pointer list-none place-items-center rounded-lg hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden"><MoreHorizontal size={16} /></summary><div className="absolute right-0 z-30 mt-1 grid min-w-48 gap-1 rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg"><button type="button" onClick={() => setOperation({ kind: "movement", mode: "adjust", item })} className="min-h-9 rounded-lg px-2 text-left text-sm hover:bg-muted">{x.adjustment}</button><button type="button" onClick={() => setOperation({ kind: "item", item })} className="min-h-9 rounded-lg px-2 text-left text-sm hover:bg-muted">{t.common.edit}</button><button type="button" onClick={() => { setHistoryItem(item); setMovementPage(1); setView("movements"); }} className="min-h-9 rounded-lg px-2 text-left text-sm hover:bg-muted">{x.inventoryHistory}</button><button type="button" onClick={() => setOperation({ kind: "archive", item })} className="min-h-9 rounded-lg px-2 text-left text-sm text-destructive hover:bg-destructive/10">{x.archiveItem}</button></div></details>
+                    <details className="group relative">
+                      <summary aria-label={`${locale === "es" ? "Más acciones" : "Mais ações"} · ${item.name}`} className="grid size-7 cursor-pointer list-none place-items-center rounded-lg hover:bg-muted focus-visible:outline-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden"><MoreHorizontal size={16} /></summary>
+                      <div className="absolute right-0 z-30 mt-1 grid min-w-48 gap-1 rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg">
+                        <button type="button" onClick={() => setOperation({ kind: "movement", mode: "adjust", item })} className="min-h-9 rounded-lg px-2 text-left text-sm hover:bg-muted">{x.adjustment}</button>
+                        <button type="button" onClick={() => setOperation({ kind: "item", item })} className="min-h-9 rounded-lg px-2 text-left text-sm hover:bg-muted">{t.common.edit}</button>
+                        <button type="button" onClick={() => setOperation({ kind: "minimum", item })} className="min-h-9 rounded-lg px-2 text-left text-sm hover:bg-muted">{x.alertMinimum}</button>
+                        <button type="button" onClick={() => { setHistoryItem(item); setMovementPage(1); setView("movements"); }} className="min-h-9 rounded-lg px-2 text-left text-sm hover:bg-muted">{x.inventoryHistory}</button>
+                        <button type="button" onClick={() => setOperation({ kind: "archive", item })} className="min-h-9 rounded-lg px-2 text-left text-sm text-destructive hover:bg-destructive/10">{x.archiveItem}</button>
+                      </div>
+                    </details>
                   </div></div>
                 </li>;
               })}

@@ -538,6 +538,7 @@ export interface Dictionary {
     sku: string;
     stockQty: string;
     minStock: string;
+    alertMinimum: string;
     costPrice: string;
     salePrice: string;
     initialStock: string;

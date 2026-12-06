@@ -1,6 +1,13 @@
 import { getStoredToken, notifyUnauthorized } from "@/lib/auth";
 import type { AuthTokenResponse } from "@/lib/types/auth";
 
+export const INVENTORY_CHANGED_EVENT = "owner:inventory-changed";
+const ACTION_CREDENTIAL_ERRORS = new Set([
+  "INVALID_OWNER_PASSWORD",
+  "OWNER_PIN_INVALID",
+  "INVALID_CURRENT_PASSWORD",
+]);
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code?: string;
@@ -133,10 +140,6 @@ export async function apiRequest<T>(
         : await response.text().catch(() => undefined);
 
   if (!response.ok) {
-    if (response.status === 401 && auth) {
-      notifyUnauthorized();
-    }
-
     const code =
       parsedBody &&
       typeof parsedBody === "object" &&
@@ -145,13 +148,22 @@ export async function apiRequest<T>(
         ? ((parsedBody as Record<string, unknown>).code as string)
         : undefined;
 
+    const message = extractErrorMessage(parsedBody, `HTTP ${response.status}`);
+    // Também aceita a resposta legada do backend, que enviava só a mensagem.
+    if (response.status === 401 && auth && !ACTION_CREDENTIAL_ERRORS.has(code ?? message)) {
+      notifyUnauthorized();
+    }
     throw new ApiError(
-      extractErrorMessage(parsedBody, `HTTP ${response.status}`),
+      message,
       response.status,
       code,
       parsedBody,
     );
   }
 
+  if (method !== "GET" && typeof window !== "undefined" &&
+      /^\/(?:inventory\/(?:items|movements)|finance\/orders)(?:[/?]|$)/.test(path)) {
+    window.dispatchEvent(new Event(INVENTORY_CHANGED_EVENT));
+  }
   return parsedBody as T;
 }

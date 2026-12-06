@@ -10,6 +10,7 @@ export type InventoryMovementType = "PURCHASE_IN" | "ADJUSTMENT" | (typeof outgo
 export interface InventoryItem {
   id: string;
   name: string;
+  description: string | null;
   sku: string | null;
   category: InventoryCategory;
   unit: InventoryUnit;

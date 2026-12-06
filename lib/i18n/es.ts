@@ -594,6 +594,7 @@ export const es: Dictionary = {
     sku: "Código interno / SKU (opcional)",
     stockQty: "Existencias",
     minStock: "Existencias mínimas",
+    alertMinimum: "Existencias mínimas para alertar",
     costPrice: "Costo unitario",
     salePrice: "Precio de venta",
     initialStock: "Existencias iniciales",

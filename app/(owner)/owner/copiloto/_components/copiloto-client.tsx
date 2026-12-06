@@ -703,12 +703,25 @@ export function CopilotoClient() {
                 return (
                   <div key={category}>
                     <h4 className="mb-1 font-medium text-ink-secondary">{label}</h4>
-                    <ul className="space-y-1">
+                    <ul className="space-y-2">
                       {items.map((item, index) => (
                         <li key={index} className="wrap-break-word">
-                          <span className="font-medium tabular-nums">
-                            {item.quantity}{item.unit === "BOX" ? ` ${stockCopy.boxes(item.quantity)}` : ""}
-                          </span>{" × "}{item.name}
+                          {item.previewText ? (
+                            <>
+                              <span className="block font-medium tabular-nums">{item.previewText}</span>
+                              {item.priceText && (
+                                <span className="block text-xs leading-relaxed text-ink-secondary tabular-nums">
+                                  {item.priceText}
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            <>
+                              <span className="font-medium tabular-nums">
+                                {item.quantity}{item.unit === "BOX" ? ` ${stockCopy.boxes(item.quantity)}` : ""}
+                              </span>{" × "}{item.name}
+                            </>
+                          )}
                         </li>
                       ))}
                     </ul>

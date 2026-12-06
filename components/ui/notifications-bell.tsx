@@ -21,7 +21,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import { apiRequest } from "@/lib/api-client";
+import { apiRequest, INVENTORY_CHANGED_EVENT } from "@/lib/api-client";
 import { isUnpaidCompleted } from "@/lib/agenda";
 import { formatDateTimeInTimezone } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
@@ -58,6 +58,7 @@ const OWNER_ALERT_META: Record<
 };
 
 const POLL_INTERVAL_MS = 30_000;
+const PERSISTED_POLL_INTERVAL_MS = 10_000;
 function subscribeSoundPreference(callback: () => void) {
   if (typeof window === "undefined") return () => undefined;
   window.addEventListener("storage", callback);
@@ -133,6 +134,8 @@ export function NotificationsBell({
   const knownIdsRef = useRef<Set<string>>(new Set());
   const knownAlertIdsRef = useRef<Set<string>>(new Set());
   const knownInsightIdsRef = useRef<Set<string>>(new Set());
+  const persistedInitializedRef = useRef(false);
+  const knownPersistedIdsRef = useRef<Set<string>>(new Set());
   const backgroundSoundPlayedRef = useRef(false);
   const playNewNotification = useCallback((kind: "new" | "alert") => {
     if (!soundEnabled || typeof document === "undefined") return;
@@ -268,20 +271,41 @@ export function NotificationsBell({
     try {
       const res = await notificationsApi.list();
       if (Array.isArray(res?.items)) {
+        const fresh = persistedInitializedRef.current
+          ? res.items.filter((item) => !knownPersistedIdsRef.current.has(item.id))
+          : [];
+        knownPersistedIdsRef.current = new Set(res.items.map((item) => item.id));
+        persistedInitializedRef.current = true;
         setPersistedNotifications(res.items);
+
+        if (fresh.length > 0) {
+          if (fresh.some((item) => !item.readAt)) {
+            playNewNotification("new");
+          }
+          // Ao detectar reposição de estoque via WhatsApp, atualiza a tela de Estoque e o alerta flutuante sem F5.
+          const stockPurchase = fresh.find((item) => item.entityType === "STOCK_PURCHASE");
+          if (stockPurchase) {
+            window.dispatchEvent(new Event(INVENTORY_CHANGED_EVENT));
+            setToastMessage(stockPurchase.title);
+            window.setTimeout(() => setToastMessage(null), 5000);
+          }
+        }
       }
     } catch {
       // Falha silenciosa no polling
     }
-  }, [isOwner]);
+  }, [isOwner, playNewNotification]);
 
   useEffect(() => {
     installNotificationAudioUnlock();
+    let active = true;
     const onVisibilityChange = () => {
-      if (document.visibilityState === "visible") backgroundSoundPlayedRef.current = false;
+      if (document.visibilityState === "visible") {
+        backgroundSoundPlayedRef.current = false;
+        if (active) void pollPersistedNotifications();
+      }
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
-    let active = true;
     const run = () => {
       if (!active) return;
       void pollAppointments();
@@ -291,6 +315,11 @@ export function NotificationsBell({
     };
     const initialTimer = window.setTimeout(run, 400);
     const interval = window.setInterval(run, POLL_INTERVAL_MS);
+    const persistedInterval = window.setInterval(() => {
+      if (active && document.visibilityState !== "hidden") {
+        void pollPersistedNotifications();
+      }
+    }, PERSISTED_POLL_INTERVAL_MS);
     const onInsightsUpdated = () => {
       if (active) void pollAiInsights();
     };
@@ -304,6 +333,7 @@ export function NotificationsBell({
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.clearTimeout(initialTimer);
       window.clearInterval(interval);
+      window.clearInterval(persistedInterval);
       window.removeEventListener(INSIGHTS_UPDATED_EVENT, onInsightsUpdated);
       window.removeEventListener(OWNER_ALERTS_UPDATED_EVENT, onOwnerAlertsUpdated);
     };

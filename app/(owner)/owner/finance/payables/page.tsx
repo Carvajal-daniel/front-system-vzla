@@ -5,35 +5,29 @@ import { useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   ArrowDownRight,
-  ArrowUpRight,
   CheckCircle2,
   Clock3,
-  DollarSign,
-  Filter,
   Loader2,
   Package,
+  Pencil,
   Plus,
   RefreshCw,
-  Tag,
   Trash2,
   Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
-import { apiRequest } from "@/lib/api-client";
+import { ApiError, apiRequest } from "@/lib/api-client";
 import { formatPriceFromCents } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { useSession } from "@/components/ui/auth-guard";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { SensitiveValue } from "@/components/ui/sensitive-value";
+import { FinanceExpenseEditDialog } from "@/app/(owner)/_components/finance-expense-edit-dialog";
 import type {
   ExpenseCategory,
-  ExpenseStatus,
   FinanceExpense,
-  PaymentMethod,
 } from "@/lib/types/finance";
-
-const dayInMs = 86_400_000;
 
 function formatIsoInTimezone(date: Date, timezone: string): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -59,7 +53,7 @@ const categoryLabels: Record<ExpenseCategory, string> = {
 
 export default function PayablesReceivablesPage() {
   const { session } = useSession();
-  const { locale, t } = useLocale();
+  const { locale } = useLocale();
   const timezone = session.company.timezone;
   const currency = session.company.currency ?? "BRL";
 
@@ -78,24 +72,19 @@ export default function PayablesReceivablesPage() {
   const [receivablesDebtCents, setReceivablesDebtCents] = useState(0);
   const [receivablesCollectedCents, setReceivablesCollectedCents] = useState(0);
 
+  const searchParams = useSearchParams();
+  const actionParam = searchParams.get("action");
+
   // Modal de Criação de Despesa
-  const [expenseModalOpen, setExpenseModalOpen] = useState(false);
+  const [expenseModalOpen, setExpenseModalOpen] = useState(() => actionParam === "new-payable");
   const [expenseCategory, setExpenseCategory] = useState<ExpenseCategory>("UTILITIES");
   const [expenseDescription, setExpenseDescription] = useState("");
   const [expenseAmount, setExpenseAmount] = useState("");
   const [expenseDueDate, setExpenseDueDate] = useState(todayIso);
   const [savingExpense, setSavingExpense] = useState(false);
-  const [pendingDeleteExpenseId, setPendingDeleteExpenseId] = useState<string | null>(null);
+  const [editingExpense, setEditingExpense] = useState<FinanceExpense | null>(null);
+  const [pendingDeleteExpense, setPendingDeleteExpense] = useState<FinanceExpense | null>(null);
   const [deletingExpense, setDeletingExpense] = useState(false);
-
-  const searchParams = useSearchParams();
-  const actionParam = searchParams.get("action");
-
-  useEffect(() => {
-    if (actionParam === "new-payable") {
-      setExpenseModalOpen(true);
-    }
-  }, [actionParam]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -149,7 +138,10 @@ export default function PayablesReceivablesPage() {
   }, [fromDate, toDate]);
 
   useEffect(() => {
-    void loadData();
+    const timer = window.setTimeout(() => {
+      void loadData();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [loadData]);
 
   // 4 KPIs
@@ -198,21 +190,33 @@ export default function PayablesReceivablesPage() {
     }
   };
 
-  // Ação rápida: Excluir despesa (abre confirmação modal customizada)
-  const handleDeleteExpense = (id: string) => {
-    setPendingDeleteExpenseId(id);
+  // Ação rápida: Excluir / estornar despesa (abre confirmação modal customizada)
+  const handleDeleteExpense = (expense: FinanceExpense) => {
+    if (expense.externalSourceType === "INVENTORY_MOVEMENT") {
+      toast.warning(
+        "Esta despesa pertence a uma movimentação manual de estoque e deve ser ajustada no módulo de Estoque.",
+      );
+      return;
+    }
+    setPendingDeleteExpense(expense);
   };
 
   const confirmDeleteExpense = async () => {
-    if (!pendingDeleteExpenseId) return;
+    if (!pendingDeleteExpense) return;
     setDeletingExpense(true);
     try {
-      await apiRequest(`/finance/expenses/${pendingDeleteExpenseId}`, { method: "DELETE" });
-      toast.success("Conta removida com sucesso!");
-      setPendingDeleteExpenseId(null);
+      await apiRequest(`/finance/expenses/${pendingDeleteExpense.id}`, { method: "DELETE" });
+      toast.success("Despesa excluída/estornada com sucesso!");
+      setPendingDeleteExpense(null);
       void loadData();
-    } catch {
-      toast.error("Erro ao excluir conta.");
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "FINANCE_EXPENSE_INVENTORY_LINKED") {
+        toast.error(
+          "Esta despesa pertence a uma movimentação manual de estoque e deve ser ajustada no módulo de Estoque.",
+        );
+      } else {
+        toast.error("Erro ao excluir conta.");
+      }
     } finally {
       setDeletingExpense(false);
     }
@@ -469,16 +473,30 @@ export default function PayablesReceivablesPage() {
                         <button
                           type="button"
                           onClick={() => void handlePayExpense(exp.id)}
-                          className="rounded-lg bg-emerald-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-600 transition-colors shadow-2xs"
+                          className="rounded-lg bg-emerald-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-600 transition-colors shadow-2xs cursor-pointer"
                         >
                           Dar Baixa
                         </button>
                       )}
                       <button
                         type="button"
-                        onClick={() => void handleDeleteExpense(exp.id)}
-                        className="rounded-lg border border-border-subtle bg-surface p-1 text-ink-muted hover:text-rose-500 hover:border-rose-500/30 transition-colors"
-                        title="Excluir conta"
+                        onClick={() => setEditingExpense(exp)}
+                        className="rounded-lg border border-border-subtle bg-surface p-1 text-ink-secondary hover:text-accent hover:border-accent/40 transition-colors cursor-pointer"
+                        title="Editar despesa"
+                        aria-label={`Editar despesa ${exp.description}`}
+                      >
+                        <Pencil size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteExpense(exp)}
+                        className="rounded-lg border border-border-subtle bg-surface p-1 text-ink-muted hover:text-rose-500 hover:border-rose-500/30 transition-colors cursor-pointer"
+                        title={
+                          exp.externalSourceType === "INVENTORY_MOVEMENT"
+                            ? "Vinculada a movimentação manual de estoque"
+                            : "Excluir / Estornar despesa"
+                        }
+                        aria-label={`Excluir despesa ${exp.description}`}
                       >
                         <Trash2 size={13} />
                       </button>
@@ -583,14 +601,25 @@ export default function PayablesReceivablesPage() {
         </div>
       )}
 
+      <FinanceExpenseEditDialog
+        expense={editingExpense}
+        todayIso={todayIso}
+        onClose={() => setEditingExpense(null)}
+        onSaved={() => void loadData()}
+      />
+
       <ConfirmDialog
-        open={Boolean(pendingDeleteExpenseId)}
-        title="Excluir conta a pagar"
-        description="Tem certeza que deseja excluir esta conta a pagar? Esta ação não pode ser desfeita."
-        confirmLabel="Excluir"
+        open={Boolean(pendingDeleteExpense)}
+        title="Excluir / Estornar despesa"
+        description={
+          pendingDeleteExpense
+            ? `Tem certeza que deseja excluir "${pendingDeleteExpense.description}"? Os totais do período serão recalculados imediatamente.`
+            : "Tem certeza que deseja excluir esta conta a pagar? Esta ação não pode ser desfeita."
+        }
+        confirmLabel="Excluir / Estornar"
         variant="danger"
         busy={deletingExpense}
-        onCancel={() => setPendingDeleteExpenseId(null)}
+        onCancel={() => setPendingDeleteExpense(null)}
         onConfirm={() => {
           void confirmDeleteExpense();
         }}

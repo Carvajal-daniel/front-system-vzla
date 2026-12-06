@@ -9,6 +9,8 @@ export interface OwnerWhatsAppPhoneDTO {
   verifiedAt: string | null;
   dailyBriefingEnabled: boolean;
   nightlySummaryEnabled: boolean;
+  dailyBriefingTime: string;
+  nightlySummaryTime: string;
   realtimeAlertsEnabled: boolean;
   createdAt: string;
   updatedAt: string;
@@ -39,6 +41,8 @@ export const ownerWhatsappApi = {
     label?: string;
     dailyBriefingEnabled?: boolean;
     nightlySummaryEnabled?: boolean;
+    dailyBriefingTime?: string;
+    nightlySummaryTime?: string;
     realtimeAlertsEnabled?: boolean;
     remove?: boolean;
   }) =>

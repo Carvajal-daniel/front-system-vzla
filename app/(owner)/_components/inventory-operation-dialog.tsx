@@ -17,6 +17,7 @@ import { useOwnerInventory } from "./use-owner-inventory";
 
 export type InventoryOperation =
   | { kind: "item"; item?: InventoryItem }
+  | { kind: "minimum"; item: InventoryItem }
   | { kind: "movement"; mode: "in" | "out" | "adjust"; item?: InventoryItem }
   | { kind: "archive"; item: InventoryItem }
   | { kind: "reverse"; movement: InventoryMovement };
@@ -29,16 +30,17 @@ export function InventoryOperationDialog({ operation, today, onClose, onSaved }:
   onClose: () => void;
   onSaved: (message: string) => void;
 }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { executive: x, finance: f } = t;
   const existing = operation.kind === "item" ? operation.item : undefined;
   const picked = operation.kind === "movement" ? operation.item : undefined;
   const [product, setProduct] = useState(picked);
   const [name, setName] = useState(existing?.name ?? "");
+  const [description, setDescription] = useState(existing?.description ?? "");
   const [sku, setSku] = useState(existing?.sku ?? "");
   const [category, setCategory] = useState<InventoryCategory>(existing?.category ?? "RESALE_PRODUCT");
   const [unit, setUnit] = useState<InventoryUnit>(existing?.unit ?? "UN");
-  const [minimum, setMinimum] = useState(String(existing?.minStock ?? 0));
+  const [minimum, setMinimum] = useState(String(operation.kind === "minimum" ? operation.item.minStock : existing?.minStock ?? 0));
   const [quantity, setQuantity] = useState(operation.kind === "item" ? "0" : "1");
   const [cost, setCost] = useState(existing ? (existing.costPriceCents / 100).toFixed(2) : "");
   const [salePrice, setSalePrice] = useState(existing?.salePriceCents != null ? (existing.salePriceCents / 100).toFixed(2) : "");
@@ -72,9 +74,19 @@ export function InventoryOperationDialog({ operation, today, onClose, onSaved }:
   const title = operation.kind === "movement"
     ? { in: x.registerIn, out: x.registerOut, adjust: x.adjustment }[operation.mode]
     : operation.kind === "item" ? existing ? x.editItem : x.newItem
-      : operation.kind === "archive" ? x.archiveItem : x.reverse;
+      : operation.kind === "minimum" ? x.alertMinimum : operation.kind === "archive" ? x.archiveItem : x.reverse;
   const confirm = operation.kind === "archive" || operation.kind === "reverse";
   const sale = movementType === "SALE_OUT";
+  const minimumField = (
+    <label className={ownerField}>
+      {x.alertMinimum}
+      <Input required type="number" min={0} max={2147483647} step={1} value={minimum}
+        onChange={(e) => setMinimum(e.target.value)} />
+      <span className="text-xs font-normal text-ink-secondary">
+        {locale === "es" ? "Avisar cuando queden X unidades o menos." : "Avisar quando atingir ou ficar abaixo de X unidades."}
+      </span>
+    </label>
+  );
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -92,10 +104,14 @@ export function InventoryOperationDialog({ operation, today, onClose, onSaved }:
           setError(x.importRequired);
           return;
         }
-        const details = { name, sku: sku.trim() || null, category, unit, minStock, costPriceCents, salePriceCents };
+        const details = { name, description: description.trim() || null, sku: sku.trim() || null, category, unit, minStock, costPriceCents, salePriceCents };
         await apiRequest(existing ? "/inventory/items/" + existing.id : "/inventory/items", {
           method: existing ? "PATCH" : "POST", body: existing ? details : { ...details, initialStock },
         });
+      } else if (operation.kind === "minimum") {
+        const minStock = integerValue(minimum);
+        if (minStock === null) { setError(x.importRequired); return; }
+        await apiRequest("/inventory/items/" + operation.item.id, { method: "PATCH", body: { minStock } });
       } else if (operation.kind === "movement") {
         const units = integerValue(quantity);
         const price = (sale ? salePrice : cost).trim();
@@ -134,7 +150,12 @@ export function InventoryOperationDialog({ operation, today, onClose, onSaved }:
           <p className="font-semibold">{operation.kind === "archive" ? operation.item.name : operation.movement.itemName}</p>
           <p className="mt-1 text-ink-secondary">{operation.kind === "archive" ? x.archiveImpact : x.reverseImpact}</p>
         </div> : <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">
-          {operation.kind === "item" ? <>
+          {operation.kind === "minimum" ? (
+            <div className="space-y-3 sm:col-span-2">
+              <p className="text-sm font-semibold">{operation.item.name}</p>
+              {minimumField}
+            </div>
+          ) : operation.kind === "item" ? <>
             <label className={ownerField}>{x.name}<Input required maxLength={240} placeholder={x.namePlaceholder} value={name} onChange={(e) => setName(e.target.value)} /></label>
             <label className={ownerField}>{x.sku}<Input maxLength={80} placeholder={x.skuPlaceholder} value={sku} onChange={(e) => setSku(e.target.value)} /></label>
             <label className={ownerField}>{f.expenseCategory}<select className={ownerControl} value={category}
@@ -144,11 +165,20 @@ export function InventoryOperationDialog({ operation, today, onClose, onSaved }:
             <label className={ownerField}>{x.unit}<select className={ownerControl} value={unit} onChange={(e) => setUnit(e.target.value as InventoryUnit)}>
               {inventoryUnits.map((value) => <option key={value} value={value}>{x.units[value]}</option>)}
             </select></label>
-            <label className={ownerField}>{x.minStock}<Input required type="number" min={0} step={1} placeholder={x.minStockPlaceholder} value={minimum} onChange={(e) => setMinimum(e.target.value)} /></label>
+            {minimumField}
             {!existing && <label className={ownerField}>{x.initialStock}<Input required type="number" min={0} step={1}
               placeholder={x.initialStockPlaceholder} value={quantity} onChange={(e) => setQuantity(e.target.value)} /></label>}
             <label className={ownerField}>{x.costPrice}<Input required inputMode="decimal" placeholder={x.costPricePlaceholder} value={cost} onChange={(e) => setCost(e.target.value)} /></label>
             <label className={ownerField}>{x.salePrice}<Input inputMode="decimal" placeholder={x.salePricePlaceholder} value={salePrice} onChange={(e) => setSalePrice(e.target.value)} /></label>
+            <div className={ownerField + " sm:col-span-2"}>
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="inventory-product-description">{locale === "es" ? "Descripción comercial" : "Descrição comercial"}</label>
+                <AiDescriptionButton title={name} context="product" category={x.categories[category]} locale={locale}
+                  onGenerated={(value) => setDescription(value.slice(0, 1000))} />
+              </div>
+              <textarea id="inventory-product-description" className={ownerControl + " h-auto py-2"} rows={3}
+                maxLength={1000} value={description} onChange={(e) => setDescription(e.target.value)} />
+            </div>
           </> : <>
             {picked ? <p className="font-semibold sm:col-span-2">{picked.name} · {picked.currentStock} {picked.unit}</p> : <>
               <label className={ownerField + " sm:col-span-2"}>{x.inventorySearch}<Input value={search} maxLength={100}
@@ -207,15 +237,8 @@ export function InventoryOperationDialog({ operation, today, onClose, onSaved }:
               <input type="checkbox" checked={postExpense} onChange={(e) => setPostExpense(e.target.checked)} className="accent-accent" />
               {x.postPurchaseExpense}
             </label>}
-            <div className={ownerField + " sm:col-span-2"}>
-              <div className="flex items-center justify-between gap-2">
-                <span>{f.financeNotes}</span>
-                <AiDescriptionButton
-                  title={product?.name ?? picked?.name ?? name}
-                  context="product"
-                  onGenerated={setNotes}
-                />
-              </div>
+            <label className={ownerField + " sm:col-span-2"}>
+              {f.financeNotes}
               <textarea
                 className={ownerControl + " h-auto py-2"}
                 rows={2}
@@ -223,7 +246,7 @@ export function InventoryOperationDialog({ operation, today, onClose, onSaved }:
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
               />
-            </div>
+            </label>
           </>}
         </fieldset>}
         {error && <p role="alert" className="text-sm text-[var(--status-danger-ink)]">{error}</p>}
