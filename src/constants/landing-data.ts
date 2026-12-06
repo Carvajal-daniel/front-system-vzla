@@ -62,7 +62,7 @@ export interface HeroShowcaseNiche {
   clientReply: string;
   aiConfirmation: string;
   confirmedDetail: string;
-  vipDetail: string;
+  reminderDetail: string;
   professionals: readonly [
     HeroShowcaseProfessional,
     HeroShowcaseProfessional,
@@ -366,7 +366,7 @@ export const HERO_SHOWCASE_NICHES: readonly HeroShowcaseNiche[] = [
     aiConfirmation:
       "Confirmado! Mechas + Hidratação hoje às 19:00. Te aviso 1h antes ✨",
     confirmedDetail: "Mechas + Hidratação · 19:00 via IA",
-    vipDetail: "Prioridade e cobertura aplicadas",
+    reminderDetail: "Camila Souza foi avisada pelo WhatsApp",
     professionals: [
       { name: "Marina Costa", color: "#7C3AED" },
       { name: "Carla Mendes", color: "#EC4899" },
@@ -385,6 +385,8 @@ export const HERO_SHOWCASE_NICHES: readonly HeroShowcaseNiche[] = [
       { professional: 3, time: "19:00", slot: 5, client: "Tatiane Alves", service: "Progressiva", status: "Confirmado" },
       { professional: 0, time: "20:00", slot: 7, client: "Renata Prado", service: "Escova Modelada", status: "Confirmado" },
       { professional: 1, time: "20:00", slot: 7, client: "Luana Vieira", service: "Corte Bordado", status: "Confirmado" },
+      { professional: 0, time: "21:00", slot: 9, client: "Sofia Martins", service: "Escova", status: "Confirmado" },
+      { professional: 1, time: "21:00", slot: 9, client: "Clara Borges", service: "Manicure", status: "Confirmado" },
     ],
   },
   {
@@ -400,7 +402,7 @@ export const HERO_SHOWCASE_NICHES: readonly HeroShowcaseNiche[] = [
     aiConfirmation:
       "Confirmado! Corte + Barba hoje às 19:00. Te aviso 1h antes ✂️",
     confirmedDetail: "Corte + Barba · 19:00 via IA",
-    vipDetail: "Clube mensal com prioridade ativa",
+    reminderDetail: "Marcos Lima foi avisado pelo WhatsApp",
     professionals: [
       { name: "Bruno Almeida", color: "#7C3AED" },
       { name: "Diego Nascimento", color: "#EC4899" },
@@ -419,6 +421,8 @@ export const HERO_SHOWCASE_NICHES: readonly HeroShowcaseNiche[] = [
       { professional: 3, time: "19:00", slot: 5, client: "Vitor Santos", service: "Sobrancelha + Corte", status: "Confirmado" },
       { professional: 0, time: "20:00", slot: 7, client: "Lucas Prado", service: "Corte Degradê", status: "Confirmado" },
       { professional: 1, time: "20:00", slot: 7, client: "Pedro Alves", service: "Barba + Sobrancelha", status: "Confirmado" },
+      { professional: 0, time: "21:00", slot: 9, client: "Caio Mendes", service: "Corte Social", status: "Confirmado" },
+      { professional: 1, time: "21:00", slot: 9, client: "Igor Batista", service: "Barba Express", status: "Confirmado" },
     ],
   },
   {
@@ -434,7 +438,7 @@ export const HERO_SHOWCASE_NICHES: readonly HeroShowcaseNiche[] = [
     aiConfirmation:
       "Confirmado! Limpeza de Pele hoje às 19:00. Te envio lembrete 1h antes ✨",
     confirmedDetail: "Limpeza de Pele · 19:00 via IA",
-    vipDetail: "Pacote facial com retorno automático",
+    reminderDetail: "Beatriz Ramos foi avisada pelo WhatsApp",
     professionals: [
       { name: "Dra. Sofia Neri", color: "#7C3AED" },
       { name: "Dra. Paula Cruz", color: "#EC4899" },
@@ -453,6 +457,8 @@ export const HERO_SHOWCASE_NICHES: readonly HeroShowcaseNiche[] = [
       { professional: 3, time: "19:00", slot: 5, client: "Elaine Prado", service: "Drenagem Facial", status: "Confirmado" },
       { professional: 0, time: "20:00", slot: 7, client: "Gabriela Nunes", service: "Drenagem Linfática", status: "Confirmado" },
       { professional: 1, time: "20:00", slot: 7, client: "Priscila Lemos", service: "Botox Facial", status: "Confirmado" },
+      { professional: 0, time: "21:00", slot: 9, client: "Tatiana Rocha", service: "Hidratação Facial", status: "Confirmado" },
+      { professional: 1, time: "21:00", slot: 9, client: "Lorena Silva", service: "LED Terapia", status: "Confirmado" },
     ],
   },
   {
@@ -468,7 +474,7 @@ export const HERO_SHOWCASE_NICHES: readonly HeroShowcaseNiche[] = [
     aiConfirmation:
       "Confirmado! Massagem Relaxante 60min hoje às 19:00. Te aviso 1h antes 🌿",
     confirmedDetail: "Massagem Relaxante · 19:00 via IA",
-    vipDetail: "Plano bem-estar com sala reservada",
+    reminderDetail: "Eduardo Klein foi avisado pelo WhatsApp",
     professionals: [
       { name: "Aline Sato", color: "#7C3AED" },
       { name: "Tatiana Melo", color: "#EC4899" },
@@ -487,6 +493,8 @@ export const HERO_SHOWCASE_NICHES: readonly HeroShowcaseNiche[] = [
       { professional: 3, time: "19:00", slot: 5, client: "Lúcia Campos", service: "Reflexologia Podal", status: "Confirmado" },
       { professional: 0, time: "20:00", slot: 7, client: "Cláudia Neves", service: "Pedras Quentes", status: "Confirmado" },
       { professional: 1, time: "20:00", slot: 7, client: "Ricardo Lima", service: "Reflexologia", status: "Confirmado" },
+      { professional: 0, time: "21:00", slot: 9, client: "Beatriz Luz", service: "Escalda-Pés", status: "Confirmado" },
+      { professional: 1, time: "21:00", slot: 9, client: "Paulo César", service: "Quick Massage", status: "Confirmado" },
     ],
   },
   {
@@ -502,7 +510,7 @@ export const HERO_SHOWCASE_NICHES: readonly HeroShowcaseNiche[] = [
     aiConfirmation:
       "Confirmado! Alongamento em Gel hoje às 19:00. Te aviso 1h antes ✨",
     confirmedDetail: "Alongamento em Gel · 19:00 via IA",
-    vipDetail: "Clube Nail VIP com manutenção ativa",
+    reminderDetail: "Isabela Duarte foi avisada pelo WhatsApp",
     professionals: [
       { name: "Amanda Reis", color: "#7C3AED" },
       { name: "Jéssica Rosa", color: "#EC4899" },
@@ -521,6 +529,8 @@ export const HERO_SHOWCASE_NICHES: readonly HeroShowcaseNiche[] = [
       { professional: 3, time: "19:00", slot: 5, client: "Luiza Nunes", service: "Blindagem + Cutícula", status: "Confirmado" },
       { professional: 0, time: "20:00", slot: 7, client: "Rafaela Gomes", service: "Spa dos Pés", status: "Confirmado" },
       { professional: 1, time: "20:00", slot: 7, client: "Natasha Alves", service: "Blindagem", status: "Confirmado" },
+      { professional: 0, time: "21:00", slot: 9, client: "Helena Dias", service: "Manicure Clássica", status: "Confirmado" },
+      { professional: 1, time: "21:00", slot: 9, client: "Letícia Ramos", service: "Esmaltação Simples", status: "Confirmado" },
     ],
   },
 ] as const;

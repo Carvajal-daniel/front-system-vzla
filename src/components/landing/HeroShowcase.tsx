@@ -4,10 +4,10 @@ import { useState, type CSSProperties, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Banknote,
+  Bell,
   CalendarDays,
   ChartNoAxesColumn,
   CheckCheck,
-  Crown,
   Mic,
   Package,
   Play,
@@ -95,7 +95,15 @@ function ChatBubble({
   );
 }
 
-function AudioBubble({ duration, time }: { duration: string; time: string }) {
+function AudioBubble({
+  duration,
+  time,
+  reducedMotion,
+}: {
+  duration: string;
+  time: string;
+  reducedMotion: boolean;
+}) {
   return (
     <>
       <div style={{ display: "flex", width: "152px", maxWidth: "100%", alignItems: "center", gap: "6px" }}>
@@ -127,13 +135,30 @@ function AudioBubble({ duration, time }: { duration: string; time: string }) {
           }}
         >
           {waveform.map((height, index) => (
-            <span
+            <motion.span
               key={index}
+              animate={
+                reducedMotion
+                  ? undefined
+                  : { scaleY: [0.45, 1, 0.55] }
+              }
+              transition={
+                reducedMotion
+                  ? undefined
+                  : {
+                      duration: 1.05 + (index % 4) * 0.18,
+                      repeat: Infinity,
+                      repeatType: "mirror",
+                      ease: "easeInOut",
+                      delay: index * 0.055,
+                    }
+              }
               style={{
                 width: 2,
                 height: `${height}%`,
                 borderRadius: "9999px",
                 backgroundColor: "#0F6B5C",
+                transformOrigin: "center",
               }}
             />
           ))}
@@ -394,7 +419,11 @@ function ClientPhone({
             }}
           >
             <ChatBubble sent>
-              <AudioBubble duration={niche.audioDuration} time={niche.audioTime} />
+              <AudioBubble
+                duration={niche.audioDuration}
+                time={niche.audioTime}
+                reducedMotion={reducedMotion}
+              />
             </ChatBubble>
             <ChatBubble label="Recepcionista IA">{niche.aiQuestion}</ChatBubble>
             <ChatBubble sent>{niche.clientReply}</ChatBubble>
@@ -483,7 +512,7 @@ function ClientVoiceNote({
   niche: HeroShowcaseNiche;
   reducedMotion: boolean;
 }) {
-  // Posicionado na borda direita do celular, na faixa das 18:00, mantendo o chat e o rótulo "19:00" 100% livres.
+  // Balão compacto posicionado após a coluna de horários, deixando o chat, "18:00" e "19:00" 100% livres.
   return (
     <motion.div
       initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.96 }}
@@ -493,19 +522,21 @@ function ClientVoiceNote({
         delay: reducedMotion ? 0 : 0.46,
         ease: [0.22, 1, 0.36, 1],
       }}
+      className="max-w-[205px]"
       style={{
         position: "absolute",
-        left: "24%",
+        left: "32%",
         top: "33%",
-        width: "23%",
+        width: "19%",
+        maxWidth: "205px",
         zIndex: 30,
         display: "flex",
         alignItems: "center",
-        gap: "9px",
-        borderRadius: "15px",
+        gap: "8px",
+        borderRadius: "14px",
         border: "1px solid #BBF7D0",
         backgroundColor: "#DCF8C6",
-        padding: "8px 11px",
+        padding: "7px 10px",
         boxShadow: "0 18px 36px -14px rgba(15, 107, 92, 0.35)",
       }}
     >
@@ -546,7 +577,7 @@ function ClientVoiceNote({
   );
 }
 
-function VipCard({
+function ReminderCard({
   detail,
   desktop,
   reducedMotion,
@@ -581,7 +612,7 @@ function VipCard({
         alignItems: "center",
         gap: "10px",
         borderRadius: "14px",
-        border: "1px solid #FDE68A",
+        border: "1px solid #DDD6FE",
         backgroundColor: "#FFFFFF",
         padding: "10px 14px",
         boxShadow: "0 18px 40px -16px rgba(60, 40, 120, 0.28)",
@@ -593,21 +624,21 @@ function VipCard({
           width: 36,
           height: 36,
           borderRadius: 10,
-          backgroundColor: "#FEF3C7",
-          color: "#D97706",
+          backgroundColor: "#EDE9FE",
+          color: "#6D45F5",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
           flexShrink: 0,
         }}
       >
-        <Crown style={{ width: 18, height: 18 }} />
+        <Bell style={{ width: 18, height: 18 }} />
       </span>
-      <div>
+      <div style={{ minWidth: 0 }}>
         <p className={bricolageGrotesque.className} style={{ fontSize: "13px", fontWeight: 700, color: "#1B1633", lineHeight: 1.2 }}>
-          Assinante VIP
+          Lembrete enviado · 1h antes
         </p>
-        <p style={{ marginTop: "2px", fontSize: "11px", fontWeight: 500, color: "#4A4A57" }}>
+        <p style={{ marginTop: "2px", fontSize: "11px", fontWeight: 500, color: "#3F3F46" }}>
           {detail}
         </p>
       </div>
@@ -853,11 +884,18 @@ function DesktopAgenda({
                       <p style={{ fontSize: "11px", fontWeight: 600, color: "#111827", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                         {client}
                       </p>
-                      <p style={{ fontSize: "10px", color: "#4B5563", fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                      <p style={{ fontSize: "11px", color: "#3F3F46", fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                         {service}
                       </p>
                       {isAi && (
-                        <p
+                        <motion.p
+                          initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.9 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          transition={{
+                            duration: reducedMotion ? 0.16 : 0.28,
+                            delay: reducedMotion ? 0 : 0.12,
+                            ease: LANDING_EASE,
+                          }}
                           style={{
                             backgroundColor: "#6D45F5",
                             color: "#FFFFFF",
@@ -870,7 +908,7 @@ function DesktopAgenda({
                           }}
                         >
                           Agendado via IA
-                        </p>
+                        </motion.p>
                       )}
                     </div>
                   );
@@ -943,7 +981,7 @@ function MobileAgenda({
           transition={{ duration: reducedMotion ? 0.16 : 0.22, ease: [0.22, 1, 0.36, 1] }}
           style={{ listStyle: "none", margin: 0, padding: "10px 12px", display: "flex", flexDirection: "column", gap: "8px" }}
         >
-          {niche.appointments.slice(6).map(({ professional, time, client, service, status }) => {
+          {niche.appointments.slice(6, 11).map(({ professional, time, client, service, status }) => {
             const isAi = status === "Via IA";
             const prof = niche.professionals[professional];
             return (
@@ -975,7 +1013,7 @@ function MobileAgenda({
                     </span>
                     {service}
                   </p>
-                  <p style={{ fontSize: "11px", color: "#5B5575", marginTop: "2px" }}>
+                  <p style={{ fontSize: "11px", color: "#3F3F46", marginTop: "2px" }}>
                     {prof.name} · {client}
                   </p>
                 </div>
@@ -1155,7 +1193,7 @@ export function HeroShowcase() {
             </svg>
           </div>
           <MobileAgenda niche={activeNiche} reducedMotion={reducedMotion} />
-          <VipCard detail={activeNiche.vipDetail} desktop={false} reducedMotion={reducedMotion} />
+          <ReminderCard detail={activeNiche.reminderDetail} desktop={false} reducedMotion={reducedMotion} />
         </div>
 
         {/* Modo Tablet (768px até 1023px): celular reto e agenda compacta lado a lado */}
@@ -1175,10 +1213,10 @@ export function HeroShowcase() {
             <ClientPhone niche={activeNiche} desktop={false} tablet reducedMotion={reducedMotion} />
           </div>
 
-          {/* Coluna direita: Agenda compacta (5 horários) + Assinante VIP abaixo */}
+          {/* Coluna direita: Agenda compacta (5 horários) + Lembrete enviado abaixo */}
           <div style={{ display: "flex", flexDirection: "column", gap: "12px", minWidth: 0 }}>
             <MobileAgenda niche={activeNiche} reducedMotion={reducedMotion} />
-            <VipCard detail={activeNiche.vipDetail} desktop={false} reducedMotion={reducedMotion} />
+            <ReminderCard detail={activeNiche.reminderDetail} desktop={false} reducedMotion={reducedMotion} />
           </div>
 
           {/* Card "Agendamento confirmado!" no espaço bege livre entre a última mensagem da IA e o campo "Mensagem" */}
@@ -1200,17 +1238,10 @@ export function HeroShowcase() {
           </div>
 
           {/* Seta pontilhada SVG violeta apontando direto para a borda esquerda do 2º card ("Via IA") na Agenda */}
-          <motion.svg
+          <svg
             aria-hidden="true"
             viewBox="0 0 720 480"
             fill="none"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{
-              duration: reducedMotion ? 0.18 : 0.32,
-              delay: reducedMotion ? 0 : 0.28,
-              ease: LANDING_EASE,
-            }}
             style={{
               position: "absolute",
               inset: 0,
@@ -1220,18 +1251,34 @@ export function HeroShowcase() {
               pointerEvents: "none",
             }}
           >
-            <path
+            <motion.path
               d="M278 345 C286 345 282 152 294 152"
               stroke="#6D45F5"
               strokeWidth="2.2"
               strokeDasharray="4 4"
               strokeLinecap="round"
+              initial={reducedMotion ? { opacity: 1 } : { pathLength: 0, opacity: 0.4 }}
+              animate={{ pathLength: 1, opacity: 1 }}
+              transition={{
+                duration: reducedMotion ? 0 : 0.55,
+                delay: reducedMotion ? 0 : 0.42,
+                ease: LANDING_EASE,
+              }}
             />
-            <path d="m289 147 9 5-9 5z" fill="#6D45F5" />
-          </motion.svg>
+            <motion.path
+              d="m289 147 9 5-9 5z"
+              fill="#6D45F5"
+              initial={{ opacity: reducedMotion ? 1 : 0 }}
+              animate={{ opacity: 1 }}
+              transition={{
+                duration: reducedMotion ? 0 : 0.18,
+                delay: reducedMotion ? 0 : 0.85,
+              }}
+            />
+          </svg>
         </div>
 
-        {/* Modo Desktop (>= 1024px): celular do cliente à esquerda + Agenda expandida + Agendamento confirmado e VIP à direita */}
+        {/* Modo Desktop (>= 1024px): celular do cliente à esquerda + Agenda expandida + Agendamento confirmado e Lembrete à direita */}
         <div className="lp-showcase-desktop">
           <div style={desktopStage}>
             <ClientPhone niche={activeNiche} desktop reducedMotion={reducedMotion} />
@@ -1242,24 +1289,17 @@ export function HeroShowcase() {
               desktop
               reducedMotion={reducedMotion}
             />
-            <VipCard
-              detail={activeNiche.vipDetail}
+            <ReminderCard
+              detail={activeNiche.reminderDetail}
               desktop
               reducedMotion={reducedMotion}
             />
 
-            {/* Seta pontilhada violeta: cliente (faixa 18:00) -> agendamento em destaque na linha 19:00 */}
-            <motion.svg
+            {/* Seta pontilhada violeta com animação de traço pathLength: cliente -> agendamento em destaque na linha 19:00 */}
+            <svg
               aria-hidden="true"
               viewBox="0 0 1080 590"
               fill="none"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{
-                duration: reducedMotion ? 0.18 : 0.35,
-                delay: reducedMotion ? 0 : 0.46,
-                ease: LANDING_EASE,
-              }}
               style={{
                 position: "absolute",
                 inset: 0,
@@ -1269,14 +1309,30 @@ export function HeroShowcase() {
                 pointerEvents: "none",
               }}
             >
-              <path
-                d="M508 228 C578 228 606 306 676 306"
+              <motion.path
+                d="M551 228 C606 228 628 306 676 306"
                 stroke="#6D45F5"
                 strokeWidth="2.4"
                 strokeDasharray="4 5"
+                initial={reducedMotion ? { opacity: 1 } : { pathLength: 0, opacity: 0.4 }}
+                animate={{ pathLength: 1, opacity: 1 }}
+                transition={{
+                  duration: reducedMotion ? 0 : 0.6,
+                  delay: reducedMotion ? 0 : 0.52,
+                  ease: LANDING_EASE,
+                }}
               />
-              <path d="m667 300 11 6-11 6z" fill="#6D45F5" />
-            </motion.svg>
+              <motion.path
+                d="m667 300 11 6-11 6z"
+                fill="#6D45F5"
+                initial={{ opacity: reducedMotion ? 1 : 0 }}
+                animate={{ opacity: 1 }}
+                transition={{
+                  duration: reducedMotion ? 0 : 0.18,
+                  delay: reducedMotion ? 0 : 1.0,
+                }}
+              />
+            </svg>
           </div>
         </div>
       </figure>

@@ -32,7 +32,10 @@ export function HeroSection() {
           top: auto;
         }
         .lp-hero-cta {
-          transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 180ms ease;
+          transition:
+            transform 160ms cubic-bezier(0.23, 1, 0.32, 1),
+            background-color 160ms ease,
+            box-shadow 180ms ease;
         }
         .lp-hero-cta:active {
           transform: scale(0.97);
@@ -40,6 +43,9 @@ export function HeroSection() {
         @media (hover: hover) and (pointer: fine) {
           .lp-hero-cta:hover {
             transform: translateY(-1.5px);
+          }
+          .lp-hero-cta-secondary:hover {
+            background-color: #f5f3ff !important;
           }
           .lp-hero-cta:active {
             transform: scale(0.97);
@@ -94,12 +100,12 @@ export function HeroSection() {
               ease: [0.22, 1, 0.36, 1],
             }}
             className="mx-auto mt-3 max-w-2xl text-pretty text-[15px] leading-relaxed sm:text-[16.5px]"
-            style={{ color: "#4A4A57" }}
+            style={{ color: "#3F3F46" }}
           >
             {HERO_CONTENT.subtitle}
           </motion.p>
 
-          {/* Os 2 botões originais: gradiente roxo-para-laranja + escuro #121215 */}
+          {/* Hierarquia dos CTAs: gradiente primário + secundário branco com borda #27272A */}
           <motion.div
             initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
@@ -130,10 +136,11 @@ export function HeroSection() {
                   reducedMotion,
                 )
               }
-              className="lp-hero-cta lp-btn-dark w-full sm:w-auto outline-none focus:outline-none focus-visible:outline-none focus:ring-0"
+              className="lp-hero-cta lp-hero-cta-secondary inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-full px-6 text-[15px] font-medium sm:w-auto outline-none focus:outline-none focus-visible:outline-none focus:ring-0"
               style={{
-                backgroundColor: "#121215",
-                color: "#FFFFFF",
+                backgroundColor: "#FFFFFF",
+                border: "1.5px solid #27272A",
+                color: "#18181B",
                 outline: "none",
               }}
             >
@@ -155,14 +162,58 @@ export function HeroSection() {
               delay: reducedMotion ? 0 : 0.27,
               ease: [0.22, 1, 0.36, 1],
             }}
-            className="mt-2.5 text-[12.5px]"
-            style={{ color: "#6D6D7A" }}
+            className="mt-2.5 text-[12.5px] font-medium"
+            style={{ color: "#3F3F46" }}
           >
             {HERO_CONTENT.microcopy}
           </motion.p>
         </div>
 
         <HeroShowcase />
+
+        {/* Faixa horizontal limpa com 4 métricas logo abaixo do Hero */}
+        <motion.div
+          aria-label="Números em destaque"
+          initial={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{
+            duration: reducedMotion ? 0.2 : 0.48,
+            delay: reducedMotion ? 0 : 0.56,
+            ease: [0.22, 1, 0.36, 1],
+          }}
+          className="mx-auto mt-6 max-w-5xl rounded-2xl border border-zinc-200/80 bg-white/80 backdrop-blur-sm"
+          style={{
+            backgroundColor: "rgba(255, 255, 255, 0.82)",
+            boxShadow: "0 12px 30px -20px rgba(24, 24, 27, 0.18)",
+          }}
+        >
+          <div className="grid grid-cols-1 divide-y divide-zinc-200 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+            {[
+              { value: "24h", label: "de atendimento no WhatsApp" },
+              { value: "0", label: "clientes sem resposta" },
+              { value: "100%", label: "agenda preenchida no automático" },
+              { value: "3 min", label: "para configurar e ativar" },
+            ].map((metric) => (
+              <div
+                key={metric.value}
+                className="flex flex-col items-center justify-center px-4 py-4 text-center"
+              >
+                <p
+                  className={`${poppins.className} text-xl font-semibold tabular-nums text-zinc-900`}
+                  style={{ color: "#18181B" }}
+                >
+                  {metric.value}
+                </p>
+                <p
+                  className="mt-1 text-xs text-zinc-600"
+                  style={{ color: "#52525B" }}
+                >
+                  {metric.label}
+                </p>
+              </div>
+            ))}
+          </div>
+        </motion.div>
       </div>
     </section>
   );
