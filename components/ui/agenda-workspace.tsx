@@ -2,8 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "next/navigation";
-import { AlertTriangle, CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Loader2, PanelLeftClose, PanelLeftOpen, Plus, RotateCw, SlidersHorizontal, Users, Wallet, XCircle } from "lucide-react";
+import { Menu } from "@base-ui/react/menu";
+import { Popover } from "@base-ui/react/popover";
+import { AlertTriangle, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, CircleDollarSign, Clock3, Eye, EyeOff, Info, Loader2, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus, RotateCw, SlidersHorizontal, Users, X, XCircle } from "lucide-react";
 import { toast, Toaster } from "sonner";
 import { agendaBoundary, agendaClock, agendaMonth, agendaRange, agendaViews, buildWhatsAppReminderDraft, dispatchInternalWhatsAppMessage, findAppointmentConflict, formatAgendaDay, isAppointmentPaid, isReadyToComplete, isUnpaidCompleted, localDayMinuteToUtcIso, overlapsScheduleBlock, shiftAgendaDay, shiftAgendaMonth } from "@/lib/agenda";
 import type { AgendaView } from "@/lib/agenda";
@@ -28,21 +31,22 @@ import type { Service } from "@/lib/types/service";
 import type { Collaborator, CollaboratorsListResponse, WorkScheduleSlot } from "@/lib/types/team";
 import { getCanonicalClientId, useClients } from "@/lib/use-clients";
 import { useWaitlist, waitlistCandidates, type WaitlistEntry } from "@/lib/use-waitlist";
-import { AgendaAppointmentDetails, AgendaCard, WhatsAppLink } from "./agenda-card";
-import type { AgendaItemProps, AgendaPayment } from "./agenda-card";
+import { AgendaAppointmentDetails, AgendaCard, AppointmentQuickSheet, WhatsAppLink } from "./agenda-card";
+import type { AgendaItemProps, AgendaPayment, HoverCardAnchor } from "./agenda-card";
 import { useCompanySettings } from "@/lib/use-company-settings";
 import { AgendaMonthGrid, agendaRangeLabel, AgendaTimeGrid } from "./agenda-calendar";
-import { AgendaDialog, ProfessionalAvatar } from "./agenda-controls";
+import { AgendaDialog, ProfessionalAvatar, ProfessionalAvatarStack } from "./agenda-controls";
 import type { AgendaPerson } from "./agenda-controls";
 import { AgendaEditor, type AgendaEditorTab } from "./agenda-editor";
-import { AgendaStatusBadge, PaidBadge } from "./agenda-status";
-import { appointmentStatusTone, StatusDot } from "./status-badge";
+import { AgendaStatusBar, AgendaStatusIcon, AgendaStatusLegend, FitInBadge, getAgendaCardStyle, getAgendaSecondaryInk, getAgendaStatusAccent, isInactiveAppointmentStatus } from "./agenda-status";
+import { StatusDot, type StatusTone } from "./status-badge";
 import { SmartWaitlistDrawer } from "./smart-waitlist-drawer";
 
 type StatusFilter = "" | AppointmentStatus | "CANCELED_OR_ABSENT" | "awaitingClosure";
 type AlertFilter = "readyToComplete" | "unpaidCompleted";
 type Filter = StatusFilter | AlertFilter;
 const SIDEBAR_COLLAPSE_KEY = "atelier_agenda_sidebar_collapsed";
+const SHOW_CANCELED_KEY = "atelier_agenda_show_canceled";
 
 function readSidebarCollapsed(): boolean {
   if (typeof window === "undefined") return false;
@@ -61,6 +65,24 @@ function writeSidebarCollapsed(collapsed: boolean): void {
     // Storage indisponível
   }
 }
+
+function readShowCanceled(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(SHOW_CANCELED_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function writeShowCanceled(show: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(SHOW_CANCELED_KEY, String(show));
+  } catch {
+    // Storage indisponível
+  }
+}
 type EditorTarget =
   | Appointment
   | {
@@ -73,6 +95,7 @@ type EditorTarget =
       initialClientName?: string;
       initialClientPhone?: string;
       initialServiceId?: string;
+      initialIsFitIn?: boolean;
       fromWaitlistId?: string;
     }
   | "new"
@@ -82,11 +105,12 @@ const emptyBlocks: ScheduleBlock[] = [];
 const metricIcons = [CalendarDays, CheckCircle2, Clock3, XCircle];
 const metricIconTones = [
   "bg-subtle text-ink",
-  "bg-subtle text-[var(--status-success)]",
-  "bg-subtle text-[var(--status-warning)]",
+  "bg-subtle text-[var(--status-confirmed)]",
+  "bg-subtle text-[var(--status-info)]",
   "bg-subtle text-[var(--status-danger)]",
 ];
-const control = "inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-xs font-semibold text-ink-secondary transition-colors hover:border-border-strong hover:text-ink focus-visible:outline-2 focus-visible:outline-accent lg:min-h-9 lg:px-2.5";
+const controlBase = "min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-xs font-semibold text-ink-secondary transition-colors hover:border-border-strong hover:text-ink focus-visible:outline-2 focus-visible:outline-accent lg:min-h-9 lg:px-2.5";
+const control = `inline-flex ${controlBase}`;
 
 // Cache em memória com staleTime + keepPreviousData para evitar refetch bloqueante ao trocar aba/dia.
 const AGENDA_RANGE_STALE_TIME_MS = 30_000;
@@ -317,7 +341,7 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
   }) => ReactNode;
 }) {
   const { locale, t } = useLocale();
-  const { mode } = useTheme();
+  const { mode, palette } = useTheme();
   const copy = agendaStrings(locale);
   const searchParams = useSearchParams();
   const targetId = searchParams.get("appointmentId");
@@ -342,17 +366,68 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
   const [highlightedId, setHighlightedId] = useState("");
   const [agendaFiltersOpen, setAgendaFiltersOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [showCanceled, setShowCanceled] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
+  const [isCoarsePointer, setIsCoarsePointer] = useState(false);
+  const [mobilePersonId, setMobilePersonId] = useState<string>("");
+  const [quickSheetAppointment, setQuickSheetAppointment] = useState<Appointment | null>(null);
+  const [monthDayPopover, setMonthDayPopover] = useState<{
+    date: string;
+    rows: Appointment[];
+    anchor: HoverCardAnchor;
+  } | null>(null);
   const lastOpenedTriggerRef = useRef<HTMLElement | null>(null);
   const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
     setSidebarCollapsed(readSidebarCollapsed());
+    setShowCanceled(readShowCanceled());
+
+    const mobileMq = window.matchMedia("(max-width: 767px)");
+    const coarseMq = window.matchMedia("(pointer: coarse)");
+    const syncMedia = () => {
+      setIsMobileViewport(mobileMq.matches);
+      setIsCoarsePointer(coarseMq.matches);
+    };
+    syncMedia();
+    mobileMq.addEventListener("change", syncMedia);
+    coarseMq.addEventListener("change", syncMedia);
+    return () => {
+      mobileMq.removeEventListener("change", syncMedia);
+      coarseMq.removeEventListener("change", syncMedia);
+    };
   }, []);
+
+  useEffect(() => {
+    if (!monthDayPopover) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMonthDayPopover(null);
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      if (!(event.target as Element | null)?.closest("[data-agenda-month-popover], [data-agenda-month-more]")) {
+        setMonthDayPopover(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [monthDayPopover]);
 
   function toggleSidebarCollapsed() {
     setSidebarCollapsed((prev) => {
       const next = !prev;
       writeSidebarCollapsed(next);
+      return next;
+    });
+  }
+
+  function toggleShowCanceled() {
+    setShowCanceled((prev) => {
+      const next = !prev;
+      writeShowCanceled(next);
       return next;
     });
   }
@@ -535,6 +610,8 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
   const main = useAgendaRange(path, range.from, range.to, timezone, refresh, emptyAppointments, true, bookingSignal, onSyncedAppointments);
   const mini = useAgendaRange(path, month.from, month.to, timezone, refresh, emptyAppointments, !sameMonthRange, bookingSignal, onSyncedAppointments);
   const openedAppointment = opened && (main.rows.find((row) => row.id === opened.id) ?? opened);
+  const activeQuickSheetAppointment =
+    quickSheetAppointment && (main.rows.find((row) => row.id === quickSheetAppointment.id) ?? quickSheetAppointment);
   const schedule = useAgendaRange(isOwner ? "/schedule-blocks" : "/me/schedule-blocks",
     range.from, range.to, timezone, refresh, emptyBlocks, view === "day" || view === "week");
   const global = useGlobalAppointments(path, canManagePayments, refresh + changedPayment);
@@ -591,6 +668,19 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
   const activePeople = useMemo(() => isOwner ? catalog.people.filter((person) => person.isActive) : [session], [isOwner, catalog.people, session]);
   const selectedPeople = useMemo(() => selectedPersonIds === null ? activePeople : activePeople.filter(({ id }) => selectedPersonIds.has(id)),
     [activePeople, selectedPersonIds]);
+  // Abaixo de 768px na visão Dia, exibe um profissional por vez com seletor de avatares
+  const effectiveMobilePersonId = useMemo(() => {
+    if (!selectedPeople.length) return "";
+    return selectedPeople.some((p) => p.id === mobilePersonId) ? mobilePersonId : selectedPeople[0].id;
+  }, [mobilePersonId, selectedPeople]);
+  const dayGridPeople = useMemo(() => {
+    if (view !== "day") return undefined;
+    if (isMobileViewport && selectedPeople.length > 1) {
+      const active = selectedPeople.find((p) => p.id === effectiveMobilePersonId) ?? selectedPeople[0];
+      return active ? [active] : selectedPeople;
+    }
+    return selectedPeople;
+  }, [effectiveMobilePersonId, isMobileViewport, selectedPeople, view]);
   const showTimeGrid = view === "day" || view === "week";
   const [workSchedules, setWorkSchedules] = useState<{
     people: AgendaPerson[];
@@ -694,13 +784,15 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
   }, [clock, pastPendingAppointments]);
   // Contadores por estado para os pills da barra lateral (sem banners grandes no topo da grade).
   const statusChipCounts = useMemo(() => {
+    let pending = 0;
     let confirmed = 0;
     let pendingPayment = 0;
     let completed = 0;
     let canceled = 0;
     let awaitingClosure = 0;
     for (const row of periodRows) {
-      if (row.status === "CONFIRMED") confirmed += 1;
+      if (row.status === "PENDING") pending += 1;
+      else if (row.status === "CONFIRMED") confirmed += 1;
       else if (row.status === "PENDING_PAYMENT") pendingPayment += 1;
       else if (row.status === "COMPLETED") completed += 1;
       else if (row.status === "CANCELED" || row.status === "NO_SHOW") canceled += 1;
@@ -712,15 +804,19 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
         awaitingClosure += 1;
       }
     }
-    return { confirmed, pendingPayment, completed, canceled, awaitingClosure };
+    return { pending, confirmed, pendingPayment, completed, canceled, awaitingClosure };
   }, [periodRows, canManagePayments, displayedPayments]);
   const shown = useMemo(() => periodRows.filter((row) => {
+    // Quando o toggle "Mostrar cancelados" estiver desligado, oculta cancelados salvo se o filtro explícito de cancelados estiver ativo.
+    if (!showCanceled && row.status === "CANCELED" && status !== "CANCELED" && status !== "CANCELED_OR_ABSENT") {
+      return false;
+    }
     if (status === "readyToComplete") return isReadyToComplete(row, now);
     if (status === "unpaidCompleted" || status === "awaitingClosure") {
       return row.awaitingClosure === true || isUnpaidCompleted(row, displayedPayments?.get(row.id));
     }
     return filterStatus(row, status);
-  }), [now, periodRows, status, displayedPayments]);
+  }), [now, periodRows, showCanceled, status, displayedPayments]);
   const rowsByDay = useMemo(() => {
     const rows = new Map<string, Appointment[]>();
     for (const row of shown) {
@@ -745,11 +841,17 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
   const summaryCounts = useMemo(() => {
     let completed = 0;
     let canceled = 0;
+    let onlyCanceled = 0;
     for (const row of metricRows) {
       if (row.status === "COMPLETED") completed += 1;
-      else if (row.status === "CANCELED" || row.status === "NO_SHOW") canceled += 1;
+      else if (row.status === "CANCELED") {
+        canceled += 1;
+        onlyCanceled += 1;
+      } else if (row.status === "NO_SHOW") {
+        canceled += 1;
+      }
     }
-    return { total: metricRows.length, completed, canceled };
+    return { total: metricRows.length, completed, canceled, onlyCanceled };
   }, [metricRows]);
 
   const metrics: { filter: StatusFilter; label: string; count: number }[] = [
@@ -766,7 +868,17 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
   function openAppointmentDetails(row: Appointment) {
     lastOpenedTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setActionError("");
+    setQuickSheetAppointment(null);
     setOpened(row);
+  }
+  function handleAppointmentSelect(row: Appointment) {
+    // Em dispositivos touch ou mobile (< 768px), o toque abre direto o bottom sheet rápido
+    if (isCoarsePointer || isMobileViewport) {
+      setActionError("");
+      setQuickSheetAppointment(row);
+      return;
+    }
+    openAppointmentDetails(row);
   }
   function closeOpenedDetails() {
     setOpened(null);
@@ -880,7 +992,7 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
       clientName: entry.clientName,
       clientPhone: entry.clientPhone,
       notes: entry.notes,
-      initialStatus: "CONFIRMED",
+      initialStatus: "PENDING",
     };
     async function bookEntry() {
       if (!waitlist.hasEntry(entry.id)) return null;
@@ -1110,26 +1222,48 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
     compact: boolean,
     showAlertActions = true,
     variant: "day" | "week" | "month" = "day",
+    layout?: { narrow: boolean; short: boolean; durationMinutes: number; heightPx?: number },
   ) {
     const person = staff.get(row.collaboratorId);
     const start = formatTimeInTimezone(row.startsAt, timezone, locale);
     const end = formatTimeInTimezone(row.endsAt, timezone, locale);
     const payment = displayedPayments?.get(row.id);
     const paid = isAppointmentPaid(payment);
-    const awaitingClosure = canManagePayments && row.awaitingClosure === true;
+    const awaitingClosure = row.awaitingClosure === true;
     const unpaidCompleted = showAlertActions && isUnpaidCompleted(row, payment);
+    const isCanceled = row.status === "CANCELED";
+    const isInactive = isInactiveAppointmentStatus(row.status);
     const needsCompletion =
       row.status === "CONFIRMED" &&
       !Number.isNaN(Date.parse(row.endsAt)) &&
       (now || Date.now()) >= Date.parse(row.endsAt);
-    const needsCharge = canManagePayments && (awaitingClosure || unpaidCompleted);
-    const isPendingPayment = row.status === "PENDING_PAYMENT";
-    const isCompleted = row.status === "COMPLETED";
-    const isCanceled = row.status === "CANCELED" || row.status === "NO_SHOW";
-    const statusLabel = awaitingClosure ? copy.awaitingClosure : t.status[row.status];
-    const statusTone = awaitingClosure ? "warning" : appointmentStatusTone(row.status);
+    // Regra estrita de selos verdes:
+    // 1) Horário encerrado e ainda não concluído -> selo "Concluir" (mesmo se já estiver pago).
+    // 2) Concluído sem pagamento registrado (e com canManagePayments) -> selo "Cobrar".
+    // 3) Concluído e pago -> nenhum selo. Nunca exibir "Cobrar" antes de concluir.
+    const needsCompleteBadge =
+      showAlertActions &&
+      row.status !== "COMPLETED" &&
+      !isInactive &&
+      (needsCompletion || awaitingClosure);
+    const needsChargeBadge =
+      showAlertActions &&
+      canManagePayments &&
+      row.status === "COMPLETED" &&
+      !paid &&
+      (unpaidCompleted || awaitingClosure);
+    const hasActionBadge = needsCompleteBadge || needsChargeBadge;
+    const isFitIn = Boolean(row.isFitIn);
+    const fitInLabel = "Encaixe";
+    const statusLabel = needsCompleteBadge
+      ? "Aguardando fech."
+      : row.status === "PENDING" || row.status === "PENDING_PAYMENT"
+        ? "Pendente"
+        : t.status[row.status];
     const firstName = row.clientName.trim().split(/\s+/)[0] || row.clientName;
+    const statusAccent = getAgendaStatusAccent(row.status);
     const description = [
+      isFitIn ? fitInLabel : null,
       row.clientName,
       row.serviceNameSnapshot,
       `${start} – ${end}`,
@@ -1140,134 +1274,419 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
       .filter(Boolean)
       .join(" · ");
 
-    const dotToneClass =
-      statusTone === "success"
-        ? "bg-[var(--status-success)]"
-        : statusTone === "warning"
-          ? "bg-[var(--status-warning)]"
-          : statusTone === "danger"
-            ? "bg-[var(--status-danger)]"
-            : "bg-ink-muted";
+    const cardStyle = getAgendaCardStyle(row, mode === "dark");
+    const durationMinutes = layout?.durationMinutes ?? row.serviceDurationMinutesSnapshot ?? 30;
+    const isShort30 = durationMinutes <= 30;
+    const isMedium31to44 = durationMinutes > 30 && durationMinutes < 45;
+    const isNarrow = Boolean(layout?.narrow);
+    const canceledStrike = isCanceled ? "line-through decoration-current/60" : "";
 
-    const cardSurface = isCanceled
-      ? "border-border-subtle bg-subtle/40 opacity-60"
-      : isPendingPayment
-        ? "border-amber-500/45 border-l-[3px] border-l-amber-500 bg-amber-500/[0.08] shadow-xs hover:border-amber-500/70 dark:border-amber-400/35 dark:border-l-amber-400 dark:bg-amber-500/12"
-        : isCompleted
-          ? "border-border-subtle bg-subtle/60"
-          : "border-border-subtle bg-surface shadow-xs hover:border-border-strong";
+    // Visão Mês: pílula de uma linha (altura 24px): [avatar profissional 16px] [ícone] horário + nome
+    if (variant === "month") {
+      return (
+        <div
+          data-agenda-status={row.status}
+          data-agenda-fit-in={isFitIn || undefined}
+          data-agenda-event
+          data-agenda-highlighted={row.id === highlightedId || undefined}
+          style={cardStyle}
+          className={`relative flex h-6 w-full min-w-0 items-center overflow-hidden rounded-[7px] border pl-[5px] pr-1.5 transition-colors hover:border-border-strong ${
+            isInactive ? "opacity-60" : ""
+          } ${row.id === highlightedId ? "ring-2 ring-inset ring-accent" : ""}`}
+        >
+          <AgendaStatusBar status={row.status} />
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              handleAppointmentSelect(row);
+            }}
+            title={`${isFitIn ? `${fitInLabel} · ` : ""}${start}–${end} · ${row.clientName} · ${row.serviceNameSnapshot} · ${statusLabel}`}
+            aria-label={`${copy.openDetails} · ${description}`}
+            className="flex min-w-0 flex-1 cursor-pointer items-center gap-1 overflow-hidden text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+          >
+            {person && (
+              <ProfessionalAvatar
+                person={person}
+                className="size-4 text-[8px]"
+                ringColor={statusAccent}
+              />
+            )}
+            <span style={{ color: statusAccent }} className="inline-flex shrink-0 items-center">
+              <AgendaStatusIcon status={row.status} className="size-2.5 shrink-0" />
+            </span>
+            <span className="shrink-0 text-[11px] font-medium text-ink-muted tabular-nums">
+              {start}
+            </span>
+            <span className={`min-w-0 flex-1 truncate text-[11px] font-semibold text-ink ${canceledStrike}`}>
+              {firstName}
+            </span>
+            {isFitIn && <FitInBadge iconOnly label={fitInLabel} />}
+          </button>
+        </div>
+      );
+    }
+
+    // Visão Semana: card da grade com avatar do profissional (18px) no canto superior direito
+    if (variant === "week") {
+      return (
+        <div
+          data-agenda-status={row.status}
+          data-agenda-fit-in={isFitIn || undefined}
+          data-agenda-event
+          data-agenda-highlighted={row.id === highlightedId || undefined}
+          style={cardStyle}
+          className={`relative flex size-full min-w-0 overflow-hidden rounded-[10px] border transition-colors hover:border-border-strong ${
+            isInactive ? "opacity-60" : ""
+          } ${row.id === highlightedId ? "ring-2 ring-inset ring-accent" : ""}`}
+        >
+          <AgendaStatusBar status={row.status} />
+          <button
+            type="button"
+            onClick={() => handleAppointmentSelect(row)}
+            title={`${isFitIn ? `${fitInLabel} · ` : ""}${start}–${end} · ${row.clientName} · ${row.serviceNameSnapshot} · ${person?.name ?? ""} · ${statusLabel}`}
+            aria-label={`${copy.openDetails} · ${description}`}
+            className={`flex min-w-0 flex-1 cursor-pointer flex-col items-start overflow-hidden pl-2.5 pr-1.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent group-active/agenda-drag:cursor-grabbing ${
+              isShort30 || isNarrow ? "justify-center py-0.5" : "justify-start gap-0.5 py-1.5"
+            }`}
+          >
+            {isShort30 ? (
+              <span className="flex w-full min-w-0 items-center gap-1 leading-tight">
+                <span style={{ color: statusAccent }} className="inline-flex shrink-0 items-center">
+                  <AgendaStatusIcon status={row.status} className="size-2.5 shrink-0" />
+                </span>
+                <span className="shrink-0 text-[11px] font-medium text-ink-muted tabular-nums">
+                  {start}
+                </span>
+                <span data-agenda-week-name className={`min-w-0 flex-1 truncate text-[12px] font-semibold text-ink ${canceledStrike}`}>
+                  {firstName}
+                </span>
+                {isFitIn && <FitInBadge iconOnly label={fitInLabel} />}
+                {person && (
+                  <ProfessionalAvatar
+                    person={person}
+                    className="size-[18px] text-[8px]"
+                    ringColor={statusAccent}
+                  />
+                )}
+              </span>
+            ) : (
+              <>
+                <span className="flex w-full min-w-0 items-center justify-between gap-1 leading-tight">
+                  <span className="inline-flex min-w-0 items-center gap-1">
+                    <span style={{ color: statusAccent }} className="inline-flex shrink-0 items-center">
+                      <AgendaStatusIcon status={row.status} className="size-3 shrink-0" />
+                    </span>
+                    <span className="truncate text-[11px] font-medium text-ink-muted tabular-nums">
+                      {start}
+                    </span>
+                    {isFitIn && <FitInBadge iconOnly label={fitInLabel} />}
+                  </span>
+                  {person && (
+                    <ProfessionalAvatar
+                      person={person}
+                      className="size-[18px] text-[8px]"
+                      ringColor={statusAccent}
+                    />
+                  )}
+                </span>
+                <span data-agenda-week-name className={`w-full truncate text-[12px] font-semibold leading-tight text-ink ${canceledStrike}`}>
+                  {row.clientName}
+                </span>
+                {!isMedium31to44 && !isNarrow && (
+                  <span className={`w-full truncate text-[11px] leading-tight text-ink-muted ${canceledStrike}`}>
+                    {row.serviceNameSnapshot}
+                  </span>
+                )}
+              </>
+            )}
+          </button>
+        </div>
+      );
+    }
+
+    // Visão Dia: layout guiado pela ALTURA em pixels (heightPx), fundo 100% opaco, barra lateral 4px, sem sombra/avatares/riscados
+    const secondaryInk = getAgendaSecondaryInk(row.status, isFitIn);
+    const heightPx = layout?.heightPx ?? durationMinutes * 2.8;
+    const isTinyHeight = heightPx < 40;
+    const isCompactHeight = heightPx >= 40 && heightPx < 56;
+    const isNoShow = row.status === "NO_SHOW";
+    const hasRoomForFooter = isNoShow ? heightPx >= 56 : hasActionBadge ? heightPx >= 90 : heightPx >= 76;
+    const statusDotColor = getAgendaStatusAccent(row.status, false);
+
+    if (isCanceled) {
+      return (
+        <div
+          data-agenda-status={row.status}
+          data-agenda-fit-in={isFitIn || undefined}
+          data-agenda-event
+          data-agenda-highlighted={row.id === highlightedId || undefined}
+          style={cardStyle}
+          className={`relative flex h-full w-full min-w-0 items-center overflow-hidden rounded-[8px] border shadow-none ${
+            row.id === highlightedId ? "ring-2 ring-inset ring-accent" : ""
+          }`}
+        >
+          <AgendaStatusBar status={row.status} widthClass="w-[4px]" />
+          <button
+            type="button"
+            onClick={() => handleAppointmentSelect(row)}
+            aria-label={`${copy.openDetails} · ${description}`}
+            className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 overflow-hidden pl-[14px] pr-[10px] text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+          >
+            <XCircle
+              className="size-3.5 shrink-0"
+              style={{ color: "var(--agenda-canceled-accent)" }}
+              aria-hidden="true"
+            />
+            <span
+              style={{ color: secondaryInk }}
+              className="shrink-0 text-[12px] font-medium tabular-nums"
+            >
+              {start}
+            </span>
+            <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">
+              {row.clientName}
+            </span>
+            <span
+              style={{ color: secondaryInk }}
+              className="shrink-0 text-[11px] font-medium"
+            >
+              Cancelado
+            </span>
+          </button>
+        </div>
+      );
+    }
 
     return (
       <div
         data-agenda-status={row.status}
+        data-agenda-fit-in={isFitIn || undefined}
         data-agenda-event
         data-agenda-highlighted={row.id === highlightedId || undefined}
-        className={`relative flex size-full min-w-0 overflow-hidden rounded-lg border text-ink transition-colors ${cardSurface} ${
+        style={cardStyle}
+        className={`relative flex size-full min-w-0 overflow-hidden rounded-[8px] border shadow-none ${
           row.id === highlightedId ? "ring-2 ring-inset ring-accent" : ""
         }`}
       >
+        <AgendaStatusBar status={row.status} isFitIn={isFitIn} widthClass="w-[4px]" />
         <button
           type="button"
-          onClick={() => openAppointmentDetails(row)}
-          title={`${start} · ${row.clientName} · ${row.serviceNameSnapshot}`}
+          onClick={() => handleAppointmentSelect(row)}
           aria-label={`${copy.openDetails} · ${description}`}
-          className={`flex min-w-0 flex-1 cursor-pointer flex-col items-start overflow-hidden text-left hover:bg-subtle/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent group-active/agenda-drag:cursor-grabbing ${
-            variant === "week" || variant === "month"
-              ? "justify-center px-1.5 py-0.5"
-              : compact
-                ? "justify-center px-2 py-0.5"
-                : "justify-start gap-0.5 px-2 py-1.5"
+          className={`flex min-w-0 flex-1 cursor-pointer flex-col items-start overflow-hidden pl-[14px] pr-[10px] text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent group-active/agenda-drag:cursor-grabbing ${
+            isTinyHeight
+              ? "justify-center py-0.5"
+              : isCompactHeight
+                ? "justify-center gap-0.5 py-1"
+                : "justify-start gap-0.5 py-[8px]"
           }`}
         >
-          {variant === "week" ? (
-            <span className="flex w-full min-w-0 items-center gap-1 text-xs leading-tight">
-              <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${dotToneClass}`} />
-              <span className={`shrink-0 font-semibold tabular-nums ${isCanceled ? "line-through text-ink-secondary" : "text-ink"}`}>
+          {isTinyHeight ? (
+            /* altura < 40px: uma linha — "17:45  Nome" (serviço apenas no hover) */
+            <span className="flex w-full min-w-0 items-center gap-2 leading-tight">
+              <span
+                style={{ color: secondaryInk }}
+                className="shrink-0 text-[12px] font-medium tabular-nums"
+              >
                 {start}
               </span>
-              <span
-                data-agenda-week-name
-                className={`min-w-0 flex-1 truncate font-medium ${isCanceled ? "line-through text-ink-secondary" : "text-ink"}`}
-              >
-                {firstName}
+              <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">
+                {row.clientName}
               </span>
+              {isFitIn && <FitInBadge iconOnly label={fitInLabel} />}
             </span>
-          ) : variant === "month" ? (
-            <span className="flex w-full min-w-0 items-center gap-1.5 text-xs leading-tight">
-              <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${dotToneClass}`} />
-              <span className={`min-w-0 flex-1 truncate font-medium ${isCanceled ? "line-through text-ink-secondary" : "text-ink"}`}>
-                {firstName}
-              </span>
-            </span>
-          ) : compact ? (
-            <span className="flex w-full min-w-0 items-center gap-1.5 text-xs leading-tight">
-              <span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${dotToneClass}`} />
-              {isCompleted && <Check className="size-3 shrink-0 text-ink-secondary" aria-hidden="true" />}
-              <span className={`min-w-0 truncate ${isCanceled ? "line-through text-ink-secondary" : ""}`}>
-                <strong className="font-semibold text-ink">{row.clientName}</strong>
-                <span className="text-ink-secondary"> · {row.serviceNameSnapshot}</span>
-              </span>
-            </span>
-          ) : (
+          ) : isCompactHeight ? (
+            /* altura 40–55px: linha 1 nome; linha 2 "17:45 · Serviço" (serviço trunca) */
             <>
-              <span className={`flex w-full min-w-0 items-center gap-1.5 text-xs font-semibold leading-tight text-ink ${isCanceled ? "line-through text-ink-secondary" : ""}`}>
-                {isCompleted && <Check className="size-3.5 shrink-0 text-[var(--status-success)]" aria-hidden="true" />}
-                <span className="min-w-0 flex-1 truncate">{row.clientName}</span>
+              <span className="w-full truncate text-[13px] font-semibold leading-tight">
+                {row.clientName}
               </span>
-              <span className={`w-full shrink-0 truncate text-xs leading-tight text-ink-secondary ${isCanceled ? "line-through" : ""}`}>
-                {row.serviceNameSnapshot} · <span className="tabular-nums">{start}–{end}</span>
+              <span className="flex w-full min-w-0 items-center gap-1.5 leading-tight">
+                <span
+                  style={{ color: secondaryInk }}
+                  className="min-w-0 flex-1 truncate text-[12px] tabular-nums"
+                >
+                  {start} · {row.serviceNameSnapshot}
+                </span>
+                {isFitIn && <FitInBadge compact label={fitInLabel} />}
               </span>
-              <span className="flex w-full shrink-0 flex-wrap items-center gap-x-2 gap-y-0.5 pt-0.5 text-xs leading-tight">
-                {isPendingPayment && !awaitingClosure ? (
-                  <AgendaStatusBadge status="PENDING_PAYMENT" label={statusLabel} />
-                ) : (
-                  <StatusDot tone={statusTone} label={statusLabel} />
-                )}
-                {paid && <PaidBadge compact label={copy.paid} />}
-                {needsCompletion && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
-                    <span className="size-1.5 rounded-full bg-amber-500 animate-pulse" aria-hidden="true" />
-                    {locale === "es" ? "Concluir ahora" : "Concluir agora"}
-                  </span>
-                )}
-                {needsCharge && (
-                  <span
-                    role="button"
-                    tabIndex={0}
-                    data-agenda-quick-action
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      openPayments(row.id, awaitingClosure);
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" || event.key === " ") {
-                        event.preventDefault();
+            </>
+          ) : (
+            /* altura >= 56px: 3 linhas — linha 1 nome; linha 2 horário; linha 3 serviço em linha própria (até 2 linhas); rodapé status só se sobrar altura */
+            <>
+              <span className="line-clamp-2 w-full break-words text-[13px] font-semibold leading-snug">
+                {row.clientName}
+              </span>
+
+              <span
+                style={{ color: secondaryInk }}
+                className="w-full whitespace-nowrap text-[12px] font-medium leading-snug tabular-nums"
+              >
+                {start} – {end}
+              </span>
+
+              <span className="flex w-full min-w-0 items-start gap-1.5 leading-snug">
+                <span
+                  style={{ color: secondaryInk }}
+                  className={`${isNarrow ? "truncate" : "line-clamp-2 break-words"} min-w-0 flex-1 text-[12px]`}
+                >
+                  {row.serviceNameSnapshot}
+                </span>
+                {isFitIn && <FitInBadge compact label={fitInLabel} />}
+              </span>
+
+              {hasRoomForFooter && (
+                <span className="mt-auto flex w-full min-w-0 items-center gap-1.5 pt-1 leading-none">
+                  {isNoShow ? (
+                    <AlertTriangle
+                      className="size-3 shrink-0"
+                      style={{ color: statusDotColor }}
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      style={{ backgroundColor: statusDotColor }}
+                      className="size-2 shrink-0 rounded-full"
+                    />
+                  )}
+                  {!(isNarrow && hasActionBadge) && (
+                    <span
+                      style={{ color: isNoShow ? "currentColor" : secondaryInk }}
+                      className={`min-w-0 truncate text-[11px] ${isNoShow ? "font-semibold" : "font-medium"}`}
+                    >
+                      {statusLabel}
+                    </span>
+                  )}
+                  {needsCompleteBadge && (
+                    <span
+                      role="button"
+                      tabIndex={0}
+                      data-agenda-quick-action
+                      data-agenda-complete-badge
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        if (row.status === "CONFIRMED") {
+                          void update(row, "COMPLETED");
+                        } else {
+                          handleAppointmentSelect(row);
+                        }
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          if (row.status === "CONFIRMED") {
+                            void update(row, "COMPLETED");
+                          } else {
+                            handleAppointmentSelect(row);
+                          }
+                        }
+                      }}
+                      style={{
+                        backgroundColor: "var(--agenda-action-bg)",
+                        borderColor: "var(--agenda-action-border)",
+                        color: "var(--agenda-action-ink)",
+                      }}
+                      className="ml-auto inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap transition-opacity hover:opacity-90"
+                    >
+                      <CheckCircle2 size={11} aria-hidden="true" />
+                      <span>Concluir</span>
+                    </span>
+                  )}
+                  {needsChargeBadge && (
+                    <span
+                      role="button"
+                      tabIndex={0}
+                      data-agenda-quick-action
+                      data-agenda-charge-badge
+                      onClick={(event) => {
                         event.stopPropagation();
                         openPayments(row.id, awaitingClosure);
-                      }
-                    }}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300"
-                  >
-                    <Wallet size={10} aria-hidden="true" />
-                    {locale === "es" ? "Cobrar" : "Cobrar"}
-                  </span>
-                )}
-              </span>
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          openPayments(row.id, awaitingClosure);
+                        }
+                      }}
+                      style={{
+                        backgroundColor: "var(--agenda-action-bg)",
+                        borderColor: "var(--agenda-action-border)",
+                        color: "var(--agenda-action-ink)",
+                      }}
+                      className="ml-auto inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap transition-opacity hover:opacity-90"
+                    >
+                      <CircleDollarSign size={11} aria-hidden="true" />
+                      <span>Cobrar</span>
+                    </span>
+                  )}
+                </span>
+              )}
             </>
           )}
         </button>
 
-        {showAlertActions && !compact && (
-          <div className="hidden shrink-0 flex-col items-center justify-start gap-1 px-1 py-1.5 @min-[8rem]:flex [&:empty]:hidden">
-            <WhatsAppLink
-              appointment={row}
-              timezone={timezone}
-              person={person}
-              companyName={company?.companyName}
-              reminders={settings.reminders}
-              bookingAppUrl={bookingAppUrl}
-              glyphOnly
-            />
+        {/* Canto superior direito: ícone verde de ação (quando não há espaço no rodapé) + ícone WhatsApp */}
+        {showAlertActions && !compact && (!isTinyHeight || hasActionBadge) && (
+          <div className="flex shrink-0 items-start gap-1 pr-[8px] pt-[7px] [&:empty]:hidden">
+            {needsCompleteBadge && !hasRoomForFooter && (
+              <button
+                type="button"
+                data-agenda-quick-action
+                data-agenda-complete-badge
+                aria-label="Concluir"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  if (row.status === "CONFIRMED") {
+                    void update(row, "COMPLETED");
+                  } else {
+                    handleAppointmentSelect(row);
+                  }
+                }}
+                style={{
+                  backgroundColor: "var(--agenda-action-bg)",
+                  borderColor: "var(--agenda-action-border)",
+                  color: "var(--agenda-action-ink)",
+                }}
+                className="inline-grid size-5 shrink-0 cursor-pointer place-items-center rounded-full border transition-opacity hover:opacity-90"
+              >
+                <CheckCircle2 size={12} aria-hidden="true" />
+              </button>
+            )}
+            {needsChargeBadge && !hasRoomForFooter && (
+              <button
+                type="button"
+                data-agenda-quick-action
+                data-agenda-charge-badge
+                aria-label="Cobrar"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  openPayments(row.id, awaitingClosure);
+                }}
+                style={{
+                  backgroundColor: "var(--agenda-action-bg)",
+                  borderColor: "var(--agenda-action-border)",
+                  color: "var(--agenda-action-ink)",
+                }}
+                className="inline-grid size-5 shrink-0 cursor-pointer place-items-center rounded-full border transition-opacity hover:opacity-90"
+              >
+                <CircleDollarSign size={12} aria-hidden="true" />
+              </button>
+            )}
+            {!isTinyHeight && (
+              <WhatsAppLink
+                appointment={row}
+                timezone={timezone}
+                person={person}
+                companyName={company?.companyName}
+                reminders={settings.reminders}
+                bookingAppUrl={bookingAppUrl}
+                glyphOnly
+              />
+            )}
           </div>
         )}
       </div>
@@ -1418,16 +1837,17 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
     value: StatusFilter;
     label: string;
     count: number;
-    tone: "success" | "warning" | "danger" | "neutral" | "accent";
+    tone: StatusTone;
     requiresAttention?: boolean;
   }[] = useMemo(
     () => [
-      { value: "CONFIRMED", label: t.status.CONFIRMED, count: statusChipCounts.confirmed, tone: "success" },
+      { value: "PENDING", label: t.status.PENDING, count: statusChipCounts.pending, tone: "pending" },
+      { value: "CONFIRMED", label: t.status.CONFIRMED, count: statusChipCounts.confirmed, tone: "confirmed" },
       {
         value: "PENDING_PAYMENT",
         label: t.status.PENDING_PAYMENT,
         count: statusChipCounts.pendingPayment,
-        tone: "warning",
+        tone: "pending",
         requiresAttention: statusChipCounts.pendingPayment > 0,
       },
       { value: "COMPLETED", label: t.status.COMPLETED, count: statusChipCounts.completed, tone: "success" },
@@ -1444,7 +1864,7 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
           ]
         : []),
     ],
-    [canManagePayments, copy.awaitingClosure, copy.canceled, statusChipCounts, t.status.COMPLETED, t.status.CONFIRMED, t.status.PENDING_PAYMENT],
+    [canManagePayments, copy.awaitingClosure, copy.canceled, statusChipCounts, t.status.COMPLETED, t.status.CONFIRMED, t.status.PENDING, t.status.PENDING_PAYMENT],
   );
 
   const sidebar = (
@@ -1681,61 +2101,93 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
       )}
 
       <section className={`min-w-0 flex-1 ${isOwner ? "flex min-h-0 flex-col gap-3" : "w-full space-y-3"}`} aria-label={copy.appointments} aria-busy={main.loading || (status === "unpaidCompleted" && paymentLoading)}>
-        {/* Barra da agenda em 2 linhas no mobile/tablet (< lg) e compacta no desktop */}
-        <div className="flex shrink-0 flex-col gap-1.5 rounded-2xl border border-border-subtle bg-surface px-2.5 py-2 sm:px-3 sm:py-2.5 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between lg:gap-2">
-          {/* Linha 1: Hoje, ‹ ›, data (ellipsis) e + Novo compacto */}
-          <div className="flex min-w-0 items-center justify-between gap-1.5 lg:flex-1">
-            <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-1.5">
-              {isOwner && (
-                <button
-                  type="button"
-                  onClick={toggleSidebarCollapsed}
-                  aria-label={sidebarCollapsed ? "Mostrar calendário e filtros" : "Recolher calendário e filtros"}
-                  title={sidebarCollapsed ? "Mostrar calendário e filtros" : "Recolher calendário e filtros"}
-                  className={`${control} hidden min-w-9 px-0 lg:inline-flex lg:w-9`}
-                >
-                  {sidebarCollapsed ? <PanelLeftOpen size={16} aria-hidden="true" /> : <PanelLeftClose size={16} aria-hidden="true" />}
-                </button>
-              )}
-              <button type="button" onClick={() => navigate(today)} className={`${control} px-2.5 sm:px-3`}>{copy.today}</button>
-              <button type="button" onClick={() => changePeriod(-1)} aria-label={copy.previous} className={`${control} min-w-11 px-0 lg:min-w-9 lg:w-9`}><ChevronLeft size={16} /></button>
-              <button type="button" onClick={() => changePeriod(1)} aria-label={copy.next} className={`${control} min-w-11 px-0 lg:min-w-9 lg:w-9`}><ChevronRight size={16} /></button>
-              <h3 className="min-w-0 flex-1 truncate px-1 text-sm font-semibold text-ink first-letter:uppercase sm:text-base" title={visibleDateLabel} aria-live="polite">{visibleDateLabel}</h3>
-            </div>
-
+        {/* Barra da agenda responsiva sem corte (flex-wrap + menu "⋯" para ações secundárias) */}
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-border-subtle bg-surface px-2.5 py-2 sm:px-3 sm:py-2.5">
+          {/* Bloco 1: Sidebar toggle, Hoje, ‹ › e título da data */}
+          <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-1.5">
             {isOwner && (
-              <div className="flex shrink-0 items-center gap-1.5 lg:hidden">
-                <span className="hidden md:inline-flex">{refreshButton}</span>
-                <button
-                  type="button"
-                  onClick={() => setEditor("new")}
-                  aria-label={t.owner.newAppointment}
-                  className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-accent px-3 text-xs font-semibold text-accent-ink shadow-xs transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:px-3.5"
-                >
-                  <Plus size={16} aria-hidden="true" />
-                  <span className="sm:hidden">{locale === "es" ? "Nuevo" : "Novo"}</span>
-                  <span className="hidden sm:inline">{t.owner.newAppointment}</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={toggleSidebarCollapsed}
+                aria-label={sidebarCollapsed ? "Mostrar calendário e filtros" : "Recolher calendário e filtros"}
+                title={sidebarCollapsed ? "Mostrar calendário e filtros" : "Recolher calendário e filtros"}
+                className={`${controlBase} hidden min-w-9 px-0 lg:inline-flex lg:w-9`}
+              >
+                {sidebarCollapsed ? <PanelLeftOpen size={16} aria-hidden="true" /> : <PanelLeftClose size={16} aria-hidden="true" />}
+              </button>
             )}
+            <button type="button" onClick={() => navigate(today)} className={`${control} px-2.5 sm:px-3`}>{copy.today}</button>
+            <button type="button" onClick={() => changePeriod(-1)} aria-label={copy.previous} className={`${control} min-w-9 w-9 px-0`}><ChevronLeft size={16} /></button>
+            <button type="button" onClick={() => changePeriod(1)} aria-label={copy.next} className={`${control} min-w-9 w-9 px-0`}><ChevronRight size={16} /></button>
+            <h3 className="min-w-[140px] flex-1 truncate px-1 text-sm font-semibold text-ink first-letter:uppercase sm:text-base" title={visibleDateLabel} aria-live="polite">{visibleDateLabel}</h3>
           </div>
 
-          {/* Linha 2: segmented Dia/Semana/Mês/Lista + filtros (ícone + contador abaixo de lg) + resumo/ações no desktop */}
-          <div className="flex min-w-0 items-center gap-1.5 lg:gap-2">
+          {/* Bloco 2: Seletor de visão, ações principais e menu "⋯" para telas menores */}
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-1.5 sm:w-auto lg:gap-2">
             {isOwner && !main.loading && (
-              <p className="hidden text-xs text-ink-muted tabular-nums md:block lg:hidden xl:block" aria-live="polite">
+              <p className="hidden text-xs text-ink-muted tabular-nums 2xl:block" aria-live="polite">
                 {summaryCounts.total} total · {summaryCounts.completed} concluídos · {summaryCounts.canceled} cancelados
               </p>
             )}
 
-            <div className="grid min-w-0 flex-1 grid-cols-4 gap-0.5 rounded-xl bg-subtle p-1 lg:flex lg:flex-none" role="group" aria-label={copy.calendar}>
+            {/* Toggle "Mostrar cancelados" (desligado por padrão, com contador e persistência em localStorage) — visível em >= lg */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={showCanceled}
+              onClick={toggleShowCanceled}
+              title={showCanceled ? "Ocultar agendamentos cancelados" : "Mostrar agendamentos cancelados"}
+              className={`${controlBase} hidden shrink-0 px-2.5 lg:inline-flex ${
+                showCanceled
+                  ? "border-border-strong bg-subtle text-ink"
+                  : "border-border-subtle bg-surface text-ink-muted"
+              }`}
+            >
+              {showCanceled ? (
+                <Eye size={14} aria-hidden="true" />
+              ) : (
+                <EyeOff size={14} aria-hidden="true" />
+              )}
+              <span>Cancelados</span>
+              <span className="rounded-full bg-subtle px-1.5 py-0 text-[10px] font-semibold text-ink-secondary tabular-nums">
+                {summaryCounts.onlyCanceled}
+              </span>
+            </button>
+
+            {/* Botão compacto "Legenda" ao lado de "Cancelados" abrindo popover com cores/ícones no tema claro e escuro */}
+            <Popover.Root>
+              <Popover.Trigger
+                aria-label="Abrir legenda de status"
+                title="Legenda de status"
+                className={`${controlBase} hidden shrink-0 px-2.5 lg:inline-flex`}
+              >
+                <Info size={14} aria-hidden="true" />
+                <span>Legenda</span>
+              </Popover.Trigger>
+              <Popover.Portal>
+                <Popover.Positioner align="start" sideOffset={6} className="z-80">
+                  <Popover.Popup
+                    data-palette={palette}
+                    data-theme={mode}
+                    className={`${mode === "dark" ? "dark" : ""} w-52 rounded-xl border border-border-subtle bg-surface p-3 text-ink shadow-xl outline-none`}
+                  >
+                    <Popover.Title className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                      Legenda de status
+                    </Popover.Title>
+                    <AgendaStatusLegend vertical label="Legenda de status" />
+                  </Popover.Popup>
+                </Popover.Positioner>
+              </Popover.Portal>
+            </Popover.Root>
+
+            <div className="grid min-w-0 flex-1 grid-cols-4 gap-0.5 rounded-xl bg-subtle p-1 sm:flex sm:flex-none" role="group" aria-label={copy.calendar}>
               {agendaViews.map((value) => (
                 <button
                   key={value}
                   type="button"
                   aria-pressed={value === view}
                   onClick={() => setView(value)}
-                  className={`min-h-11 cursor-pointer rounded-lg px-2 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent sm:px-2.5 lg:min-h-8 ${
+                  className={`min-h-9 cursor-pointer rounded-lg px-2 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent sm:px-2.5 lg:min-h-8 ${
                     value === view ? "bg-surface text-ink shadow-xs" : "text-ink-secondary hover:text-ink"
                   }`}
                 >
@@ -1749,19 +2201,93 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
                 <button
                   type="button"
                   onClick={() => setAgendaFiltersOpen(true)}
-                  aria-label={locale === "es" ? "Calendario y filtros" : "Calendário e filtros"}
-                  title={locale === "es" ? "Calendario y filtros" : "Calendário e filtros"}
-                  className={`${control} relative min-w-11 shrink-0 px-2.5 lg:hidden`}
+                  aria-label="Calendário e filtros"
+                  title="Calendário e filtros"
+                  className={`${controlBase} relative inline-flex min-w-9 shrink-0 px-2.5 lg:hidden`}
                 >
                   <SlidersHorizontal size={16} aria-hidden="true" />
                   {activeFilterCount > 0 && (
-                    <span className="rounded-full bg-accent px-1.5 py-0.5 text-xs font-semibold text-accent-ink tabular-nums">
+                    <span className="rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-semibold text-accent-ink tabular-nums">
                       {activeFilterCount}
                     </span>
                   )}
                 </button>
+
+                {/* Menu "⋯" para ações secundárias em telas < lg sem cortar a barra superior */}
+                <Menu.Root>
+                  <Menu.Trigger
+                    aria-label="Mais ações da agenda"
+                    title="Mais ações"
+                    className={`${controlBase} inline-flex min-w-9 w-9 shrink-0 px-0 lg:hidden`}
+                  >
+                    <MoreHorizontal size={16} aria-hidden="true" />
+                  </Menu.Trigger>
+                  <Menu.Portal>
+                    <Menu.Positioner align="end" sideOffset={6} className="z-80">
+                      <Menu.Popup
+                        data-palette={palette}
+                        data-theme={mode}
+                        className={`${mode === "dark" ? "dark" : ""} w-56 rounded-xl border border-border-subtle bg-surface p-1.5 text-ink shadow-xl outline-none`}
+                      >
+                        <Menu.Item
+                          onClick={toggleShowCanceled}
+                          className="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium outline-none data-highlighted:bg-accent-soft"
+                        >
+                          <span className="inline-flex items-center gap-2">
+                            {showCanceled ? <Eye size={14} aria-hidden="true" /> : <EyeOff size={14} aria-hidden="true" />}
+                            <span>{showCanceled ? "Ocultar cancelados" : "Mostrar cancelados"}</span>
+                          </span>
+                          <span className="rounded-full bg-subtle px-1.5 py-0.5 text-[10px] font-semibold text-ink-secondary tabular-nums">
+                            {summaryCounts.onlyCanceled}
+                          </span>
+                        </Menu.Item>
+                        <Menu.Item
+                          onClick={() => setEditor({ mode: "new", date: focus, initialIsFitIn: true })}
+                          className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium outline-none data-highlighted:bg-accent-soft"
+                        >
+                          <Plus size={14} aria-hidden="true" />
+                          <span>Novo encaixe</span>
+                        </Menu.Item>
+                        <Menu.Item
+                          onClick={() => setWaitlistDrawerOpen(true)}
+                          className="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium outline-none data-highlighted:bg-accent-soft"
+                        >
+                          <span className="inline-flex items-center gap-2">
+                            <Users size={14} aria-hidden="true" />
+                            <span>Fila de Espera</span>
+                          </span>
+                          <span className="rounded-full bg-subtle px-1.5 py-0.5 text-[10px] font-semibold text-ink-secondary tabular-nums">
+                            {smartWaitlistCount}
+                          </span>
+                        </Menu.Item>
+                        <Menu.Item
+                          onClick={() => setRefresh((value) => value + 1)}
+                          className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium outline-none data-highlighted:bg-accent-soft"
+                        >
+                          <RotateCw size={14} className={main.loading ? "animate-spin" : ""} aria-hidden="true" />
+                          <span>Atualizar agenda</span>
+                        </Menu.Item>
+                      </Menu.Popup>
+                    </Menu.Positioner>
+                  </Menu.Portal>
+                </Menu.Root>
+
+                {/* Botões diretos em >= lg */}
                 <div className="hidden shrink-0 items-center gap-1.5 lg:flex">
                   {refreshButton}
+                  <button
+                    type="button"
+                    onClick={() => setEditor({ mode: "new", date: focus, initialIsFitIn: true })}
+                    style={{
+                      backgroundColor: "var(--agenda-fit-in-bg)",
+                      borderColor: "var(--agenda-fit-in-border)",
+                      color: "var(--agenda-fit-in-ink)",
+                    }}
+                    className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  >
+                    <span aria-hidden="true">⚡</span>
+                    <span>Encaixe</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => setEditor("new")}
@@ -1771,10 +2297,55 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
                     <span>{t.owner.newAppointment}</span>
                   </button>
                 </div>
+
+                {/* Em 768px..1023px (md sem lg), mantém botão Novo acessível na barra */}
+                <button
+                  type="button"
+                  onClick={() => setEditor("new")}
+                  aria-label={t.owner.newAppointment}
+                  className="hidden min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-accent px-3 text-xs font-semibold text-accent-ink shadow-xs transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:inline-flex lg:hidden"
+                >
+                  <Plus size={15} aria-hidden="true" />
+                  <span>Novo</span>
+                </button>
               </>
             )}
           </div>
         </div>
+
+        {/* Seletor de profissionais com avatares abaixo de 768px na visão Dia (1 profissional por vez) */}
+        {isOwner && view === "day" && isMobileViewport && selectedPeople.length > 1 && (
+          <div
+            role="tablist"
+            aria-label="Selecionar profissional"
+            className="flex shrink-0 items-center gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] md:hidden"
+          >
+            {selectedPeople.map((person) => {
+              const isSelected = person.id === effectiveMobilePersonId;
+              return (
+                <button
+                  key={person.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => setMobilePersonId(person.id)}
+                  className={`inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-full border py-1 pl-1 pr-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-accent ${
+                    isSelected
+                      ? "border-accent bg-accent-soft text-ink"
+                      : "border-border-subtle bg-surface text-ink-secondary hover:border-border-strong"
+                  }`}
+                >
+                  <ProfessionalAvatar
+                    person={person}
+                    className="size-6 text-[10px]"
+                    ringColor={isSelected ? "var(--accent-primary)" : undefined}
+                  />
+                  <span className="max-w-28 truncate">{person.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {(status !== "" || viewingPastPending) && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent/30 bg-accent-soft/60 px-3.5 py-2 text-xs text-ink">
@@ -1834,67 +2405,85 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
             )}
           </div>
         ) : main.error ? <div className="rounded-xl border border-border-subtle bg-surface p-5 text-sm text-ink-secondary" role="alert">{t.errors.networkDescription}</div>
-          : view === "list" ? <div className="min-h-0 space-y-4 overflow-auto overscroll-contain">
+          : view === "list" ? <div className="min-h-0 flex-1 space-y-4 overflow-auto overscroll-contain">
             {main.loading || (status === "unpaidCompleted" && paymentLoading) ? <p className="rounded-xl bg-surface p-4 text-sm text-ink-secondary" role="status">{t.common.loading}</p>
               : status === "unpaidCompleted" && paymentError ? null
               : !shown.length && <p className="rounded-xl border border-border-subtle bg-surface p-5 text-sm text-ink-secondary">{copy.empty}</p>}
             {Array.from(rowsByDay).map(([day, rows]) => <section key={day} className="space-y-2">
               <h4 className="text-sm font-semibold text-ink first-letter:uppercase">{formatAgendaDay(day, locale, { weekday: "long", day: "numeric", month: "long" })}</h4>
-              <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">{rows.map((row) => <AgendaCard key={row.id} {...itemProps(row)} onDetails={() => openAppointmentDetails(row)} />)}</div>
+              <div className="space-y-2">{rows.map((row) => <AgendaCard key={row.id} {...itemProps(row)} onDetails={() => handleAppointmentSelect(row)} />)}</div>
             </section>)}
           </div> : view === "month" ? <div className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-x-contain"><AgendaMonthGrid company={company} month={focus} selected={focus} today={today} counts={monthCounts}
             onSelect={(date) => { navigate(date); setView("day"); }} renderDay={(date) => {
               const rows = rowsByDay.get(date) ?? [];
               if (!rows.length) return null;
+              const overflowRows = rows.slice(3);
+              const overflowPeople = Array.from(
+                new Map(
+                  overflowRows
+                    .map((item) => staff.get(item.collaboratorId))
+                    .filter((p): p is AgendaPerson => Boolean(p))
+                    .map((p) => [p.id, p]),
+                ).values(),
+              );
               return (
                 <>
-                  {/* Abaixo de md: até 3 pontos de status + contador */}
-                  <div className="mt-1 flex items-center gap-1 md:hidden">
+                  {/* Abaixo de md: pontos de status + contador clicável para abrir popover do dia */}
+                  <button
+                    type="button"
+                    data-agenda-month-more
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      const rect = event.currentTarget.getBoundingClientRect();
+                      setMonthDayPopover({
+                        date,
+                        rows,
+                        anchor: { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right },
+                      });
+                    }}
+                    className="mt-1 flex w-full cursor-pointer items-center gap-1 rounded-md px-0.5 py-0.5 hover:bg-subtle md:hidden"
+                  >
                     <span className="flex items-center gap-0.5" aria-hidden="true">
-                      {rows.slice(0, 3).map((row) => {
-                        const tone =
-                          canManagePayments && row.awaitingClosure === true
-                            ? "warning"
-                            : appointmentStatusTone(row.status);
-                        return (
-                          <span
-                            key={row.id}
-                            className={`size-1.5 rounded-full ${
-                              tone === "success"
-                                ? "bg-[var(--status-success)]"
-                                : tone === "warning"
-                                  ? "bg-[var(--status-warning)]"
-                                  : tone === "danger"
-                                    ? "bg-[var(--status-danger)]"
-                                    : "bg-ink-muted"
-                            }`}
-                          />
-                        );
-                      })}
+                      {rows.slice(0, 3).map((row) => (
+                        <span
+                          key={row.id}
+                          style={{ backgroundColor: getAgendaStatusAccent(row.status) }}
+                          className="size-1.5 rounded-full"
+                        />
+                      ))}
                     </span>
-                    <span className="text-xs font-semibold text-ink-secondary tabular-nums">
+                    <span className="text-[11px] font-semibold text-ink-secondary tabular-nums">
                       {rows.length}
                     </span>
-                  </div>
+                  </button>
 
-                  {/* A partir de md: máx. 2 chips (StatusDot + primeiro nome, sem check) + "+N" */}
-                  <div className="mt-1 hidden space-y-0.5 md:block">
-                    {rows.slice(0, 2).map((row) => (
+                  {/* A partir de md: máx. 3 pílulas (altura 24px) + chip "+N" que abre popover */}
+                  <div className="mt-1.5 hidden space-y-1 md:block">
+                    {rows.slice(0, 3).map((row) => (
                       <div key={row.id} className="h-6">
                         {renderEvent(row, true, false, "month")}
                       </div>
                     ))}
-                    {rows.length > 2 && (
+                    {overflowRows.length > 0 && (
                       <button
                         type="button"
-                        aria-label={`${rows.length} ${copy.appointments}`}
-                        className="cursor-pointer px-1 text-xs font-semibold text-accent hover:underline"
-                        onClick={() => {
-                          navigate(date);
-                          setView("day");
+                        data-agenda-month-more
+                        aria-label={`Ver mais ${overflowRows.length} agendamentos`}
+                        className="inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-full border border-border-subtle bg-subtle/75 px-2 text-[11px] font-semibold text-ink-secondary transition-colors hover:border-border-strong hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          const rect = event.currentTarget.getBoundingClientRect();
+                          setMonthDayPopover({
+                            date,
+                            rows,
+                            anchor: { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right },
+                          });
                         }}
                       >
-                        +{rows.length - 2}
+                        {overflowPeople.length > 1 && (
+                          <ProfessionalAvatarStack people={overflowPeople} sizeClass="size-4 text-[8px]" max={2} />
+                        )}
+                        <span>+{overflowRows.length}</span>
                       </button>
                     )}
                   </div>
@@ -1906,13 +2495,19 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
               <p className="rounded-xl border border-border-subtle bg-surface p-5 text-sm text-ink-secondary" role="status">
                 {activePeople.length ? copy.noSelectedProfessionals : copy.noActiveProfessionals}
               </p>
-            ) : <AgendaTimeGrid days={range.days} dayPeople={view === "day" ? selectedPeople : undefined} company={company} selected={focus} today={today} now={now} byDay={rowsByDay} slotInterval={settings.agendaInterval}
+            ) : <AgendaTimeGrid days={range.days} dayPeople={dayGridPeople} company={company} selected={focus} today={today} now={now} byDay={rowsByDay} slotInterval={settings.agendaInterval}
               workSchedules={workSchedules?.people === selectedPeople ? workSchedules.slots : []}
               workSchedulesByPerson={workSchedules?.people === selectedPeople ? workSchedules.byPerson : undefined}
               appointments={status ? shown : main.rows} blocks={blocks} blocksReady={!schedule.loading && !schedule.error && !main.loading && !main.error} staff={staff}
               payments={displayedPayments} firstVisitClientIds={firstVisitClientIds}
-              isOwner={isOwner} onSelect={(date) => { navigate(date); setView("day"); }} renderBlock={(row, compact) => renderEvent(row, compact, true, view === "week" ? "week" : "day")}
-              onInspectCanceled={openAppointmentDetails}
+              currency={currency} actionBusy={!!busy}
+              onQuickConfirm={(row) => void update(row, "CONFIRMED")}
+              onQuickReschedule={isOwner ? (row) => setEditor(row) : undefined}
+              onQuickCancel={(row) => { setOpened(null); setQuickSheetAppointment(null); setCanceling(row); setCancelReason(""); setActionError(""); }}
+              onQuickCharge={canManagePayments ? (row) => openPayments(row.id, row.awaitingClosure === true) : undefined}
+              onOpenDetails={openAppointmentDetails}
+              isOwner={isOwner} onSelect={(date) => { navigate(date); setView("day"); }} renderBlock={(row, compact, layout) => renderEvent(row, compact, true, view === "week" ? "week" : "day", layout)}
+              onInspectCanceled={handleAppointmentSelect}
               onRescheduleDrop={handleRescheduleDrop} onRescheduleConflict={() => toast.warning(copy.professionalAlreadyBooked)}
               collaboratorId={gridPersonId} onEmptySlotSelect={handleEmptySlotSelect}
               onCascadeDelay={isOwner ? (person, delayMinutes) => setCascadeDelayConfirm({ person, delayMinutes }) : undefined}
@@ -1947,6 +2542,96 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
     {agendaFiltersOpen && <AgendaDialog title={locale === "es" ? "Calendario y filtros" : "Calendário e filtros"} onClose={() => setAgendaFiltersOpen(false)}>
       <div className="grid gap-3">{sidebar}</div>
     </AgendaDialog>}
+    {/* Botão flutuante "+" abaixo de 768px para novo agendamento */}
+    {isOwner && (
+      <button
+        type="button"
+        onClick={() => setEditor({ mode: "new", date: focus, personId: effectiveMobilePersonId || undefined })}
+        aria-label={t.owner.newAppointment}
+        title={t.owner.newAppointment}
+        className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-35 grid size-12 cursor-pointer place-items-center rounded-full bg-accent text-accent-ink shadow-lg transition-transform hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:hidden"
+      >
+        <Plus size={22} aria-hidden="true" />
+      </button>
+    )}
+    {/* Popover do chip "+N" da visão Mês listando todos os agendamentos do dia */}
+    {monthDayPopover && typeof document !== "undefined" && createPortal(
+      (() => {
+        const popoverWidth = 296;
+        const margin = 12;
+        const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+        const vh = typeof window !== "undefined" ? window.innerHeight : 800;
+        let left = monthDayPopover.anchor.left;
+        if (left + popoverWidth > vw - margin) {
+          left = vw - popoverWidth - margin;
+        }
+        left = Math.max(margin, left);
+        const top = Math.max(margin, Math.min(monthDayPopover.anchor.bottom + 6, vh - 320));
+        return (
+          <div
+            role="dialog"
+            aria-label={`Agendamentos de ${formatAgendaDay(monthDayPopover.date, locale, { day: "numeric", month: "long" })}`}
+            data-agenda-month-popover
+            data-palette={palette}
+            data-theme={mode}
+            className={`${mode === "dark" ? "dark" : ""} w-[296px] overflow-hidden rounded-[12px] border border-border-strong bg-surface text-xs shadow-2xl`}
+            style={{ position: "fixed", zIndex: 9999, top, left }}
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-border-subtle bg-subtle/55 px-3 py-2">
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-ink first-letter:uppercase">
+                  {formatAgendaDay(monthDayPopover.date, locale, { weekday: "short", day: "numeric", month: "short" })}
+                </p>
+                <p className="text-[11px] text-ink-muted tabular-nums">
+                  {monthDayPopover.rows.length} agendamento{monthDayPopover.rows.length === 1 ? "" : "s"}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Fechar lista do dia"
+                onClick={() => setMonthDayPopover(null)}
+                className="grid size-7 cursor-pointer place-items-center rounded-lg text-ink-muted hover:bg-subtle hover:text-ink"
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            </div>
+            <div className="max-h-64 space-y-1 overflow-y-auto p-2">
+              {monthDayPopover.rows.map((row) => (
+                <div
+                  key={row.id}
+                  onClick={() => setMonthDayPopover(null)}
+                >
+                  {renderEvent(row, true, false, "month")}
+                </div>
+              ))}
+            </div>
+            <div className="border-t border-border-subtle bg-subtle/35 p-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const targetDate = monthDayPopover.date;
+                  setMonthDayPopover(null);
+                  navigate(targetDate);
+                  setView("day");
+                }}
+                className="w-full cursor-pointer rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-center text-xs font-semibold text-ink transition-colors hover:bg-subtle"
+              >
+                Ver dia completo na grade
+              </button>
+            </div>
+          </div>
+        );
+      })(),
+      document.body,
+    )}
+    {/* Bottom sheet rápido em dispositivos móveis / touch */}
+    {activeQuickSheetAppointment && !openedAppointment && (
+      <AppointmentQuickSheet
+        {...itemProps(activeQuickSheetAppointment)}
+        onClose={() => setQuickSheetAppointment(null)}
+        onOpenFullDetails={() => openAppointmentDetails(activeQuickSheetAppointment)}
+      />
+    )}
     {openedAppointment && (
       <AgendaAppointmentDetails
         {...itemProps(openedAppointment)}
@@ -1971,7 +2656,13 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
       />
     )}
     {editor && <AgendaEditor
-      key={typeof editor === "object" && !("mode" in editor) ? editor.id : "new"}
+      key={
+        typeof editor === "object" && !("mode" in editor)
+          ? editor.id
+          : typeof editor === "object" && "mode" in editor && editor.initialIsFitIn
+            ? "new-fit-in"
+            : "new"
+      }
       company={company}
       today={today}
       focusDate={typeof editor === "object" && !("mode" in editor) ? clock(editor.startsAt).date : typeof editor === "object" && "mode" in editor && editor.date ? editor.date : focus}
@@ -1983,6 +2674,7 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
       initialClientName={typeof editor === "object" && "mode" in editor ? editor.initialClientName : undefined}
       initialClientPhone={typeof editor === "object" && "mode" in editor ? editor.initialClientPhone : undefined}
       initialServiceId={typeof editor === "object" && "mode" in editor ? editor.initialServiceId : undefined}
+      initialIsFitIn={typeof editor === "object" && "mode" in editor ? Boolean(editor.initialIsFitIn) : false}
       appointment={typeof editor === "object" && !("mode" in editor) ? editor : undefined}
       collaborators={catalog.people}
       services={catalog.services}

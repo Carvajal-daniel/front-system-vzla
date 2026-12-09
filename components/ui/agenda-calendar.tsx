@@ -2,7 +2,8 @@
 
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { ChevronLeft, ChevronRight, HelpCircle, LockKeyhole, Plus, TriangleAlert } from "lucide-react";
+import { createPortal } from "react-dom";
+import { ChevronLeft, ChevronRight, HelpCircle, LockKeyhole, Plus, TriangleAlert, X, XCircle } from "lucide-react";
 import {
   agendaClock,
   agendaMonth,
@@ -16,6 +17,7 @@ import {
 } from "@/lib/agenda";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { agendaStrings } from "@/lib/i18n/agenda";
+import { useTheme } from "@/lib/theme-context";
 import type { Company } from "@/lib/types/auth";
 import { formatTimeInTimezone } from "@/lib/format";
 import type { Appointment, ScheduleBlock } from "@/lib/types/appointment";
@@ -23,7 +25,8 @@ import type { WorkScheduleSlot } from "@/lib/types/team";
 import { getCanonicalClientId } from "@/lib/use-clients";
 import { AppointmentHoverCard } from "./agenda-card";
 import type { AgendaPayment, HoverCardAnchor } from "./agenda-card";
-import { ProfessionalAvatar, type AgendaPerson } from "./agenda-controls";
+import { ProfessionalAvatar, ProfessionalAvatarStack, type AgendaPerson } from "./agenda-controls";
+import { getAgendaBlockStyle, getAgendaCardStyle } from "./agenda-status";
 import { BarberOperationsMenu } from "./barber-operations-menu";
 import type { CascadeDelayMinutes } from "@/lib/operations-api";
 
@@ -48,7 +51,7 @@ function parseGridMinute(value?: string | null) {
   return minute < 60 && (hour < 24 || (hour === 24 && minute === 0)) ? hour * 60 + minute : NaN;
 }
 
-export function AgendaMonthGrid({ month, selected, today, company, counts, available, booking = false, compact = false, onMonth, onSelect, renderDay }: {
+export function AgendaMonthGrid({ month, selected, today, company, counts, available, booking = false, allowClosedOrBlocked = false, compact = false, onMonth, onSelect, renderDay }: {
   month: string;
   selected?: string;
   today: string;
@@ -56,6 +59,7 @@ export function AgendaMonthGrid({ month, selected, today, company, counts, avail
   counts?: ReadonlyMap<string, number>;
   available?: ReadonlySet<string>;
   booking?: boolean;
+  allowClosedOrBlocked?: boolean;
   compact?: boolean;
   onMonth?: (date: string) => void;
   onSelect: (date: string) => void;
@@ -109,41 +113,56 @@ export function AgendaMonthGrid({ month, selected, today, company, counts, avail
         );
       })}
     </div>
-    <div className={`grid grid-cols-7 ${spacious ? "gap-px bg-border-subtle" : "gap-0.5"}`}>
+    <div className={`grid grid-cols-7 ${spacious ? "gap-1.5 bg-subtle/45 p-1.5 sm:gap-2 sm:p-2" : "gap-0.5"}`}>
       {days.map((date) => {
         const { closed } = companyDay(company, date);
         const count = counts?.get(date) ?? 0;
         const hasSlot = !closed && (available?.has(date) ?? false);
         const outside = date < start || date >= end;
-        const disabled = booking && (outside || closed || date < today || (available !== undefined && !hasSlot));
+        const disabled = booking && (
+          allowClosedOrBlocked
+            ? (outside || date < today)
+            : (outside || closed || date < today || (available !== undefined && !hasSlot))
+        );
         const active = selected === date;
+        const isToday = date === today;
         const label = [formatAgendaDay(date, locale, { dateStyle: "full" }), closed && copy.closed,
           count > 0 && `${count} ${copy.appointments.toLowerCase()}`,
           booking && !closed && available !== undefined && (hasSlot ? copy.available : copy.unavailable)].filter(Boolean).join(" · ");
         const tone = sidebar
           ? active
             ? "bg-accent font-semibold text-accent-ink"
-            : date === today
+            : isToday
               ? "ring-2 ring-inset ring-accent font-semibold text-ink"
               : closed
                 ? "text-ink-muted line-through opacity-55"
                 : outside
                   ? "text-ink-muted opacity-55"
                   : "text-ink hover:bg-subtle"
-          : closed
-            ? `bg-subtle/75 text-ink-muted line-through ${active ? "ring-2 ring-accent" : ""}`
-            : active
+          : spacious
+            ? isToday
               ? "bg-accent font-semibold text-accent-ink"
-              : date === today
-                ? "ring-2 ring-inset ring-accent font-semibold text-ink"
-                : hasSlot
-                  ? "bg-accent-soft text-accent"
-                  : outside || disabled
-                    ? "text-ink-muted"
-                    : "text-ink hover:bg-subtle";
+              : closed
+                ? `text-ink-muted line-through ${active ? "ring-1 ring-accent" : ""}`
+                : active
+                  ? "bg-accent-soft font-semibold text-accent ring-1 ring-inset ring-accent/40"
+                  : outside
+                    ? "text-ink-muted opacity-60"
+                    : "text-ink hover:bg-subtle"
+            : closed
+              ? `bg-subtle/75 text-ink-muted line-through ${active ? "ring-2 ring-accent" : ""}`
+              : active
+                ? "bg-accent font-semibold text-accent-ink"
+                : isToday
+                  ? "ring-2 ring-inset ring-accent font-semibold text-ink"
+                  : hasSlot
+                    ? "bg-accent-soft text-accent"
+                    : outside || disabled
+                      ? "text-ink-muted"
+                      : "text-ink hover:bg-subtle";
         const button = <button key={date} type="button" disabled={disabled} aria-label={label} title={label} data-agenda-date={date} data-closed={closed || undefined}
-          aria-pressed={active} aria-current={date === today ? "date" : undefined} onClick={() => onSelect(date)}
-          className={`relative flex min-w-0 cursor-pointer items-center justify-center rounded-lg text-xs tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:cursor-not-allowed ${compact ? "h-8 w-full" : sidebar ? "h-9 w-full sm:h-10 leading-none" : spacious ? "size-8" : "h-9 w-full sm:h-10"} ${tone}`}>
+          aria-pressed={active} aria-current={isToday ? "date" : undefined} onClick={() => onSelect(date)}
+          className={`relative flex min-w-0 cursor-pointer items-center justify-center rounded-lg text-xs tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent disabled:cursor-not-allowed ${compact ? "h-8 w-full" : sidebar ? "h-9 w-full sm:h-10 leading-none" : spacious ? "size-7 font-medium" : "h-9 w-full sm:h-10"} ${tone}`}>
           {Number(date.slice(-2))}
           {sidebar ? (
             count > 0 && !closed ? (
@@ -151,14 +170,14 @@ export function AgendaMonthGrid({ month, selected, today, company, counts, avail
                 <i className={`size-1 rounded-full ${active ? "bg-accent-ink" : "bg-ink-muted"}`} />
               </span>
             ) : null
-          ) : count > 0 && !closed ? (
+          ) : !spacious && count > 0 && !closed ? (
             <span
               aria-hidden="true"
               className={`absolute bottom-0.5 size-1 rounded-full ${
                 active ? "bg-accent-ink" : "bg-ink-muted"
               }`}
             />
-          ) : hasSlot ? (
+          ) : !spacious && hasSlot ? (
             <span aria-hidden="true" className={`absolute bottom-0.5 size-1 rounded-full ${active ? "bg-accent-ink" : "bg-accent"}`} />
           ) : null}
         </button>;
@@ -169,11 +188,19 @@ export function AgendaMonthGrid({ month, selected, today, company, counts, avail
               if ((event.target as HTMLElement).closest("button")) return;
               onSelect(date);
             }}
-            className={`min-h-18 min-w-0 cursor-pointer p-1.5 transition-colors hover:bg-subtle/35 sm:min-h-28 sm:p-2 ${closed ? closedSurface : "bg-surface"}`}
+            className={`min-h-20 min-w-0 cursor-pointer rounded-[12px] border p-1.5 transition-colors sm:min-h-32 sm:p-2 ${
+              isToday
+                ? "border-accent/40 bg-surface"
+                : closed
+                  ? "border-border-subtle/60 bg-subtle/70"
+                  : outside
+                    ? "border-border-subtle/50 bg-subtle/35"
+                    : "border-border-subtle/80 bg-surface hover:border-border-strong"
+            }`}
           >
             <div className="flex items-center justify-between gap-1">
               {button}
-              {count > 0 && <span className="hidden rounded-full bg-subtle px-1.5 text-xs font-semibold text-ink-secondary tabular-nums md:inline">{count}</span>}
+              {count > 0 && <span className="hidden rounded-full bg-subtle px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted tabular-nums md:inline">{count}</span>}
             </div>
             {renderDay(date)}
           </div>
@@ -183,8 +210,78 @@ export function AgendaMonthGrid({ month, selected, today, company, counts, avail
   </section>;
 }
 
-function layoutDay(rows: (Appointment | ScheduleBlock)[], date: string, clock: ReturnType<typeof agendaClock>) {
-  const groups: { row: Appointment | ScheduleBlock; start: number; end: number; lane: number }[][] = [];
+type CanceledClusterItem = {
+  kind: "canceled-cluster";
+  id: string;
+  startsAt: string;
+  endsAt: string;
+  items: Appointment[];
+};
+
+type CalendarGridRow = Appointment | ScheduleBlock | CanceledClusterItem;
+
+function isCanceledCluster(row: CalendarGridRow): row is CanceledClusterItem {
+  return "kind" in row && row.kind === "canceled-cluster";
+}
+
+/**
+ * Agrupa agendamentos cancelados que se sobrepõem no mesmo horário e coluna em um único
+ * item colapsado ("N cancelados") apenas quando houver mais de 3 (> 3) sobrepostos.
+ */
+function collapseOverlappingCanceled(rows: Appointment[]): (Appointment | CanceledClusterItem)[] {
+  const nonCanceled: Appointment[] = [];
+  const canceled: Appointment[] = [];
+  for (const row of rows) {
+    if (row.status === "CANCELED") canceled.push(row);
+    else nonCanceled.push(row);
+  }
+  if (canceled.length <= 3) return rows;
+
+  const sortedCanceled = [...canceled].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+  const grouped: (Appointment | CanceledClusterItem)[] = [...nonCanceled];
+  let cluster: Appointment[] = [];
+  let clusterEndMs = -Infinity;
+
+  const flushCluster = () => {
+    if (cluster.length === 0) return;
+    if (cluster.length <= 3) {
+      grouped.push(...cluster);
+    } else {
+      const startsAt = cluster[0].startsAt;
+      const latestEnd = cluster.reduce(
+        (maxIso, item) => (Date.parse(item.endsAt) > Date.parse(maxIso) ? item.endsAt : maxIso),
+        cluster[0].endsAt,
+      );
+      grouped.push({
+        kind: "canceled-cluster",
+        id: `canceled-cluster-${cluster.map((item) => item.id).join("-")}`,
+        startsAt,
+        endsAt: latestEnd,
+        items: cluster,
+      });
+    }
+    cluster = [];
+    clusterEndMs = -Infinity;
+  };
+
+  for (const item of sortedCanceled) {
+    const startMs = Date.parse(item.startsAt);
+    const endMs = Date.parse(item.endsAt);
+    if (cluster.length === 0 || startMs < clusterEndMs) {
+      cluster.push(item);
+      clusterEndMs = Math.max(clusterEndMs, endMs);
+    } else {
+      flushCluster();
+      cluster = [item];
+      clusterEndMs = endMs;
+    }
+  }
+  flushCluster();
+  return grouped;
+}
+
+function layoutDay(rows: CalendarGridRow[], date: string, clock: ReturnType<typeof agendaClock>) {
+  const groups: { row: CalendarGridRow; start: number; end: number; lane: number }[][] = [];
   let ends: number[] = [];
   let groupEnd = -1;
   const safeRows = (Array.isArray(rows) ? rows : []).filter(
@@ -259,6 +356,13 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
   onBlockSchedule,
   onDeleteBlock,
   operationsBusy = false,
+  currency = "BRL",
+  actionBusy = false,
+  onQuickConfirm,
+  onQuickReschedule,
+  onQuickCancel,
+  onQuickCharge,
+  onOpenDetails,
 }: {
   days: string[];
   dayPeople?: AgendaPerson[];
@@ -278,7 +382,11 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
   blocksReady: boolean;
   isOwner?: boolean;
   onSelect: (date: string) => void;
-  renderBlock: (appointment: Appointment, compact: boolean) => ReactNode;
+  renderBlock: (
+    appointment: Appointment,
+    compact: boolean,
+    layout?: { narrow: boolean; short: boolean; durationMinutes: number; heightPx: number },
+  ) => ReactNode;
   onInspectCanceled?: (appointment: Appointment) => void;
   onRescheduleDrop?: (appointment: Appointment, targetDate: string, targetMinute: number, targetPersonId: string) => void;
   onRescheduleConflict: () => void;
@@ -289,8 +397,16 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
   onBlockSchedule?: (person: AgendaPerson) => void;
   onDeleteBlock?: (block: ScheduleBlock, person: AgendaPerson) => Promise<void> | void;
   operationsBusy?: boolean;
+  currency?: string;
+  actionBusy?: boolean;
+  onQuickConfirm?: (appointment: Appointment) => void;
+  onQuickReschedule?: (appointment: Appointment) => void;
+  onQuickCancel?: (appointment: Appointment) => void;
+  onQuickCharge?: (appointment: Appointment) => void;
+  onOpenDetails?: (appointment: Appointment) => void;
 }) {
   const { locale } = useLocale();
+  const { mode, palette } = useTheme();
   const copy = agendaStrings(locale);
   const viewportRef = useRef<HTMLDivElement>(null);
   const clock = useMemo(() => agendaClock(company.timezone), [company.timezone]);
@@ -300,13 +416,56 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
   const dragTargetRef = useRef<DragState | null>(null);
   const [hoveredSlot, setHoveredSlot] = useState<{ column: string; minute: number } | null>(null);
   const [hoveredEvent, setHoveredEvent] = useState<{ appointment: Appointment; anchor: HoverCardAnchor } | null>(null);
+  const hoverCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearHoverCloseTimer = () => {
+    if (hoverCloseTimerRef.current) {
+      clearTimeout(hoverCloseTimerRef.current);
+      hoverCloseTimerRef.current = null;
+    }
+  };
+  const scheduleHoverClose = () => {
+    clearHoverCloseTimer();
+    hoverCloseTimerRef.current = setTimeout(() => {
+      setHoveredEvent(null);
+    }, 180);
+  };
+  useEffect(() => () => clearHoverCloseTimer(), []);
+  const [openCanceledCluster, setOpenCanceledCluster] = useState<{
+    items: Appointment[];
+    anchor: HoverCardAnchor;
+    title?: string;
+  } | null>(null);
   const hasHoveredEvent = hoveredEvent !== null;
   useEffect(() => {
     if (!hasHoveredEvent) return;
     const clearHover = () => setHoveredEvent(null);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setHoveredEvent(null);
+    };
     window.addEventListener("scroll", clearHover);
-    return () => window.removeEventListener("scroll", clearHover);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("scroll", clearHover);
+      window.removeEventListener("keydown", onKeyDown);
+    };
   }, [hasHoveredEvent]);
+  useEffect(() => {
+    if (!openCanceledCluster) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpenCanceledCluster(null);
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      if (!(event.target as Element | null)?.closest("[data-agenda-canceled-popover], [data-agenda-canceled-cluster]")) {
+        setOpenCanceledCluster(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [openCanceledCluster]);
   const dragPendingRef = useRef<{
     appointment: Appointment;
     startX: number;
@@ -370,6 +529,7 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
   const columnSpecs = dayPeople
     ? dayPeople.map((person) => ({ key: person.id, day: selected, person }))
     : days.map((day) => ({ key: day, day, person: undefined }));
+  const isWeekView = !dayPeople && days.length > 1;
   const nowInstant = now || Date.now();
 
   function getPersonDaySchedule(personId: string | undefined, day: string): WorkScheduleSlot | null | undefined {
@@ -389,11 +549,8 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
     const columnAppointments = person
       ? dayAppointments.filter((row) => row.collaboratorId === person.id)
       : dayAppointments;
-    // Agendamentos cancelados não bloqueiam a célula nem ocupam largura: permanecem apenas como badge discreto.
-    const canceledAppointments = columnAppointments.filter((row) => row.status === "CANCELED");
-    const activeAppointments = columnAppointments.filter((row) => row.status !== "CANCELED");
-    const rows = [...activeAppointments, ...filteredBlocks];
-
+    // Todos os agendamentos (incluindo cancelados) são renderizados como cards normais na grade,
+    // preservando suas informações completas com visual vermelho de cancelado.
     const dayInfo = companyDay(company, day);
     const effectivePersonId = person?.id ?? collaboratorId;
     const personSchedule = getPersonDaySchedule(effectivePersonId, day);
@@ -428,6 +585,9 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
       }
     }
 
+    const activeColumnAppointments = columnAppointments.filter((row) => row.status !== "CANCELED");
+    const canceledColumnAppointments = columnAppointments.filter((row) => row.status === "CANCELED");
+
     return {
       key,
       day,
@@ -437,15 +597,25 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
       isOffDuty,
       activeBlock,
       ...dayInfo,
-      events: layoutDay(rows, day, clock),
-      canceledEvents: layoutDay(canceledAppointments, day, clock),
+      // Bloqueios ficam em camada própria de fundo (z-6).
+      blockEvents: layoutDay(filteredBlocks, day, clock),
+      // Na visão Dia, cancelados NUNCA entram no cálculo de subcolunas dos ativos:
+      // ativos sem simultâneo ativo ocupam 100% da largura; cancelados ficam na camada inferior (z-7).
+      events: layoutDay(
+        isWeekView ? collapseOverlappingCanceled(columnAppointments) : activeColumnAppointments,
+        day,
+        clock,
+      ),
+      canceledEvents: isWeekView
+        ? ([] as ReturnType<typeof layoutDay>)
+        : layoutDay(collapseOverlappingCanceled(canceledColumnAppointments), day, clock),
     };
   });
   const defaultHours = { start: 8 * 60, end: 19 * 60 };
   // Bloqueios de dia inteiro (00:00-23:59) de um profissional não devem esticar o range de horas da grade inteira
   // nem pintar fora do expediente nas colunas dos demais profissionais.
   const intervals = columns.flatMap(({ closed, shifts, events }) => [
-    ...events.filter(({ row }) => "serviceId" in row),
+    ...events.filter(({ row }) => "serviceId" in row || isCanceledCluster(row)),
     ...(!closed ? shifts.length ? shifts.map(({ start, end }) => ({ start: parseGridMinute(start), end: parseGridMinute(end) })) : [defaultHours] : []),
   ]);
   for (const schedule of workSchedules) {
@@ -465,7 +635,10 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
   if (starts >= ends) {
     ({ start: starts, end: ends } = defaultHours);
   }
-  const pixelsPerMinute = 2;
+  // Escala vertical adaptada ao intervalo da grade para que atendimentos de 30-40 min exibam
+  // cliente, serviço, horário e status com folga e slots menores (5/10/15 min) permaneçam clicáveis.
+  const pixelsPerMinute =
+    slotInterval <= 5 ? 5.6 : slotInterval <= 10 ? 3.6 : slotInterval <= 15 ? 3 : 2.8;
   const height = (ends - starts) * pixelsPerMinute;
   const gridLines: number[] = [];
   for (let minute = Math.floor(starts / slotInterval) * slotInterval + slotInterval; minute < ends; minute += slotInterval) {
@@ -477,13 +650,15 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
   const showNowIndicator = Boolean(
     current && days.includes(current.date) && current.minute >= starts && current.minute < ends,
   );
-  const isWeekView = !dayPeople && days.length > 1;
+  // Todas as colunas de profissionais na visão Dia têm exatamente a mesma largura (mín. 260px).
+  // Simultâneos dividem a largura internamente em subcolunas sem alargar a coluna de um profissional.
+  const dayColMinWidth = 260;
   const gridStyle = isWeekView
     ? { gridTemplateColumns: `var(--agenda-hours-w) repeat(${columns.length}, minmax(132px, 1fr))` }
-    : { gridTemplateColumns: `var(--agenda-hours-w) repeat(${columns.length}, minmax(var(--agenda-day-col-w), 1fr))` };
+    : { gridTemplateColumns: `var(--agenda-hours-w) repeat(${columns.length}, minmax(${dayColMinWidth}px, 1fr))` };
   const innerMinWidth = isWeekView
     ? `calc(var(--agenda-hours-w) + ${columns.length} * 132px)`
-    : `calc(var(--agenda-hours-w) + ${columns.length} * var(--agenda-day-col-w))`;
+    : `calc(var(--agenda-hours-w) + ${columns.length} * ${dayColMinWidth}px)`;
 
   function dayRanges(day: string, personId?: string) {
     const { closed, shifts } = companyDay(company, day);
@@ -669,7 +844,9 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
     if (closes === undefined) return false;
     const start = Date.parse(localDayMinuteToUtcIso(day, minute, company.timezone));
     const end = Date.parse(localDayMinuteToUtcIso(day, Math.min(minute + slotInterval, closes), company.timezone));
-    return start > minimumStart
+    // Garante que horários anteriores à hora atual nunca exibam o botão fantasma "+ HH:mm" nem aceitem clique.
+    const effectiveMinimum = Math.max(minimumStart || 0, nowInstant);
+    return start > effectiveMinimum
       && !overlapsScheduleBlock(blocks, start, end, personId)
       && !appointments.some((row) =>
         (!personId || row.collaboratorId === personId)
@@ -702,15 +879,15 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
     setSelection(null);
   }
 
-  return <div ref={viewportRef} onScroll={() => { if (hoveredEvent) setHoveredEvent(null); }} onPointerLeave={() => { if (hoveredEvent) setHoveredEvent(null); }}
-    className={`relative min-h-0 min-w-0 [--agenda-hours-w:44px] sm:[--agenda-hours-w:56px] [--agenda-day-col-w:min(260px,74vw)] sm:[--agenda-day-col-w:12.5rem] scroll-pl-[var(--agenda-hours-w)] snap-x snap-proximity overflow-x-auto overflow-y-auto overscroll-x-contain overscroll-y-contain rounded-2xl border border-border-subtle bg-surface ${isOwner ? "flex-1" : "max-h-[72dvh]"}`} tabIndex={0} aria-label={copy.calendar}>
+  return <div ref={viewportRef} onScroll={() => { if (hoveredEvent) setHoveredEvent(null); }}
+    className={`relative min-h-0 min-w-0 [--agenda-hours-w:44px] sm:[--agenda-hours-w:56px] [--agenda-day-col-w:180px] sm:[--agenda-day-col-w:180px] scroll-pl-[var(--agenda-hours-w)] snap-x snap-proximity overflow-x-auto overflow-y-auto overscroll-x-contain overscroll-y-contain rounded-2xl border border-border-subtle bg-surface ${isOwner ? "flex-1" : "max-h-[72dvh]"}`} tabIndex={0} aria-label={copy.calendar}>
     <div style={{ minWidth: innerMinWidth }}>
       <div className="sticky top-0 z-20 grid border-b border-border-subtle bg-surface" style={gridStyle}>
-        <div data-agenda-gutter aria-hidden="true" className="sticky left-0 z-30 border-r border-border-subtle bg-surface" />
+        <div data-agenda-gutter aria-hidden="true" className="sticky left-0 z-30 border-r border-slate-300/85 bg-surface dark:border-white/15" />
         {columns.map(({ key, day, closed, person, activeBlock, isOffDuty }) => person ? (
           <div
             key={key}
-            className={`snap-start flex min-w-0 items-center gap-2 overflow-hidden border-l border-border-subtle px-2.5 py-2 ${
+            className={`snap-start flex min-w-0 items-center gap-2 overflow-hidden border-l border-slate-300/85 px-2.5 py-2 dark:border-white/15 ${
               activeBlock
                 ? "bg-rose-500/8 dark:bg-rose-950/30"
                 : isOffDuty
@@ -742,7 +919,7 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
             )}
           </div>
         ) : <button key={key} data-agenda-date={day} type="button" onClick={() => onSelect(day)} aria-pressed={day === selected}
-          className={`snap-start flex min-h-14 cursor-pointer items-center justify-center gap-2 border-l border-border-subtle px-2 text-sm transition-colors hover:bg-subtle ${closed || isOffDuty ? `${closedSurface} text-ink-muted` : "text-ink-secondary"} ${closed ? "line-through" : ""}`}>
+          className={`snap-start flex min-h-14 cursor-pointer items-center justify-center gap-2 border-l border-slate-300/85 px-2 text-sm transition-colors hover:bg-subtle dark:border-white/15 ${closed || isOffDuty ? `${closedSurface} text-ink-muted` : "text-ink-secondary"} ${closed ? "line-through" : ""}`}>
           <span className="min-w-0 truncate capitalize" title={closed ? copy.closed : isOffDuty ? "Ausente / Folga" : undefined}>{formatAgendaDay(day, locale, { weekday: "short" })}</span>
           <strong className={`grid size-7 shrink-0 place-items-center rounded-lg tabular-nums ${day === today && !closed ? "bg-accent text-accent-ink" : day === selected ? "ring-1 ring-current" : ""}`}>{Number(day.slice(-2))}</strong>
           {isOffDuty && !closed && (
@@ -754,7 +931,7 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
       </div>
 
       <div className="isolate grid" style={gridStyle}>
-        <div className="sticky left-0 z-15 select-none border-r border-border-subtle bg-surface" aria-hidden="true" style={{ height }}>
+        <div className="sticky left-0 z-15 select-none border-r border-slate-300/85 bg-surface dark:border-white/15" aria-hidden="true" style={{ height }}>
           {hourLabels.map((minute) => <div key={minute} className="absolute inset-x-0 pr-1.5 pt-1 text-right text-xs tabular-nums text-ink-muted sm:pr-2" style={{ top: (minute - starts) * pixelsPerMinute }}>
             <span className="sm:hidden">{formatShortHour(minute)}</span>
             <span className="hidden sm:inline">{formatMinute(minute)}</span>
@@ -771,7 +948,7 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
           )}
         </div>
 
-        {columns.map(({ key, day, person, personId, closed, isOffDuty, shifts, events: dayEvents, canceledEvents }) => {
+        {columns.map(({ key, day, person, personId, closed, isOffDuty, shifts, blockEvents, events: dayEvents, canceledEvents }) => {
           const columnDisabled = closed || isOffDuty;
           return (
           <div
@@ -780,7 +957,7 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
             data-agenda-column-key={key}
             data-agenda-column-person={person?.id}
             data-off-duty={isOffDuty || undefined}
-            className={`snap-start relative isolate border-l border-border-subtle ${isOwner ? "select-none" : ""} ${columnDisabled ? closedSurface : ""} ${
+            className={`snap-start relative isolate border-l border-slate-300/85 dark:border-white/15 ${isOwner ? "select-none" : ""} ${columnDisabled ? closedSurface : ""} ${
               isOwner && !dragState ? hoveredSlot?.column === key && !columnDisabled ? "cursor-pointer" : "cursor-not-allowed" : ""
             }`}
             role={person ? "group" : undefined}
@@ -872,21 +1049,44 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
               </div>
             )}
 
+            {/* Sombreamento sutil (apenas ~3% mais escuro) para horários passados atrás das linhas da grade */}
+            {(() => {
+              const pastMinutes =
+                day < today
+                  ? ends - starts
+                  : current?.date === day
+                    ? Math.max(0, Math.min(ends, current.minute) - starts)
+                    : 0;
+              if (pastMinutes <= 0) return null;
+              return (
+                <div
+                  aria-hidden="true"
+                  data-agenda-past-overlay
+                  className="pointer-events-none absolute inset-x-0 top-0 z-0 bg-black/[0.03] dark:bg-white/[0.03]"
+                  style={{ height: pastMinutes * pixelsPerMinute }}
+                />
+              );
+            })()}
+
             {!closed && shifts.length > 0 && [...shifts, { start: "" }].map(({ start }, index) => {
               const from = index === 0 ? starts : parseGridMinute(shifts[index - 1].end);
               const to = index === shifts.length ? ends : parseGridMinute(start);
               if (to <= from) return null;
               const isBreak = index > 0 && index < shifts.length;
               return <div key={index} aria-hidden={!isBreak} aria-label={isBreak ? copy.blockedTime : undefined}
-                className={`pointer-events-none absolute inset-x-0 bg-subtle/80 ${isBreak ? "border-y border-border-subtle" : ""}`}
+                className={`pointer-events-none absolute inset-x-0 z-[1] bg-subtle/80 ${isBreak ? "border-y border-border-subtle" : ""}`}
                 style={{ top: (from - starts) * pixelsPerMinute, height: (to - from) * pixelsPerMinute }} />;
             })}
+
+            {/* Linhas horizontais da grade bem suaves, sempre acima do sombreamento passado (z-[2]) e atrás dos cards (z-10) */}
             {gridLines.map((minute) => (
               <div
                 key={minute}
                 aria-hidden="true"
-                className={`pointer-events-none absolute inset-x-0 border-t ${
-                  minute % 60 === 0 ? "border-border-subtle/75" : "border-border-subtle/25"
+                className={`pointer-events-none absolute inset-x-0 z-[2] border-t ${
+                  minute % 60 === 0
+                    ? "border-slate-200/80 dark:border-white/[0.08]"
+                    : "border-slate-200/45 dark:border-white/[0.04]"
                 }`}
                 style={{ top: (minute - starts) * pixelsPerMinute }}
               />
@@ -926,52 +1126,199 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
             )}
 
             {(() => {
-              // Na visão Semana, exibe no máximo 2 cards lado a lado por faixa horária; excedentes viram chip "+N" que abre o dia.
-              const visibleEvents = isWeekView
-                ? dayEvents.filter((entry) => entry.lane < 2)
-                : dayEvents;
-              const overflowBuckets = new Map<number, number>();
-              if (isWeekView) {
-                for (const entry of dayEvents) {
-                  if (entry.lane >= 2) {
-                    const bucket = Math.floor(entry.start / slotInterval) * slotInterval;
-                    overflowBuckets.set(bucket, (overflowBuckets.get(bucket) ?? 0) + 1);
-                  }
+              // Em Dia e Semana, exibe no máximo 2 cards lado a lado por faixa horária; 3+ simultâneos viram chip "+N".
+              const visibleEvents = dayEvents.filter((entry) => entry.lane < 2);
+              const overflowBuckets = new Map<number, Appointment[]>();
+              for (const entry of dayEvents) {
+                if (entry.lane >= 2 && "serviceId" in entry.row) {
+                  const bucket = Math.floor(entry.start / slotInterval) * slotInterval;
+                  const list = overflowBuckets.get(bucket) ?? [];
+                  list.push(entry.row);
+                  overflowBuckets.set(bucket, list);
                 }
               }
 
               return (
                 <>
-                  {visibleEvents.map(({ row, start, end, lane, width }) => {
-                    const effectiveWidth = isWeekView ? Math.max(width, 50) : width;
-                    if (!("serviceId" in row)) {
-                      const clampedStart = Math.max(start, starts);
-                      const clampedEnd = Math.min(end, ends);
-                      if (clampedEnd <= clampedStart) return null;
-                      const blockPosition = {
-                        top: (clampedStart - starts) * pixelsPerMinute,
-                        height: (clampedEnd - clampedStart) * pixelsPerMinute,
-                        left: `${lane * effectiveWidth}%`,
-                        width: `${effectiveWidth}%`,
-                      };
-                      const name = row.collaboratorId ? staff.get(row.collaboratorId)?.name ?? copy.professional : copy.blockedCompany;
-                      const time = `${formatTimeInTimezone(row.startsAt, company.timezone, locale)} – ${formatTimeInTimezone(row.endsAt, company.timezone, locale)}`;
-                      const reason = row.reason?.trim() || copy.noBlockReason;
-                      return <div key={row.id} data-agenda-schedule-block={row.id} className="absolute z-10 px-0.5" style={blockPosition}>
-                        <div title={`${name} · ${time} · ${reason}`} aria-label={`${name} · ${time} · ${reason}`} role="group"
-                          className="h-full cursor-not-allowed overflow-hidden rounded-md border border-rose-500/40 bg-rose-500/12 px-2 py-1 text-xs leading-tight text-rose-900 dark:border-rose-500/35 dark:bg-rose-950/40 dark:text-rose-200">
-                          <span className="flex items-center gap-1 font-semibold"><LockKeyhole size={12} className="shrink-0" aria-hidden="true" /><span className="truncate">{name}</span></span>
+                  {blockEvents.map(({ row, start, end }) => {
+                    if ("serviceId" in row || isCanceledCluster(row)) return null;
+                    const clampedStart = Math.max(start, starts);
+                    const clampedEnd = Math.min(end, ends);
+                    if (clampedEnd <= clampedStart) return null;
+                    const blockPosition = {
+                      top: (clampedStart - starts) * pixelsPerMinute,
+                      height: (clampedEnd - clampedStart) * pixelsPerMinute,
+                      left: "0%",
+                      width: "100%",
+                    };
+                    const name = row.collaboratorId ? staff.get(row.collaboratorId)?.name ?? copy.professional : copy.blockedCompany;
+                    const time = `${formatTimeInTimezone(row.startsAt, company.timezone, locale)} – ${formatTimeInTimezone(row.endsAt, company.timezone, locale)}`;
+                    const reason = row.reason?.trim() || copy.noBlockReason;
+                    return (
+                      <div key={row.id} data-agenda-schedule-block={row.id} className="absolute z-[6] px-0.5" style={blockPosition}>
+                        <div
+                          title={`${name} · ${time} · ${reason}`}
+                          aria-label={`Bloqueado · ${name} · ${time} · ${reason}`}
+                          role="group"
+                          style={getAgendaBlockStyle()}
+                          className="h-full cursor-not-allowed overflow-hidden rounded-md border px-2 py-1 text-xs leading-tight"
+                        >
+                          <span className="flex items-center gap-1 font-semibold">
+                            <LockKeyhole size={12} className="shrink-0" aria-hidden="true" />
+                            <span className="truncate">
+                              {locale === "es" ? "Bloqueado" : "Bloqueado"} · {name}
+                            </span>
+                          </span>
                           <span className="block truncate tabular-nums opacity-85">{time}</span>
                           <span className="block truncate opacity-90">{reason}</span>
                         </div>
-                      </div>;
-                    }
+                      </div>
+                    );
+                  })}
+                  {/* Camada de cancelados da visão Dia (z-7, abaixo dos cards ativos z-10) em linha de 28px */}
+                  {!isWeekView && canceledEvents.map(({ row, start, lane, width }) => {
+                    const effectiveWidth = Math.max(width, 50);
                     const position = {
                       top: (start - starts) * pixelsPerMinute,
-                      height: (end - start) * pixelsPerMinute,
+                      height: 28,
                       left: `${lane * effectiveWidth}%`,
                       width: `${effectiveWidth}%`,
                     };
+                    if (isCanceledCluster(row)) {
+                      const clusterStyle = getAgendaCardStyle({ status: "CANCELED", isFitIn: false });
+                      return (
+                        <div
+                          key={row.id}
+                          data-agenda-event-wrapper={row.id}
+                          data-agenda-canceled-cluster={row.id}
+                          className="absolute z-[7] px-1 select-none"
+                          style={position}
+                        >
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              const rect = event.currentTarget.getBoundingClientRect();
+                              setOpenCanceledCluster({
+                                items: row.items,
+                                anchor: { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right },
+                              });
+                            }}
+                            style={clusterStyle}
+                            aria-label={`${row.items.length} cancelados — clique para ver a lista`}
+                            className="relative flex size-full cursor-pointer items-center gap-1.5 overflow-hidden rounded-[8px] border pl-3 pr-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-accent"
+                          >
+                            <span
+                              aria-hidden="true"
+                              style={{ backgroundColor: "var(--agenda-canceled-accent)" }}
+                              className="pointer-events-none absolute inset-y-0 left-0 w-[4px]"
+                            />
+                            <XCircle className="size-3.5 shrink-0" style={{ color: "var(--agenda-canceled-accent)" }} aria-hidden="true" />
+                            <span className="truncate">
+                              {row.items.length} cancelados
+                            </span>
+                          </button>
+                        </div>
+                      );
+                    }
+                    if (!("serviceId" in row)) return null;
+                    return (
+                      <div
+                        key={row.id}
+                        data-agenda-event-wrapper={row.id}
+                        data-agenda-locked
+                        onPointerEnter={(e) => {
+                          if (e.pointerType !== "mouse" || dragState) return;
+                          clearHoverCloseTimer();
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          setHoveredEvent({
+                            appointment: row,
+                            anchor: { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right },
+                          });
+                        }}
+                        onPointerLeave={(e) => {
+                          if (e.pointerType !== "mouse") return;
+                          scheduleHoverClose();
+                        }}
+                        className="absolute z-[7] px-1 select-none"
+                        style={position}
+                      >
+                        {renderBlock(row, false, { narrow: effectiveWidth <= 50, short: true, durationMinutes: 30, heightPx: 28 })}
+                      </div>
+                    );
+                  })}
+                  {visibleEvents.map(({ row, start, end, lane, width }) => {
+                    const effectiveWidth = Math.max(width, 50);
+                    const isDayCanceled = !isWeekView && (isCanceledCluster(row) || ("serviceId" in row && row.status === "CANCELED"));
+                    // Na visão Dia, cards com selo de ação ("Concluir" ou "Cobrar") recebem altura mínima
+                    // para exibir sempre o selo completo (ícone + texto) no rodapé sem tampar nome/horário/serviço.
+                    const rawHeight = (end - start) * pixelsPerMinute;
+                    let cardHeight = isDayCanceled ? 28 : rawHeight;
+                    if (!isWeekView && !isDayCanceled && "serviceId" in row) {
+                      const isTerminal = row.status === "CANCELED" || row.status === "NO_SHOW";
+                      const ended = !Number.isNaN(Date.parse(row.endsAt)) && nowInstant >= Date.parse(row.endsAt);
+                      const hasCompleteAction =
+                        row.status !== "COMPLETED" &&
+                        !isTerminal &&
+                        ((row.status === "CONFIRMED" && ended) || row.awaitingClosure === true);
+                      const payment = payments?.get(row.id);
+                      const isPaid = Boolean(payment && payment.collectedInCents > 0 && payment.collectedInCents >= payment.netInCents);
+                      const hasChargeAction =
+                        isOwner &&
+                        row.status === "COMPLETED" &&
+                        !isPaid &&
+                        (row.awaitingClosure === true || (payment?.openInCents ?? 0) > 0);
+                      if (hasCompleteAction || hasChargeAction) {
+                        cardHeight = Math.max(rawHeight, 108);
+                      }
+                    }
+                    const position = {
+                      top: (start - starts) * pixelsPerMinute,
+                      height: cardHeight,
+                      left: `${lane * effectiveWidth}%`,
+                      width: `${effectiveWidth}%`,
+                    };
+                    if (isCanceledCluster(row)) {
+                      const clusterStyle = getAgendaCardStyle({ status: "CANCELED", isFitIn: false });
+                      return (
+                        <div
+                          key={row.id}
+                          data-agenda-event-wrapper={row.id}
+                          data-agenda-canceled-cluster={row.id}
+                          className="absolute z-[9] px-0.5 select-none"
+                          style={position}
+                        >
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              const rect = event.currentTarget.getBoundingClientRect();
+                              setOpenCanceledCluster({
+                                items: row.items,
+                                anchor: { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right },
+                              });
+                            }}
+                            style={clusterStyle}
+                            aria-label={`${row.items.length} cancelados — clique para ver a lista`}
+                            className="relative flex size-full cursor-pointer items-center gap-1.5 overflow-hidden rounded-[8px] border pl-3 pr-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-accent"
+                          >
+                            <span
+                              aria-hidden="true"
+                              style={{ backgroundColor: "var(--agenda-canceled-accent)" }}
+                              className="pointer-events-none absolute inset-y-0 left-0 w-[4px]"
+                            />
+                            <XCircle className="size-3.5 shrink-0" style={{ color: "var(--agenda-canceled-accent)" }} aria-hidden="true" />
+                            <span className="truncate">
+                              {row.items.length} cancelados
+                            </span>
+                          </button>
+                        </div>
+                      );
+                    }
+                    if (!("serviceId" in row)) return null;
+                    const durationMinutes = end - start;
+                    const narrow = effectiveWidth <= 50;
+                    const short = durationMinutes <= 30;
                     const isBeingDragged = dragState?.appointment.id === row.id;
                     const isTerminalStatus =
                       row.status === "COMPLETED" ||
@@ -985,22 +1332,19 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
                         key={row.id}
                         data-agenda-event-wrapper={row.id}
                         data-agenda-locked={isStartedLocked || isTerminalStatus || undefined}
-                        title={
-                          isStartedLocked
-                            ? "Não é possível mover um atendimento que já iniciou"
-                            : undefined
-                        }
                         onPointerDown={(e) => handleEventPointerDown(e, row)}
                         onPointerEnter={(e) => {
-                          if (dragState) return;
+                          if (e.pointerType !== "mouse" || dragState) return;
+                          clearHoverCloseTimer();
                           const rect = e.currentTarget.getBoundingClientRect();
                           setHoveredEvent({
                             appointment: row,
                             anchor: { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right },
                           });
                         }}
-                        onPointerLeave={() => {
-                          setHoveredEvent((prev) => (prev?.appointment.id === row.id ? null : prev));
+                        onPointerLeave={(e) => {
+                          if (e.pointerType !== "mouse") return;
+                          scheduleHoverClose();
                         }}
                         onClickCapture={(e) => {
                           if (dragMovedRef.current) {
@@ -1008,7 +1352,7 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
                             e.preventDefault();
                           }
                         }}
-                        className={`absolute z-10 px-0.5 select-none transition-opacity ${
+                        className={`absolute ${row.status === "CANCELED" ? "z-[7]" : "z-10"} ${isWeekView && narrow ? "min-w-[76px]" : ""} ${isWeekView ? "px-0.5" : "px-1"} select-none transition-opacity ${
                           isBeingDragged ? "opacity-35 pointer-events-none" : ""
                         } ${
                           isDraggable
@@ -1019,27 +1363,50 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
                         } ${isDraggable && dayPeople ? "touch-none" : ""}`}
                         style={position}
                       >
-                        {renderBlock(row, isWeekView || end - start <= 30)}
+                        {renderBlock(row, false, { narrow, short, durationMinutes, heightPx: position.height })}
                       </div>
                     );
                   })}
-                  {Array.from(overflowBuckets.entries()).map(([bucketMinute, extraCount]) => (
-                    <button
-                      key={`overflow-${bucketMinute}`}
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSelect(day);
-                      }}
-                      title={`${extraCount} ${copy.appointments.toLowerCase()}`}
-                      aria-label={`+${extraCount} ${copy.appointments.toLowerCase()}`}
-                      className="absolute right-1 z-15 inline-flex h-6 cursor-pointer items-center rounded-md border border-border-strong bg-surface px-1.5 text-xs font-semibold text-accent shadow-xs hover:bg-subtle focus-visible:outline-2 focus-visible:outline-accent"
-                      style={{ top: (bucketMinute - starts) * pixelsPerMinute + 2 }}
-                    >
-                      +{extraCount}
-                    </button>
-                  ))}
-                  {canceledEvents.map(({ row, start }) => {
+                  {Array.from(overflowBuckets.entries()).map(([bucketMinute, extraItems]) => {
+                    const extraPeople = Array.from(
+                      new Map(
+                        extraItems
+                          .map((item) => staff.get(item.collaboratorId))
+                          .filter((p): p is AgendaPerson => Boolean(p))
+                          .map((p) => [p.id, p]),
+                      ).values(),
+                    );
+                    return (
+                      <button
+                        key={`overflow-${bucketMinute}`}
+                        type="button"
+                        data-agenda-canceled-cluster={`overflow-${bucketMinute}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (isWeekView) {
+                            onSelect(day);
+                            return;
+                          }
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          setOpenCanceledCluster({
+                            items: extraItems,
+                            anchor: { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right },
+                            title: `+${extraItems.length} neste horário (${formatMinute(bucketMinute)})`,
+                          });
+                        }}
+                        title={`${extraItems.length} ${copy.appointments.toLowerCase()}`}
+                        aria-label={`+${extraItems.length} ${copy.appointments.toLowerCase()}`}
+                        className="absolute right-1 z-15 inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border border-border-strong bg-surface px-2 text-[11px] font-semibold text-ink shadow-xs hover:bg-subtle focus-visible:outline-2 focus-visible:outline-accent"
+                        style={{ top: (bucketMinute - starts) * pixelsPerMinute + 2 }}
+                      >
+                        {isWeekView && extraPeople.length > 0 && (
+                          <ProfessionalAvatarStack people={extraPeople} sizeClass="size-4 text-[8px]" max={2} />
+                        )}
+                        <span>+{extraItems.length}</span>
+                      </button>
+                    );
+                  })}
+                  {isWeekView && canceledEvents.map(({ row, start }) => {
                     if (!("serviceId" in row)) return null;
                     const firstName = row.clientName.trim().split(/\s+/)[0] || row.clientName;
                     const timeStr = formatTimeInTimezone(row.startsAt, company.timezone, locale);
@@ -1074,12 +1441,13 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
       </div>
     </div>
 
-    {/* Card flutuante rico no hover do agendamento (estilo Gendo) */}
+    {/* Popover interativo exibido no hover do agendamento em desktop */}
     {hoveredEvent && !dragState && (
       <AppointmentHoverCard
         appointment={hoveredEvent.appointment}
         anchor={hoveredEvent.anchor}
         timezone={company.timezone}
+        currency={currency}
         person={staff.get(hoveredEvent.appointment.collaboratorId)}
         payment={payments?.get(hoveredEvent.appointment.id)}
         isFirstVisit={
@@ -1087,7 +1455,121 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
             getCanonicalClientId(hoveredEvent.appointment.clientPhone, hoveredEvent.appointment.clientName),
           ) ?? false
         }
+        isOwner={isOwner}
+        busy={actionBusy}
+        actions={
+          onQuickConfirm && onQuickCancel
+            ? {
+                onStatusChange: (status) => {
+                  if (status === "CONFIRMED") {
+                    setHoveredEvent(null);
+                    onQuickConfirm(hoveredEvent.appointment);
+                  }
+                },
+                onCancel: () => {
+                  setHoveredEvent(null);
+                  onQuickCancel(hoveredEvent.appointment);
+                },
+                onReschedule: onQuickReschedule
+                  ? () => {
+                      setHoveredEvent(null);
+                      onQuickReschedule(hoveredEvent.appointment);
+                    }
+                  : undefined,
+              }
+            : undefined
+        }
+        onQuickCharge={
+          onQuickCharge
+            ? () => {
+                setHoveredEvent(null);
+                onQuickCharge(hoveredEvent.appointment);
+              }
+            : undefined
+        }
+        onOpenDetails={
+          onOpenDetails
+            ? () => {
+                setHoveredEvent(null);
+                onOpenDetails(hoveredEvent.appointment);
+              }
+            : undefined
+        }
+        onPointerEnter={clearHoverCloseTimer}
+        onPointerLeave={scheduleHoverClose}
       />
+    )}
+
+    {/* Popover com lista completa de agendamentos cancelados agrupados no mesmo horário */}
+    {openCanceledCluster && typeof document !== "undefined" && createPortal(
+      (() => {
+        const popoverWidth = 280;
+        const margin = 12;
+        const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+        const vh = typeof window !== "undefined" ? window.innerHeight : 800;
+        let left = openCanceledCluster.anchor.right + 8;
+        if (left + popoverWidth > vw - margin) {
+          left = openCanceledCluster.anchor.left - popoverWidth - 8;
+        }
+        if (left < margin) {
+          left = Math.max(margin, Math.min(openCanceledCluster.anchor.left, vw - popoverWidth - margin));
+        }
+        const top = Math.max(margin, Math.min(openCanceledCluster.anchor.top, vh - 260));
+        return (
+          <div
+            role="dialog"
+            aria-label={`${openCanceledCluster.items.length} agendamentos cancelados`}
+            data-agenda-canceled-popover
+            data-palette={palette}
+            data-theme={mode}
+            className={`${mode === "dark" ? "dark" : ""} w-[280px] overflow-hidden rounded-xl border border-border-strong bg-surface text-xs shadow-2xl`}
+            style={{ position: "fixed", zIndex: 9999, top, left }}
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-border-subtle bg-subtle/60 px-3 py-2">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
+                <XCircle className="size-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
+                {openCanceledCluster.title ?? `${openCanceledCluster.items.length} cancelados neste horário`}
+              </span>
+              <button
+                type="button"
+                aria-label="Fechar lista de cancelados"
+                onClick={() => setOpenCanceledCluster(null)}
+                className="grid size-6 cursor-pointer place-items-center rounded-md text-ink-muted hover:bg-subtle hover:text-ink"
+              >
+                <X className="size-3.5" aria-hidden="true" />
+              </button>
+            </div>
+            <ul className="max-h-60 divide-y divide-border-subtle overflow-y-auto">
+              {openCanceledCluster.items.map((item) => {
+                const startStr = formatTimeInTimezone(item.startsAt, company.timezone, locale);
+                const endStr = formatTimeInTimezone(item.endsAt, company.timezone, locale);
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenCanceledCluster(null);
+                        onInspectCanceled?.(item);
+                      }}
+                      className="flex w-full cursor-pointer flex-col gap-0.5 px-3 py-2 text-left transition-colors hover:bg-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+                    >
+                      <span className="flex items-center justify-between gap-2 font-semibold text-ink">
+                        <span className={`truncate ${item.status === "CANCELED" ? "opacity-70" : ""}`}>{item.clientName}</span>
+                        <span className="shrink-0 tabular-nums text-[11px] text-ink-muted">{startStr}–{endStr}</span>
+                      </span>
+                      <span className="truncate text-[11px] text-ink-secondary">{item.serviceNameSnapshot}</span>
+                      {item.cancellationReason && (
+                        <span className="truncate text-[11px] text-ink-muted">{item.cancellationReason}</span>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        );
+      })(),
+      document.body,
     )}
 
     {/* Badge flutuante que acompanha o cursor durante o arrasto */}

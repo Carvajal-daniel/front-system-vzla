@@ -394,6 +394,16 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
   }, [session.company.id, setLocale, setMode, setPalette]);
 
   const { collapsed, toggle } = useSidebarCollapsed();
+  // Abaixo de 1024px (768px..1023px), força a sidebar no modo somente ícones; abaixo de 768px vira drawer.
+  const [isTabletCompact, setIsTabletCompact] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 768px) and (max-width: 1023px)");
+    const sync = () => setIsTabletCompact(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+  const sidebarCompact = collapsed || isTabletCompact;
   const { product } = t;
   const navLabels = getNavLabels(locale);
   // Todos os grupos da sidebar iniciam recolhidos por padrão (expandem apenas por clique do usuário)
@@ -809,7 +819,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
               onClick={() => setMobileMenuOpen(true)}
               aria-label={product.openMenu}
               title={product.openMenu}
-              className="grid min-h-11 min-w-11 shrink-0 cursor-pointer place-items-center rounded-xl border border-border-subtle bg-subtle/70 text-ink transition-colors hover:border-border-strong hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:hidden"
+              className="grid min-h-11 min-w-11 shrink-0 cursor-pointer place-items-center rounded-xl border border-border-subtle bg-subtle/70 text-ink transition-colors hover:border-border-strong hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:hidden"
             >
               <Menu className="size-4" aria-hidden="true" />
             </button>
@@ -887,9 +897,9 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
         </div>
       </header>
 
-      {/* Drawer Lateral Mobile & Tablet (< lg) */}
+      {/* Drawer Lateral Mobile (< 768px) */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
+        <div className="fixed inset-0 z-50 flex md:hidden">
           <div
             className="motion-overlay fixed inset-0 bg-black/60 backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
@@ -1144,19 +1154,19 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
       {/* 2. CORPO: SIDEBAR FIXA ABAIXO DO HEADER + CONTEÚDO PRINCIPAL */}
       {/* ======================================================== */}
       <div className="flex min-h-0 min-w-0 flex-1">
-        {/* Sidebar retrátil à esquerda (desktop — largura 248px aberta, 72px recolhida) */}
+        {/* Sidebar retrátil à esquerda (desktop >= 1024px: 248px/72px; tablet 768px..1023px: sempre 72px em ícones) */}
         <motion.aside
           data-shell-sidebar
           initial={false}
-          animate={{ width: collapsed ? 72 : 248 }}
+          animate={{ width: sidebarCompact ? 72 : 248 }}
           transition={{
             duration: reducedMotion ? 0 : 0.22,
             ease: [0.23, 1, 0.32, 1],
           }}
-          className="owner-sidebar hidden overflow-hidden border-r border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-primary)] lg:fixed lg:top-14 lg:bottom-0 lg:z-30 lg:flex lg:flex-col [&_a]:cursor-pointer [&_button]:cursor-pointer"
+          className="owner-sidebar hidden overflow-hidden border-r border-[var(--border-subtle)] bg-[var(--surface-elevated)] text-[var(--ink-primary)] md:fixed md:top-14 md:bottom-0 md:z-30 md:flex md:flex-col [&_a]:cursor-pointer [&_button]:cursor-pointer"
         >
           {/* Bloco 1: Assistente + WhatsApp lado a lado, compactos e sem truncamento */}
-          <div className={`border-b border-[var(--border-subtle)] p-2.5 ${collapsed ? "space-y-1.5" : "grid grid-cols-2 gap-1.5"}`}>
+          <div className={`border-b border-[var(--border-subtle)] p-2.5 ${sidebarCompact ? "space-y-1.5" : "grid grid-cols-2 gap-1.5"}`}>
             <Link
               href="/owner/copiloto"
               onClick={() => setFlyout(null)}
@@ -1164,7 +1174,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
               title={navLabels.assistant}
               aria-label={navLabels.assistant}
               className={`relative flex items-center justify-center rounded-lg text-xs font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                collapsed ? "mx-auto size-9 p-0" : "h-9 min-w-0 gap-1.5 px-2"
+                sidebarCompact ? "mx-auto size-9 p-0" : "h-9 min-w-0 gap-1.5 px-2"
               } ${
                 copilotoActive
                   ? "sidebar-item-active text-ink font-semibold ring-1 ring-inset ring-[var(--border-subtle)]"
@@ -1179,7 +1189,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                 }`}
                 aria-hidden="true"
               />
-              {!collapsed && (
+              {!sidebarCompact && (
                 <span className="whitespace-nowrap">{navLabels.assistant}</span>
               )}
             </Link>
@@ -1190,13 +1200,13 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
               onClick={() => setFlyout(null)}
               aria-current={inboxActive ? "page" : undefined}
               title={
-                collapsed
+                sidebarCompact
                   ? `WhatsApp: ${whatsappConnected ? "Conectado" : whatsappStatus}${whatsappUnreadCount > 0 ? ` (${whatsappUnreadCount})` : ""}`
                   : `WhatsApp (${whatsappConnected ? "Conectado" : whatsappStatus})`
               }
               aria-label={`WhatsApp: ${whatsappConnected ? "Conectado" : whatsappStatus}`}
               className={`relative flex items-center justify-center rounded-lg text-xs font-medium transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                collapsed ? "mx-auto size-9 p-0" : "h-9 min-w-0 gap-1.5 px-2"
+                sidebarCompact ? "mx-auto size-9 p-0" : "h-9 min-w-0 gap-1.5 px-2"
               } ${
                 inboxActive || whatsappSettingsActive
                   ? "sidebar-item-active text-ink font-semibold ring-1 ring-inset ring-[var(--border-subtle)]"
@@ -1213,7 +1223,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                   {whatsappConnected ? "Conectado" : whatsappStatus}
                 </span>
               </span>
-              {!collapsed && <span className="whitespace-nowrap">WhatsApp</span>}
+              {!sidebarCompact && <span className="whitespace-nowrap">WhatsApp</span>}
               {whatsappUnreadCount > 0 && (
                 <span className="absolute -top-1 -right-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-semibold leading-none text-accent-ink tabular-nums ring-2 ring-surface">
                   {whatsappUnreadCount > 99 ? "99+" : whatsappUnreadCount}
@@ -1232,13 +1242,13 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                 key={section.key}
                 className={
                   sectionIdx > 0
-                    ? collapsed
+                    ? sidebarCompact
                       ? "mt-2.5 border-t border-[var(--border-subtle)] pt-2.5"
                       : "mt-3.5"
                     : ""
                 }
               >
-                {!collapsed && (
+                {!sidebarCompact && (
                   <p className="sidebar-section-label mb-1 px-2.5">
                     {section.label}
                   </p>
@@ -1257,11 +1267,11 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                           href={entry.href}
                           onClick={() => setFlyout(null)}
                           aria-current={active ? "page" : undefined}
-                          title={collapsed ? entry.label : undefined}
-                          aria-label={collapsed ? entry.label : undefined}
+                          title={sidebarCompact ? entry.label : undefined}
+                          aria-label={sidebarCompact ? entry.label : undefined}
                           data-active={active ? "true" : undefined}
                           className={`group relative flex items-center rounded-lg text-[13px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                            collapsed
+                            sidebarCompact
                               ? "mx-auto size-9 justify-center"
                               : "gap-2 px-2.5 py-1.5"
                           } ${
@@ -1274,7 +1284,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                                 : sidebarInactive
                           }`}
                         >
-                          {active && !collapsed && (
+                          {active && !sidebarCompact && (
                             <span
                               aria-hidden="true"
                               className={`pointer-events-none absolute left-0 top-1.5 bottom-1.5 w-[2.5px] rounded-r-full ${
@@ -1292,7 +1302,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                             }`}
                             aria-hidden="true"
                           />
-                          {!collapsed && (
+                          {!sidebarCompact && (
                             <span className="min-w-0 flex-1 truncate">{entry.label}</span>
                           )}
                         </Link>
@@ -1324,7 +1334,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                               aria-hidden="true"
                               className={[
                                 "pointer-events-none absolute top-1.5 bottom-1.5 w-[2px] rounded-full bg-accent",
-                                collapsed ? "left-0" : "-left-[11px]",
+                                sidebarCompact ? "left-0" : "-left-[11px]",
                               ].join(" ")}
                             />
                           )}
@@ -1348,7 +1358,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                       );
                     });
 
-                    if (collapsed) {
+                    if (sidebarCompact) {
                       return (
                         <Popover.Root
                           key={entry.key}
@@ -1471,20 +1481,22 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
 
           {/* Rodapé compacto: menu suspenso do perfil (com Sair integrado) + botão de recolher na mesma linha */}
           <div className="border-t border-[var(--border-subtle)] p-2">
-            {collapsed ? (
+            {sidebarCompact ? (
               <div className="flex flex-col items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFlyout(null);
-                    toggle();
-                  }}
-                  aria-label={t.common.expandSidebar}
-                  title={t.common.expandSidebar}
-                  className="grid size-9 cursor-pointer place-items-center rounded-lg text-ink-muted transition-colors duration-150 hover:bg-subtle/70 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                >
-                  <PanelLeftOpen className="size-4 shrink-0" aria-hidden="true" />
-                </button>
+                {!isTabletCompact && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFlyout(null);
+                      toggle();
+                    }}
+                    aria-label={t.common.expandSidebar}
+                    title={t.common.expandSidebar}
+                    className="grid size-9 cursor-pointer place-items-center rounded-lg text-ink-muted transition-colors duration-150 hover:bg-subtle/70 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  >
+                    <PanelLeftOpen className="size-4 shrink-0" aria-hidden="true" />
+                  </button>
+                )}
                 <SidebarProfileMenu
                   name={session.name}
                   email={session.email}
@@ -1529,15 +1541,15 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
         {/* Conteúdo principal */}
         <div
           className={[
-            "flex flex-1 flex-col min-w-0 transition-[padding] duration-220 ease-out",
+            "flex flex-1 flex-col min-w-0 transition-[padding] duration-220 ease-out md:pl-[72px]",
             collapsed ? "lg:pl-[72px]" : "lg:pl-[248px]",
           ].join(" ")}
         >
           <main
             className={`w-full min-w-0 flex-1 overflow-x-clip px-3.5 sm:px-5 lg:px-6 ${
               isAgendaPage || isWhatsAppInboxPage
-                ? "min-h-0 overflow-hidden pt-3 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-4"
-                : "py-5 pb-[calc(7.5rem+env(safe-area-inset-bottom))] lg:py-6 lg:pb-24"
+                ? "min-h-0 overflow-hidden pt-3 pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-4"
+                : "py-5 pb-[calc(7.5rem+env(safe-area-inset-bottom))] md:py-6 md:pb-24"
             }`}
           >
             {isAgendaPage || isWhatsAppInboxPage ? (
@@ -1549,10 +1561,10 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
         </div>
       </div>
 
-      {/* Bottom Bar Mobile com safe-area e 5 colunas iguais (ícone 22px + rótulo 12px sem truncar) */}
+      {/* Bottom Bar Mobile (< 768px) com safe-area e 5 colunas iguais (ícone 22px + rótulo 12px sem truncar) */}
       <nav
         aria-label="Navegação móvel"
-        className="owner-sidebar fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border-subtle)] bg-[var(--surface-elevated)]/95 px-1.5 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] text-[var(--ink-primary)] backdrop-blur-md lg:hidden shadow-lg"
+        className="owner-sidebar fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border-subtle)] bg-[var(--surface-elevated)]/95 px-1.5 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] text-[var(--ink-primary)] backdrop-blur-md md:hidden shadow-lg"
       >
         <div className="mx-auto grid w-full max-w-lg grid-cols-5 gap-1">
           {mobileItems.map((item) => {

@@ -19,7 +19,7 @@ import {
 import { toast } from "sonner";
 import { clientPhoneKey, getClientBookingStatus, useClients } from "@/lib/use-clients";
 import { ApiError, apiRequest } from "@/lib/api-client";
-import { agendaMonth, shiftAgendaDay } from "@/lib/agenda";
+import { agendaMonth, localDayMinuteToUtcIso, shiftAgendaDay } from "@/lib/agenda";
 import {
   formatNationalPhoneDisplay,
   formatDateTimeInTimezone,
@@ -77,6 +77,7 @@ export function AgendaEditor({
   initialClientName,
   initialClientPhone,
   initialServiceId,
+  initialIsFitIn = false,
   appointment,
   onClose,
   onSaved,
@@ -95,6 +96,7 @@ export function AgendaEditor({
   initialClientName?: string;
   initialClientPhone?: string;
   initialServiceId?: string;
+  initialIsFitIn?: boolean;
   appointment?: Appointment;
   onClose: () => void;
   onSaved: (appointment: Appointment) => void;
@@ -150,7 +152,18 @@ export function AgendaEditor({
   const [phone, setPhone] = useState(initialPhone.digits);
   const [country, setCountry] = useState<PhoneCountryCode>(initialPhone.country);
   const [notes, setNotes] = useState("");
-  const [confirmed, setConfirmed] = useState(true);
+  const [isFitIn, setIsFitIn] = useState(Boolean(!appointment && initialIsFitIn));
+  const [fitInCustomTime, setFitInCustomTime] = useState("");
+  const [preservePreselectedSlot, setPreservePreselectedSlot] = useState(
+    Boolean(!appointment && initialDate && initialTime),
+  );
+  const [fitInNowMs, setFitInNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!isFitIn) return;
+    const interval = window.setInterval(() => setFitInNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(interval);
+  }, [isFitIn]);
   const [isRecurring, setIsRecurring] = useState(false);
   const [recurrenceInterval, setRecurrenceInterval] = useState<"weekly" | "biweekly" | "monthly">(
     "weekly",
@@ -388,12 +401,49 @@ export function AgendaEditor({
       ? links.value.includes(person.id)
       : person.id === initialPersonId
   ));
-  const activeSlots = slots.key === slotKey ? slots.value?.slots.filter((slot) => {
-    if (!selectedRange) return true;
-    const start = Date.parse(slot.startsAt);
-    const end = Math.max(Date.parse(slot.endsAt), start + totalDurationMinutes * 60_000);
-    return start >= Date.parse(selectedRange.start) && end <= Date.parse(selectedRange.end);
-  }) : undefined;
+  // Em modo Encaixe, libera toda a grade do dia (06:00 às 23:30) e seleção livre de horário exato,
+  // ignorando bloqueios de agenda, folgas, expediente padrão e conflitos — mas nunca horários já passados.
+  const fitInMinStartMs = fitInNowMs - 2 * 60_000;
+  const fitInSlots = useMemo(() => {
+    if (!isFitIn || !date || !personId || date < today) return [];
+    // Respeita exatamente o intervalo salvo em Configurações → Horários (5, 10, 15, 30 ou 60 min).
+    const step = settings.agendaInterval || 30;
+    const list: Array<{ startsAt: string; endsAt: string; collaboratorId: string; collaboratorName: string }> = [];
+    const collabName = collaborators.find((c) => c.id === personId)?.name ?? "";
+    const duration = Math.max(15, totalDurationMinutes || 30);
+    for (let minute = 6 * 60; minute <= 23 * 60 + 30; minute += step) {
+      const startsAt = localDayMinuteToUtcIso(date, minute, company.timezone);
+      if (Date.parse(startsAt) < fitInMinStartMs) continue;
+      const endsAt = new Date(Date.parse(startsAt) + duration * 60_000).toISOString();
+      list.push({ startsAt, endsAt, collaboratorId: personId, collaboratorName: collabName });
+    }
+    return list;
+  }, [collaborators, company.timezone, date, fitInMinStartMs, isFitIn, personId, settings.agendaInterval, today, totalDurationMinutes]);
+
+  const activeSlots = isFitIn
+    ? fitInSlots
+    : slots.key === slotKey
+      ? slots.value?.slots.filter((slot) => {
+          if (!selectedRange) return true;
+          const start = Date.parse(slot.startsAt);
+          const end = Math.max(Date.parse(slot.endsAt), start + totalDurationMinutes * 60_000);
+          return start >= Date.parse(selectedRange.start) && end <= Date.parse(selectedRange.end);
+        })
+      : undefined;
+
+  const isUsingPreselectedSlot = Boolean(
+    preservePreselectedSlot &&
+      !appointment &&
+      date &&
+      time &&
+      date === initialDate &&
+      time === initialTime &&
+      !Number.isNaN(Date.parse(time)),
+  );
+
+  const hasValidSelectedTime = isFitIn
+    ? Boolean(date && date >= today && time && !Number.isNaN(Date.parse(time)) && Date.parse(time) >= fitInMinStartMs)
+    : isUsingPreselectedSlot || Boolean(activeSlots?.some((slot) => Date.parse(slot.startsAt) === Date.parse(time)));
 
   const matchingClients = useMemo(() => {
     if (!name.trim()) return [];
@@ -489,18 +539,20 @@ export function AgendaEditor({
   const depositPercentage = settings.onlinePayment?.depositPercentage ?? 0;
 
   const canSaveAppointment =
-    !!activeSlots?.some((slot) => Date.parse(slot.startsAt) === Date.parse(time)) &&
+    hasValidSelectedTime &&
     !isClientBlocked &&
     !clientsLoading &&
     (Boolean(appointment) || (name.trim().length >= 2 && isValidInternationalPhone(country, phone)));
   const isChecking =
-    !!serviceId && !!personId && from <= to && availability.key !== availabilityKey;
-  const availabilityFailed = availability.key === availabilityKey && availability.failed;
-  const slotsFailed = slots.key === slotKey && slots.failed;
+    !isFitIn && !!serviceId && !!personId && from <= to && availability.key !== availabilityKey;
+  const availabilityFailed = !isFitIn && availability.key === availabilityKey && availability.failed;
+  const slotsFailed = !isFitIn && slots.key === slotKey && slots.failed;
 
   const selectDate = (day: string) => {
+    setPreservePreselectedSlot(false);
     setDate(day);
     setTime("");
+    setFitInCustomTime("");
   };
 
   // Cadastro rápido de novo cliente exigindo telefone válido (mínimo 8 dígitos)
@@ -531,12 +583,14 @@ export function AgendaEditor({
         setAppointmentError("Escolha ao menos um serviço e um profissional para continuar.");
         return;
       }
-      if (appointmentStep === 2 && !activeSlots?.some((slot) => Date.parse(slot.startsAt) === Date.parse(time))) {
+      if (appointmentStep === 2 && !hasValidSelectedTime) {
         setAppointmentError("Escolha uma data e um horário disponível para continuar.");
         return;
       }
       setAppointmentError("");
-      setAppointmentStep((current) => (current === 1 ? 2 : 3));
+      setAppointmentStep((current) =>
+        current === 1 ? (isUsingPreselectedSlot ? 3 : 2) : 3,
+      );
       return;
     }
     if (!canSaveAppointment || savingAppointment || getClientBookingStatus(company.id, clientPhone).isBlocked) return;
@@ -590,7 +644,9 @@ export function AgendaEditor({
           clientName: name.trim(),
           clientPhone: formatPhoneToE164(country, phone),
           notes: combinedNotes || undefined,
-          initialStatus: confirmed ? "CONFIRMED" : "PENDING",
+          // Regra de negócio: nenhum agendamento nasce como CONFIRMED; confirmação depende do cliente.
+          initialStatus: "PENDING",
+          ...(isFitIn ? { isFitIn: true } : {}),
         };
 
     try {
@@ -617,11 +673,13 @@ export function AgendaEditor({
       toast.success(
         appointment
           ? "Agendamento reprogramado com sucesso!"
-          : saved.replacedAppointment
-            ? "Agendamento confirmado! O horário anterior do cliente foi cancelado automaticamente."
-            : saved.coverageStatus === "OUT_OF_PLAN_COVERAGE"
-              ? saved.coverageNotice || "Agendamento confirmado no valor avulso (sem exigência de sinal VIP)."
-              : "Agendamento confirmado com sucesso!",
+          : isFitIn
+            ? "Encaixe confirmado com sucesso!"
+            : saved.replacedAppointment
+              ? "Agendamento confirmado! O horário anterior do cliente foi cancelado automaticamente."
+              : saved.coverageStatus === "OUT_OF_PLAN_COVERAGE"
+                ? saved.coverageNotice || "Agendamento confirmado no valor avulso (sem exigência de sinal VIP)."
+                : "Agendamento confirmado com sucesso!",
       );
       onSaved(saved);
     } catch (failure) {
@@ -667,8 +725,12 @@ export function AgendaEditor({
       } else {
         setAppointmentError(t.errors.networkDescription);
       }
+      setPreservePreselectedSlot(false);
       setTime("");
       setRefreshAvailability((value) => value + 1);
+      if (!appointment && appointmentStep === 3) {
+        setAppointmentStep(2);
+      }
     } finally {
       setSavingAppointment(false);
     }
@@ -726,14 +788,18 @@ export function AgendaEditor({
   const dialogTitle = appointment
     ? t.owner.reschedule
     : activeTab === "appointment"
-      ? "Novo Agendamento"
+      ? isFitIn
+        ? locale === "es"
+          ? "Nuevo Encaje"
+          : "Novo Encaixe"
+        : "Novo Agendamento"
       : activeTab === "block"
         ? t.owner.newBlock
         : "Fila de Espera";
   const canContinue = appointmentStep === 1
     ? Boolean(serviceId && personId)
     : appointmentStep === 2
-      ? Boolean(date && activeSlots?.some((slot) => Date.parse(slot.startsAt) === Date.parse(time)))
+      ? Boolean(date && hasValidSelectedTime)
       : canSaveAppointment;
   const requestClose = () => {
     const hasEnteredData = Boolean(serviceId || personId || date || name || phone || additionalServiceIds.length);
@@ -761,7 +827,7 @@ export function AgendaEditor({
             )}
           </div>
           <div className="flex shrink-0 items-center justify-end gap-2">
-            {!appointment && appointmentStep > 1 && <button type="button" onClick={() => { setAppointmentError(""); setAppointmentStep((current) => current === 3 ? 2 : 1); }} className="min-h-10 cursor-pointer rounded-xl px-4 text-sm font-medium text-ink-secondary hover:bg-subtle focus-visible:outline-2 focus-visible:outline-accent">Voltar</button>}
+            {!appointment && appointmentStep > 1 && <button type="button" onClick={() => { setAppointmentError(""); setAppointmentStep((current) => current === 3 ? (isUsingPreselectedSlot ? 1 : 2) : 1); }} className="min-h-10 cursor-pointer rounded-xl px-4 text-sm font-medium text-ink-secondary hover:bg-subtle focus-visible:outline-2 focus-visible:outline-accent">Voltar</button>}
             {!appointment && appointmentStep < 3 ? (
               <button type="submit" form="agenda-appointment-form" disabled={!canContinue || savingAppointment} className="min-h-10 cursor-pointer rounded-xl bg-accent px-5 text-sm font-semibold text-accent-ink hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-55">Continuar</button>
             ) : (
@@ -833,15 +899,15 @@ export function AgendaEditor({
         <form id="agenda-appointment-form" noValidate onSubmit={submitAppointment} className="flex min-h-[400px] flex-col gap-3" onKeyDown={(event) => {
           if (event.key === "Enter" && event.target instanceof HTMLElement && event.target.tagName !== "TEXTAREA" && !(event.target instanceof HTMLButtonElement)) {
             event.preventDefault();
-            if (appointmentStep === 1 && serviceId && personId) setAppointmentStep(2);
-            else if (appointmentStep === 2 && date && activeSlots?.some((slot) => Date.parse(slot.startsAt) === Date.parse(time))) setAppointmentStep(3);
+            if (appointmentStep === 1 && serviceId && personId) setAppointmentStep(isUsingPreselectedSlot ? 3 : 2);
+            else if (appointmentStep === 2 && date && hasValidSelectedTime) setAppointmentStep(3);
             else if (appointmentStep === 3) (event.currentTarget as HTMLFormElement).requestSubmit();
           }
         }}>
           {!appointment && <nav aria-label="Etapas do agendamento" className="flex shrink-0 items-center justify-center gap-2 text-xs">
             {["Serviço", "Data e horário", "Cliente"].map((label, index) => {
               const step = (index + 1) as 1 | 2 | 3;
-                const completed = step === 1 ? Boolean(serviceId && personId) : step === 2 ? Boolean(date && activeSlots?.some((slot) => Date.parse(slot.startsAt) === Date.parse(time))) : false;
+                const completed = step === 1 ? Boolean(serviceId && personId) : step === 2 ? Boolean(date && hasValidSelectedTime) : false;
               return <div key={label} className="flex items-center gap-2">
                 {index > 0 && <span aria-hidden="true" className="h-px w-5 bg-border-subtle sm:w-10" />}
                 <button type="button" disabled={!completed && appointmentStep !== step} aria-current={appointmentStep === step ? "step" : undefined} onClick={() => setAppointmentStep(step)} className={`flex items-center gap-1.5 rounded-lg px-2 py-1.5 font-medium focus-visible:outline-2 focus-visible:outline-accent ${appointmentStep === step ? "bg-accent-soft text-accent" : completed ? "cursor-pointer text-ink" : "text-ink-muted"}`}>
@@ -850,6 +916,68 @@ export function AgendaEditor({
               </div>;
             })}
           </nav>}
+          {!appointment && (
+            <div
+              className={`flex shrink-0 items-center justify-between gap-3 rounded-xl border px-3 py-2 text-xs transition-colors ${
+                isFitIn
+                  ? "border-amber-800/50 bg-amber-900/12 text-amber-950 dark:border-amber-500/45 dark:bg-amber-950/55 dark:text-amber-200"
+                  : "border-border-subtle bg-subtle/40 text-ink-secondary"
+              }`}
+            >
+              <div className="min-w-0">
+                <p className="font-semibold text-ink">
+                  {locale === "es"
+                    ? "Encaje (ignorar bloqueos y conflictos)"
+                    : "Encaixe (ignorar bloqueios e conflitos)"}
+                </p>
+                <p className="text-[11px] opacity-85">
+                  {locale === "es"
+                    ? "Libera cualquier fecha, horario y profesional incluso en días bloqueados u ocupados."
+                    : "Libera qualquer data, horário e profissional, mesmo em bloqueios, folgas ou horários ocupados."}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isFitIn}
+                disabled={savingAppointment}
+                onClick={() => {
+                  const next = !isFitIn;
+                  setIsFitIn(next);
+                  setAppointmentError("");
+                  if (next) {
+                    setFitInNowMs(Date.now());
+                    if (!date || date < today) {
+                      setDate(focusDate >= today ? focusDate : today);
+                      setTime("");
+                      setFitInCustomTime("");
+                    }
+                  } else {
+                    setPreservePreselectedSlot(false);
+                    setTime("");
+                    setFitInCustomTime("");
+                  }
+                }}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 disabled:cursor-not-allowed disabled:opacity-50 ${
+                  isFitIn
+                    ? "border-amber-800 bg-amber-700"
+                    : "border-border-strong bg-subtle"
+                }`}
+              >
+                <span className="sr-only">
+                  {locale === "es"
+                    ? "Encaje (ignorar bloqueos y conflictos)"
+                    : "Encaixe (ignorar bloqueios e conflitos)"}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className={`inline-block size-4 rounded-full bg-white shadow-xs transition-transform ${
+                    isFitIn ? "translate-x-5" : "translate-x-1"
+                  }`}
+                />
+              </button>
+            </div>
+          )}
           {appointmentStep === 3 && existingFutureAppointment && <div role="status" className="rounded-xl border border-border-subtle bg-subtle px-3 py-2 text-xs text-ink-secondary">
             ⚠️ Este cliente já possui um agendamento ativo em {formatDateTimeInTimezone(existingFutureAppointment.startsAt, company.timezone, locale)} com {collaborators.find((person) => person.id === existingFutureAppointment.collaboratorId)?.name ?? "um profissional"}. Ao salvar, o agendamento anterior será cancelado automaticamente.
           </div>}
@@ -867,11 +995,11 @@ export function AgendaEditor({
                   <label htmlFor="agenda-service-search" className="block text-xs font-semibold text-ink-secondary">Serviço</label>
                   <div className="flex min-h-10 items-center gap-2 rounded-xl border border-border-subtle bg-surface px-3 focus-within:border-accent">
                     <Search aria-hidden="true" size={15} className="shrink-0 text-ink-muted" />
-                    <input id="agenda-service-search" role="combobox" aria-expanded={servicePickerOpen} aria-controls="agenda-service-options" aria-autocomplete="list" autoComplete="off" value={servicePickerOpen ? serviceQuery : services.find((service) => service.id === serviceId)?.name ?? serviceQuery} onFocus={() => { setServiceQuery(""); setServicePickerOpen(true); }} onChange={(event) => { setServiceQuery(event.target.value); setServicePickerOpen(true); }} onKeyDown={(event) => { if (event.key === "Escape") setServicePickerOpen(false); if (event.key === "Enter" && servicePickerOpen) { event.preventDefault(); event.stopPropagation(); const first = services.filter((service) => service.active && service.name.toLocaleLowerCase(locale).includes(serviceQuery.toLocaleLowerCase(locale)))[0]; if (first) { if (time) toast.info("O horário será recalculado para o serviço escolhido."); setTime(""); setServiceId(first.id); setServicePickerOpen(false); } } }} disabled={savingAppointment} placeholder={serviceId ? "Buscar outro serviço…" : "Buscar serviço…"} className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-ink-muted" />
+                    <input id="agenda-service-search" role="combobox" aria-expanded={servicePickerOpen} aria-controls="agenda-service-options" aria-autocomplete="list" autoComplete="off" value={servicePickerOpen ? serviceQuery : services.find((service) => service.id === serviceId)?.name ?? serviceQuery} onFocus={() => { setServiceQuery(""); setServicePickerOpen(true); }} onChange={(event) => { setServiceQuery(event.target.value); setServicePickerOpen(true); }} onKeyDown={(event) => { if (event.key === "Escape") setServicePickerOpen(false); if (event.key === "Enter" && servicePickerOpen) { event.preventDefault(); event.stopPropagation(); const first = services.filter((service) => service.active && service.name.toLocaleLowerCase(locale).includes(serviceQuery.toLocaleLowerCase(locale)))[0]; if (first) { if (time && !isUsingPreselectedSlot) { toast.info("O horário será recalculado para o serviço escolhido."); setTime(""); } setServiceId(first.id); setServicePickerOpen(false); if (isUsingPreselectedSlot && personId) setAppointmentStep(3); } } }} disabled={savingAppointment} placeholder={serviceId ? "Buscar outro serviço…" : "Buscar serviço…"} className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-ink-muted" />
                     <ChevronDown aria-hidden="true" size={15} className="text-ink-muted" />
                   </div>
                   {servicePickerOpen && <ul id="agenda-service-options" role="listbox" className="absolute inset-x-0 top-full z-30 mt-1 max-h-40 overflow-y-auto rounded-xl border border-border-subtle bg-surface p-1 shadow-xl">
-                  {services.filter((service) => service.active && service.name.toLocaleLowerCase(locale).includes(serviceQuery.toLocaleLowerCase(locale))).map((service) => <li key={service.id} role="option" aria-selected={service.id === serviceId}><button type="button" onClick={() => { if (time) toast.info("O horário será recalculado para o serviço escolhido."); setTime(""); setServiceId(service.id); setServicePickerOpen(false); setServiceQuery(""); if (!initialPersonId) setPersonId(""); }} className="flex min-h-9 w-full items-center justify-between rounded-lg px-2 text-left text-xs hover:bg-subtle focus-visible:outline-2 focus-visible:outline-accent"><span>{service.name}</span><span className="text-ink-secondary">{formatPriceFromCents(service.priceInCents, locale, company.currency)}</span></button></li>)}
+                  {services.filter((service) => service.active && service.name.toLocaleLowerCase(locale).includes(serviceQuery.toLocaleLowerCase(locale))).map((service) => <li key={service.id} role="option" aria-selected={service.id === serviceId}><button type="button" onClick={() => { if (time && !isUsingPreselectedSlot) { toast.info("O horário será recalculado para o serviço escolhido."); setTime(""); } setServiceId(service.id); setServicePickerOpen(false); setServiceQuery(""); if (!initialPersonId) setPersonId(""); if (isUsingPreselectedSlot && (personId || initialPersonId)) setAppointmentStep(3); }} className="flex min-h-9 w-full items-center justify-between rounded-lg px-2 text-left text-xs hover:bg-subtle focus-visible:outline-2 focus-visible:outline-accent"><span>{service.name}</span><span className="text-ink-secondary">{formatPriceFromCents(service.priceInCents, locale, company.currency)}</span></button></li>)}
                     {!services.some((service) => service.active && service.name.toLocaleLowerCase(locale).includes(serviceQuery.toLocaleLowerCase(locale))) && <li className="px-2 py-2 text-xs text-ink-secondary">Nenhum serviço encontrado.</li>}
                   </ul>}
                 </div>
@@ -890,7 +1018,11 @@ export function AgendaEditor({
               <div role="radiogroup" aria-label={copy.professional} className="flex min-h-10 items-center gap-2 overflow-x-auto pb-1">{people.map((person) => <button key={person.id} type="button" role="radio" aria-checked={personId === person.id} onClick={() => { if (time) toast.info("O horário será recalculado para o profissional escolhido."); setTime(""); setPersonId(person.id); }} disabled={savingAppointment || !serviceId || links.key !== serviceId} className={`flex shrink-0 items-center gap-2 rounded-full border px-2.5 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50 ${personId === person.id ? "border-accent bg-accent-soft text-accent" : "border-border-subtle bg-surface text-ink-secondary hover:bg-subtle"}`}><ProfessionalAvatar person={person} className="size-6" />{person.name}</button>)}</div>
               {!appointment && serviceId && personId && (
                 <div role="status" aria-live="polite" className="pt-0.5">
-                  {step1PreviewSlots.key !== step1PreviewKey ? (
+                  {isFitIn ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-800/45 bg-amber-900/12 px-2.5 py-1 text-xs font-medium text-amber-950 dark:border-amber-500/45 dark:bg-amber-950/55 dark:text-amber-200">
+                      ⚡ Modo Encaixe ativo — qualquer data e horário liberados
+                    </span>
+                  ) : step1PreviewSlots.key !== step1PreviewKey ? (
                     <span className="inline-flex items-center gap-1.5 rounded-lg border border-border-subtle bg-subtle/60 px-2.5 py-1 text-xs text-ink-muted">
                       <LoaderCircle size={12} className="animate-spin" aria-hidden="true" />
                       Verificando horários livres para {step1PreviewDate === today ? "hoje" : `${step1PreviewDate.slice(8, 10)}/${step1PreviewDate.slice(5, 7)}`}…
@@ -930,8 +1062,9 @@ export function AgendaEditor({
                 today={today}
                 company={company}
                 booking
+                allowClosedOrBlocked={isFitIn}
                 compact
-                available={availableDays}
+                available={isFitIn ? undefined : availableDays}
                 onMonth={(value) => {
                   setMonth(value);
                   selectDate("");
@@ -942,13 +1075,47 @@ export function AgendaEditor({
           </div>
             <div className="min-w-0 space-y-2 rounded-xl border border-border-subtle bg-surface p-3">
               <p className="text-xs font-semibold text-ink-secondary">
-                {t.common.availableSlotsLabel}{date ? ` · ${date.slice(8, 10)}/${date.slice(5, 7)}` : ""}
+                {isFitIn
+                  ? locale === "es"
+                    ? "Horarios libres (Modo Encaje)"
+                    : "Horários liberados (Modo Encaixe)"
+                  : t.common.availableSlotsLabel}
+                {date ? ` · ${date.slice(8, 10)}/${date.slice(5, 7)}` : ""}
               </p>
+              {isFitIn && date && serviceId && personId && (
+                <div className="flex items-center gap-2 rounded-lg border border-amber-800/35 bg-amber-900/10 px-2.5 py-1.5 text-xs dark:border-amber-500/35 dark:bg-amber-950/40">
+                  <label htmlFor="agenda-fit-in-custom-time" className="shrink-0 font-semibold text-ink">
+                    {locale === "es" ? "Hora exacta:" : "Horário exato:"}
+                  </label>
+                  <input
+                    id="agenda-fit-in-custom-time"
+                    type="time"
+                    value={fitInCustomTime}
+                    onChange={(event) => {
+                      const val = event.target.value;
+                      setFitInCustomTime(val);
+                      if (/^\d{2}:\d{2}$/.test(val)) {
+                        const [hh, mm] = val.split(":").map(Number);
+                        const candidateIso = localDayMinuteToUtcIso(date, hh * 60 + mm, company.timezone);
+                        if (Date.parse(candidateIso) < Date.now() - 2 * 60_000) {
+                          setAppointmentError("Não é possível agendar um encaixe em um horário que já passou.");
+                          setTime("");
+                          return;
+                        }
+                        setAppointmentError("");
+                        setPreservePreselectedSlot(false);
+                        setTime(candidateIso);
+                      }
+                    }}
+                    className="min-h-8 rounded-md border border-border-subtle bg-surface px-2 text-xs font-semibold text-ink tabular-nums outline-none focus-visible:border-amber-700"
+                  />
+                </div>
+              )}
               {!serviceId || !personId ? (
                 <p className="text-xs text-ink-secondary">
                   Escolha serviço e data
                 </p>
-              ) : isChecking || (date && slots.key !== slotKey) ? (
+              ) : isChecking || (!isFitIn && date && slots.key !== slotKey) ? (
                 <p role="status" className="text-xs text-ink-secondary">
                   {t.common.loading}
                 </p>
@@ -973,7 +1140,11 @@ export function AgendaEditor({
                       key={slot.startsAt}
                       type="button"
                       aria-pressed={Date.parse(time) === Date.parse(slot.startsAt)}
-                      onClick={() => setTime(slot.startsAt)}
+                      onClick={() => {
+                        setPreservePreselectedSlot(false);
+                        setAppointmentError("");
+                        setTime(slot.startsAt);
+                      }}
                       disabled={savingAppointment}
                       className={`min-w-14 cursor-pointer rounded-lg border px-2 py-1.5 text-xs font-semibold tabular-nums hover:border-accent disabled:cursor-not-allowed ${
                         Date.parse(time) === Date.parse(slot.startsAt)
@@ -1051,7 +1222,7 @@ export function AgendaEditor({
             <>
 
               <div className="grid gap-3 sm:grid-cols-2">
-                {selectedServices.length > 0 && <section className="rounded-xl border border-border-subtle bg-surface p-3 sm:col-span-2" aria-label="Resumo do agendamento"><p className="text-xs font-semibold text-ink">{selectedServices.map((service) => service.name).join(" + ")} · {collaborators.find((person) => person.id === personId)?.name ?? ""}</p><div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary"><span>{date ? formatDateTimeInTimezone(time || `${date}T12:00:00`, company.timezone, locale) : "Data e horário pendentes"} · {totalDurationMinutes} min</span><strong className="text-ink">{formatPriceFromCents(totalPriceInCents, locale, company.currency)}</strong></div>{!activeClientSubscription && depositEnabled && <p className="mt-1 text-xs text-ink-secondary">Sinal de {depositPercentage}% para confirmar</p>}</section>}
+                {selectedServices.length > 0 && <section className="rounded-xl border border-border-subtle bg-surface p-3 sm:col-span-2" aria-label="Resumo do agendamento"><p className="text-xs font-semibold text-ink">{selectedServices.map((service) => service.name).join(" + ")} · {collaborators.find((person) => person.id === personId)?.name ?? ""}</p><div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary"><span className="flex flex-wrap items-center gap-2"><span>{date ? formatDateTimeInTimezone(time || `${date}T12:00:00`, company.timezone, locale) : "Data e horário pendentes"} · {totalDurationMinutes} min</span><button type="button" onClick={() => { setPreservePreselectedSlot(false); setAppointmentError(""); setAppointmentStep(2); }} className="cursor-pointer font-semibold text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent">{locale === "es" ? "Cambiar fecha/horario" : "Alterar data/horário"}</button></span><strong className="text-ink">{formatPriceFromCents(totalPriceInCents, locale, company.currency)}</strong></div>{!activeClientSubscription && depositEnabled && <p className="mt-1 text-xs text-ink-secondary">Sinal de {depositPercentage}% para confirmar</p>}</section>}
                 <div className="relative space-y-1.5 text-xs font-semibold text-ink-secondary" onBlur={(event) => {
                   if (!event.currentTarget.contains(event.relatedTarget)) setIsClientDropdownOpen(false);
                 }}>
@@ -1255,7 +1426,12 @@ export function AgendaEditor({
             </>
           )}
 
-          {!appointment && <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-medium text-ink"><input type="checkbox" className="size-4 accent-accent" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />{t.owner.createAsConfirmed}</label>}
+          {!appointment && (
+            <p className="flex items-center gap-1.5 rounded-lg border border-border-subtle bg-subtle/50 px-3 py-2 text-xs text-ink-secondary">
+              <Info className="size-3.5 shrink-0 text-[var(--status-info)]" aria-hidden="true" />
+              <span>O agendamento será criado como <strong>Aguardando confirmação do cliente</strong>.</span>
+            </p>
+          )}
 
           {isStartedAppointment && (
             <div className="md:col-span-2 space-y-1.5 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3">

@@ -1,13 +1,15 @@
 "use client";
 
-import { memo, useEffect, useId, useState } from "react";
+import { memo, useEffect, useId, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Menu } from "@base-ui/react/menu";
 import {
   CalendarClock,
+  Check,
   CheckCircle2,
+  CircleDollarSign,
   ClipboardList,
   Clock,
   Clock3,
@@ -17,6 +19,7 @@ import {
   History,
   Info,
   MoreHorizontal,
+  Phone,
   ShieldAlert,
   UserPlus,
   UserX,
@@ -55,7 +58,7 @@ import type {
 import type { PaymentMethod } from "@/lib/types/finance";
 import { AgendaDialog, ProfessionalAvatar } from "./agenda-controls";
 import type { AgendaPerson } from "./agenda-controls";
-import { AgendaStatusBadge, AwaitingClosureBadge, PaidBadge } from "./agenda-status";
+import { AgendaStatusBadge, AgendaStatusBar, AgendaStatusTile, AwaitingClosureBadge, FitInBadge, getAgendaCardStyle, getAgendaStatusAccent, isInactiveAppointmentStatus, PaidBadge } from "./agenda-status";
 import { appointmentStatusTone, StatusBadge } from "./status-badge";
 import { getCanonicalClientId } from "@/lib/use-clients";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
@@ -108,25 +111,39 @@ function formatScheduledDateTime(
 }
 
 /**
- * Card flutuante rico (estilo Gendo) exibido no hover do agendamento via portal em document.body
- * com posicionamento fixed e z-index alto para nunca ficar cortado ou oculto pela grade.
+ * Popover interativo exibido no hover do agendamento em desktop via portal em document.body.
+ * Exibe cliente, telefone, serviço, profissional, valor, status e ações rápidas (Confirmar, Remarcar, Cancelar).
  */
 export function AppointmentHoverCard({
   appointment,
   anchor,
   timezone,
+  currency = "BRL",
   person,
   payment,
   isFirstVisit = false,
   isOwner = true,
+  busy = false,
+  actions,
+  onQuickCharge,
+  onOpenDetails,
+  onPointerEnter,
+  onPointerLeave,
 }: {
   appointment: Appointment;
   anchor: HoverCardAnchor;
   timezone: string;
+  currency?: string;
   person?: AgendaPerson;
   payment?: AgendaPayment;
   isFirstVisit?: boolean;
   isOwner?: boolean;
+  busy?: boolean;
+  actions?: AppointmentActions;
+  onQuickCharge?: () => void;
+  onOpenDetails?: () => void;
+  onPointerEnter?: () => void;
+  onPointerLeave?: () => void;
 }) {
   const { locale, t } = useLocale();
   const { mode, palette } = useTheme();
@@ -135,46 +152,33 @@ export function AppointmentHoverCard({
 
   if (typeof document === "undefined") return null;
 
-  const settled = isAppointmentPaid(payment) || (appointment.status === "COMPLETED" && (payment?.openInCents ?? 0) === 0);
-  const statusHint =
-    appointment.status === "PENDING_PAYMENT"
-      ? locale === "es"
-        ? "Pre-reserva esperando pago de la señal vía Pix (plazo de 15 min)"
-        : "Pré-reserva aguardando pagamento do sinal via Pix (prazo de 15 min)"
-      : appointment.status === "CANCELED"
-        ? locale === "es"
-          ? "Cita cancelada"
-          : "Agendamento cancelado"
-        : appointment.status === "NO_SHOW"
-          ? locale === "es"
-            ? "El cliente no asistió a la cita"
-            : "Cliente não compareceu ao atendimento"
-          : settled
-            ? locale === "es"
-              ? isOwner
-                ? "Atención finalizada y pagada"
-                : "Atención finalizada"
-              : isOwner
-                ? "Atendimento finalizado e pago"
-                : "Atendimento finalizado"
-            : isOwner
-              ? locale === "es"
-                ? 'Finaliza el servicio haciendo clic en "Cobrar Ahora" y registra el pago'
-                : 'Finalize o serviço clicando em "Cobrar Agora" e efetue o pagamento'
-              : locale === "es"
-                ? "Concluye la atención después de realizar el servicio"
-                : "Conclua o atendimento após realizar o serviço";
+  const statusAccent = getAgendaStatusAccent(appointment.status);
+  const priceLabel = formatPriceFromCents(appointment.servicePriceInCentsSnapshot, locale, payment?.currency ?? currency);
+  const canConfirm = appointment.status === "PENDING" || appointment.status === "PENDING_PAYMENT";
+  const canReschedule =
+    Boolean(isOwner && actions?.onReschedule) &&
+    (appointment.status === "PENDING" || appointment.status === "PENDING_PAYMENT" || appointment.status === "CONFIRMED");
+  const canCancel =
+    Boolean(actions?.onCancel) &&
+    appointment.status !== "COMPLETED" &&
+    appointment.status !== "CANCELED";
+  const needsCharge =
+    Boolean(isOwner && onQuickCharge) &&
+    appointment.status === "COMPLETED" &&
+    !isAppointmentPaid(payment) &&
+    (appointment.awaitingClosure === true || isUnpaidCompleted(appointment, payment));
+  const hasQuickActions = Boolean(needsCharge || (actions && (canConfirm || canReschedule || canCancel)));
 
-  // Calcula posição fixed respeitando os limites do viewport para nunca cortar o card
-  const cardWidth = 260;
-  const estimatedHeight = 230;
+  // Calcula posição fixed respeitando os limites do viewport para nunca cortar o popover
+  const cardWidth = 288;
+  const estimatedHeight = hasQuickActions ? 286 : 230;
   const margin = 12;
   const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
   const vh = typeof window !== "undefined" ? window.innerHeight : 800;
 
-  let left = anchor.right + 10;
+  let left = anchor.right + 8;
   if (left + cardWidth > vw - margin) {
-    left = anchor.left - cardWidth - 10;
+    left = anchor.left - cardWidth - 8;
   }
   if (left < margin) {
     left = Math.max(margin, Math.min(anchor.left, vw - cardWidth - margin));
@@ -184,46 +188,308 @@ export function AppointmentHoverCard({
 
   return createPortal(
     <div
-      role="tooltip"
+      role="dialog"
+      aria-label={`Detalhes rápidos de ${appointment.clientName}`}
+      data-agenda-hover-popover
       data-palette={palette}
       data-theme={mode}
-      className={`${mode === "dark" ? "dark" : ""} w-[260px] overflow-hidden rounded-xl border border-border-strong bg-surface text-xs shadow-2xl`}
-      style={{ position: "fixed", zIndex: 9999, top, left, pointerEvents: "none" }}
+      onPointerEnter={onPointerEnter}
+      onPointerLeave={onPointerLeave}
+      className={`${mode === "dark" ? "dark" : ""} w-[288px] overflow-hidden rounded-[12px] border border-border-strong bg-surface text-xs shadow-xl`}
+      style={{ position: "fixed", zIndex: 9999, top, left, pointerEvents: "auto" }}
     >
-      {/* Cabeçalho neutro com status via AgendaStatusBadge */}
-      <div className="flex items-center justify-between gap-2 border-b border-border-subtle bg-subtle/60 px-3.5 py-2.5">
-        <p className="min-w-0 truncate text-xs font-semibold text-ink">{appointment.clientName}</p>
-        <AgendaStatusBadge status={appointment.status} label={t.status[appointment.status]} />
-      </div>
-
-      {/* Corpo com informações estruturadas */}
-      <div className="space-y-1.5 bg-surface px-3.5 py-3 text-ink-secondary">
-        <p className="font-semibold leading-snug text-ink">{appointment.serviceNameSnapshot}</p>
-        <p className="truncate">
-          <span className="font-semibold text-ink">Com:</span> {person?.name ?? "—"}
-        </p>
-
-        {isFirstVisit && (
-          <p className="pt-0.5 text-xs italic text-ink-muted">
-            Cliente agendando pela primeira vez
-          </p>
-        )}
-
-        <div className="mt-2 flex items-start gap-1.5 border-t border-border-subtle pt-2 text-xs leading-snug text-ink-secondary">
-          <Info size={13} className="mt-0.5 shrink-0 text-accent" aria-hidden="true" />
-          <span>{statusHint}</span>
+      {/* Cabeçalho com barra de acento, cliente e badges */}
+      <div className="relative flex items-start justify-between gap-2 border-b border-border-subtle bg-subtle/45 px-3.5 py-2.5 pl-4">
+        <span
+          aria-hidden="true"
+          style={{ backgroundColor: statusAccent }}
+          className="absolute inset-y-0 left-0 w-[3px]"
+        />
+        <div className="min-w-0">
+          <p className="truncate text-[13px] font-semibold text-ink">{appointment.clientName}</p>
+          {appointment.clientPhone && (
+            <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-ink-muted tabular-nums">
+              <Phone size={11} className="shrink-0" aria-hidden="true" />
+              <span className="truncate">{appointment.clientPhone}</span>
+            </p>
+          )}
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          <AgendaStatusBadge status={appointment.status} label={t.status[appointment.status]} />
+          {appointment.isFitIn && <FitInBadge compact label="Encaixe" />}
         </div>
       </div>
 
-      {/* Rodapé destacado com intervalo de horário */}
-      <div className="flex items-center gap-1.5 border-t border-border-subtle bg-subtle/75 px-3.5 py-2 text-xs font-semibold text-ink tabular-nums">
-        <Clock size={13} className="shrink-0 text-ink-secondary" aria-hidden="true" />
-        <span>
-          {start} até {end}
-        </span>
+      {/* Corpo com serviço, profissional, horário e valor */}
+      <div className="space-y-2 bg-surface px-3.5 py-2.5 text-ink-secondary">
+        <div className="flex items-center gap-2">
+          <AgendaStatusTile status={appointment.status} />
+          <p className="min-w-0 flex-1 truncate text-xs font-semibold text-ink">
+            {appointment.serviceNameSnapshot}
+          </p>
+          <span className="shrink-0 text-xs font-semibold text-ink tabular-nums">
+            {priceLabel}
+          </span>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 text-[11px]">
+          <span className="inline-flex min-w-0 items-center gap-1.5 text-ink-secondary">
+            {person && (
+              <ProfessionalAvatar
+                person={person}
+                className="size-5 text-[9px]"
+                ringColor={statusAccent}
+              />
+            )}
+            <span className="truncate font-medium text-ink">{person?.name ?? "—"}</span>
+          </span>
+          <span className="inline-flex shrink-0 items-center gap-1 font-medium text-ink-muted tabular-nums">
+            <Clock size={12} aria-hidden="true" />
+            {start} – {end}
+          </span>
+        </div>
+
+        {isFirstVisit && (
+          <p className="text-[11px] italic text-ink-muted">
+            Primeira visita do cliente
+          </p>
+        )}
       </div>
+
+      {/* Ações rápidas (Confirmar, Remarcar, Cancelar) + Ver detalhes */}
+      {(hasQuickActions || onOpenDetails) && (
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-border-subtle bg-subtle/35 px-3 py-2">
+          {needsCharge && onQuickCharge && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={(event) => {
+                event.stopPropagation();
+                onQuickCharge();
+              }}
+              style={{
+                backgroundColor: "var(--agenda-action-bg)",
+                borderColor: "var(--agenda-action-border)",
+                color: "var(--agenda-action-ink)",
+              }}
+              className="inline-flex h-7 flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg border px-2 text-[11px] font-semibold transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <CircleDollarSign size={12} aria-hidden="true" />
+              Cobrar
+            </button>
+          )}
+          {canConfirm && actions && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={(event) => {
+                event.stopPropagation();
+                actions.onStatusChange("CONFIRMED");
+              }}
+              className="inline-flex h-7 flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg bg-[var(--status-confirmed)] px-2 text-[11px] font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Check size={12} aria-hidden="true" />
+              Confirmar
+            </button>
+          )}
+          {canReschedule && actions?.onReschedule && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={(event) => {
+                event.stopPropagation();
+                actions.onReschedule?.();
+              }}
+              className="inline-flex h-7 flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg border border-border-subtle bg-surface px-2 text-[11px] font-semibold text-ink transition-colors hover:border-border-strong hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <CalendarClock size={12} aria-hidden="true" />
+              Remarcar
+            </button>
+          )}
+          {canCancel && actions && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={(event) => {
+                event.stopPropagation();
+                actions.onCancel();
+              }}
+              className="inline-flex h-7 flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-2 text-[11px] font-semibold text-[var(--status-danger-ink)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <XCircle size={12} aria-hidden="true" />
+              Cancelar
+            </button>
+          )}
+          {onOpenDetails && (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                onOpenDetails();
+              }}
+              className="inline-flex h-7 w-full cursor-pointer items-center justify-center rounded-lg border border-border-subtle bg-surface px-2 text-[11px] font-medium text-ink-secondary transition-colors hover:bg-subtle hover:text-ink"
+            >
+              Ver detalhes completos
+            </button>
+          )}
+        </div>
+      )}
     </div>,
     document.body,
+  );
+}
+
+/**
+ * Bottom sheet rápido exibido ao tocar em um agendamento em dispositivos móveis/touch.
+ * Apresenta os mesmos dados do popover desktop com botões de toque amplos e acesso aos detalhes completos.
+ */
+export function AppointmentQuickSheet({
+  onClose,
+  onOpenFullDetails,
+  ...props
+}: AgendaItemProps & {
+  onClose: () => void;
+  onOpenFullDetails: () => void;
+}) {
+  const { locale, t } = useLocale();
+  const { appointment, timezone, currency, person, payment, busy, actions, isOwner = true } = props;
+  const statusAccent = getAgendaStatusAccent(appointment.status);
+  const end = formatTimeInTimezone(appointment.endsAt, timezone, locale);
+  const priceLabel = formatPriceFromCents(
+    appointment.servicePriceInCentsSnapshot,
+    locale,
+    payment?.currency ?? currency,
+  );
+  const canConfirm = appointment.status === "PENDING" || appointment.status === "PENDING_PAYMENT";
+  const canReschedule =
+    Boolean(isOwner && actions.onReschedule) &&
+    (appointment.status === "PENDING" || appointment.status === "PENDING_PAYMENT" || appointment.status === "CONFIRMED");
+  const canCancel = appointment.status !== "COMPLETED" && appointment.status !== "CANCELED";
+
+  return (
+    <AgendaDialog
+      title={appointment.clientName}
+      onClose={onClose}
+      footer={
+        <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-2">
+            {canConfirm && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  actions.onStatusChange("CONFIRMED");
+                  onClose();
+                }}
+                className="col-span-2 inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[var(--status-confirmed)] px-4 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55"
+              >
+                <Check size={15} aria-hidden="true" />
+                Confirmar
+              </button>
+            )}
+            {canReschedule && actions.onReschedule && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  onClose();
+                  actions.onReschedule?.();
+                }}
+                className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-55"
+              >
+                <CalendarClock size={15} aria-hidden="true" />
+                Remarcar
+              </button>
+            )}
+            {canCancel && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  onClose();
+                  actions.onCancel();
+                }}
+                className={`inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3 text-xs font-semibold text-[var(--status-danger-ink)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55 ${
+                  canReschedule ? "" : "col-span-2"
+                }`}
+              >
+                <XCircle size={15} aria-hidden="true" />
+                Cancelar
+              </button>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenFullDetails();
+            }}
+            className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-xl border border-border-subtle bg-subtle/60 px-4 text-xs font-semibold text-ink transition-colors hover:bg-subtle"
+          >
+            Ver detalhes completos
+          </button>
+        </div>
+      }
+    >
+      <div className="space-y-3.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <AgendaStatusBadge status={appointment.status} label={t.status[appointment.status]} />
+          {appointment.isFitIn && <FitInBadge label="Encaixe" />}
+        </div>
+
+        <div className="relative overflow-hidden rounded-[10px] border border-border-subtle bg-subtle/40 p-3.5 pl-4">
+          <AgendaStatusBar status={appointment.status} />
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <AgendaStatusTile status={appointment.status} />
+              <span className="truncate text-sm font-semibold text-ink">
+                {appointment.serviceNameSnapshot}
+              </span>
+            </div>
+            <span className="shrink-0 text-sm font-semibold text-ink tabular-nums">
+              {priceLabel}
+            </span>
+          </div>
+          <p className="mt-2 flex items-center gap-1.5 text-xs text-ink-muted tabular-nums">
+            <Clock size={13} aria-hidden="true" />
+            <span>
+              {formatDateTimeInTimezone(appointment.startsAt, timezone, locale)} – {end}
+            </span>
+          </p>
+        </div>
+
+        <dl className="grid grid-cols-1 gap-2.5 text-xs">
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-border-subtle bg-surface px-3 py-2.5">
+            <dt className="text-ink-muted">Telefone</dt>
+            <dd className="flex items-center gap-2 font-medium text-ink tabular-nums">
+              <span>{appointment.clientPhone || "—"}</span>
+              <WhatsAppLink
+                appointment={appointment}
+                timezone={timezone}
+                person={person}
+                companyName={props.companyName}
+                reminders={props.reminders}
+                bookingAppUrl={props.bookingAppUrl}
+                glyphOnly
+              />
+            </dd>
+          </div>
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-border-subtle bg-surface px-3 py-2.5">
+            <dt className="text-ink-muted">Profissional</dt>
+            <dd className="flex min-w-0 items-center gap-2 font-medium text-ink">
+              {person && (
+                <ProfessionalAvatar
+                  person={person}
+                  className="size-6 text-[10px]"
+                  ringColor={statusAccent}
+                />
+              )}
+              <span className="truncate">{person?.name ?? "—"}</span>
+            </dd>
+          </div>
+        </dl>
+      </div>
+    </AgendaDialog>
   );
 }
 
@@ -357,8 +623,8 @@ export function WhatsAppLink({
       onClick={(event) => void handleDispatch(event)}
       className={
         glyphOnly
-          ? "relative z-10 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-[#25D366] transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-accent"
-          : "relative z-10 grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg border border-border-subtle bg-surface text-[#25D366] transition-colors hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-accent"
+          ? "relative z-10 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-[var(--brand-whatsapp)] transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-accent"
+          : "relative z-10 grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg border border-border-subtle bg-surface text-[var(--brand-whatsapp)] transition-colors hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-accent"
       }
     >
       <WhatsAppIcon className="size-3.5" />
@@ -368,69 +634,186 @@ export function WhatsAppLink({
 
 export const AgendaCard = memo(function AgendaCard({ onDetails, ...props }: AgendaItemProps & { onDetails: () => void }) {
   const { locale, t } = useLocale();
+  const { mode } = useTheme();
   const copy = agendaStrings(locale);
   const { appointment, timezone, currency, person, commissionLabel, payment, isFirstVisit } = props;
   const start = formatTimeInTimezone(appointment.startsAt, timezone, locale);
   const end = formatTimeInTimezone(appointment.endsAt, timezone, locale);
   const [hoverAnchor, setHoverAnchor] = useState<HoverCardAnchor | null>(null);
+  const closeHoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cardStyle = getAgendaCardStyle(appointment, mode === "dark");
+  const statusAccent = getAgendaStatusAccent(appointment.status);
+  const isCanceled = appointment.status === "CANCELED";
+  const isInactive = isInactiveAppointmentStatus(appointment.status);
+  const canceledStrike = isCanceled ? "line-through decoration-current/60" : "";
 
-  return <article id={`appointment-card-${appointment.id}`} data-agenda-status={appointment.status} data-agenda-card
-    onPointerEnter={(e) => {
-      const rect = e.currentTarget.getBoundingClientRect();
-      setHoverAnchor({ top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right });
-    }}
-    onPointerLeave={() => setHoverAnchor(null)}
-    className={`group/card relative space-y-3 rounded-xl border p-3.5 shadow-xs sm:p-4 ${
-      appointment.status === "PENDING_PAYMENT"
-        ? "border-amber-500/45 border-l-4 border-l-amber-500 bg-amber-500/[0.05] dark:border-amber-400/35 dark:border-l-amber-400 dark:bg-amber-500/10"
-        : "border-border-subtle bg-surface"
-    }`}>
-    {hoverAnchor && (
-      <AppointmentHoverCard
-        appointment={appointment}
-        anchor={hoverAnchor}
-        timezone={timezone}
-        person={person}
-        payment={payment}
-        isFirstVisit={isFirstVisit}
-        isOwner={props.isOwner ?? Boolean(props.onPayments)}
+  const clearHoverCloseTimer = () => {
+    if (closeHoverTimer.current) {
+      clearTimeout(closeHoverTimer.current);
+      closeHoverTimer.current = null;
+    }
+  };
+
+  const scheduleHoverClose = () => {
+    clearHoverCloseTimer();
+    closeHoverTimer.current = setTimeout(() => {
+      setHoverAnchor(null);
+    }, 180);
+  };
+
+  useEffect(() => () => clearHoverCloseTimer(), []);
+
+  return (
+    <article
+      id={`appointment-card-${appointment.id}`}
+      data-agenda-status={appointment.status}
+      data-agenda-fit-in={appointment.isFitIn || undefined}
+      data-agenda-card
+      style={cardStyle}
+      onPointerEnter={(e) => {
+        if (e.pointerType !== "mouse") return;
+        clearHoverCloseTimer();
+        const rect = e.currentTarget.getBoundingClientRect();
+        setHoverAnchor({ top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right });
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType !== "mouse") return;
+        scheduleHoverClose();
+      }}
+      className={`group/card relative overflow-hidden rounded-[10px] border py-3 pr-3 pl-4 transition-colors hover:border-border-strong ${
+        isInactive ? "opacity-60" : ""
+      }`}
+    >
+      <AgendaStatusBar status={appointment.status} />
+
+      {hoverAnchor && (
+        <AppointmentHoverCard
+          appointment={appointment}
+          anchor={hoverAnchor}
+          timezone={timezone}
+          currency={currency}
+          person={person}
+          payment={payment}
+          isFirstVisit={isFirstVisit}
+          isOwner={props.isOwner ?? Boolean(props.onPayments)}
+          busy={props.busy}
+          actions={props.actions}
+          onOpenDetails={() => {
+            setHoverAnchor(null);
+            onDetails();
+          }}
+          onPointerEnter={clearHoverCloseTimer}
+          onPointerLeave={scheduleHoverClose}
+        />
+      )}
+
+      <button
+        type="button"
+        onClick={onDetails}
+        aria-label={`${copy.openDetails} · ${appointment.clientName} · ${appointment.serviceNameSnapshot}`}
+        className="absolute inset-0 z-1 cursor-pointer rounded-[10px] focus-visible:outline-2 focus-visible:outline-accent"
       />
-    )}
 
-    <button type="button" onClick={onDetails} aria-label={`${copy.openDetails} · ${appointment.clientName} · ${appointment.serviceNameSnapshot}`}
-      className="absolute inset-0 z-1 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-accent" />
-    <div className="flex items-start justify-between gap-2">
-      <div className="min-w-0 space-y-1">
-        <h4 className="truncate text-sm font-semibold text-ink">{appointment.serviceNameSnapshot}</h4>
-        <p className="text-xs font-medium text-ink-secondary tabular-nums">{start} – {end} · {formatPriceFromCents(appointment.servicePriceInCentsSnapshot, locale, currency)} {commissionLabel && <span className="text-accent">· {commissionLabel}</span>}</p>
+      {/* Linha principal: avatar profissional, cliente, serviço, horário e badge de status */}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          {person ? (
+            <ProfessionalAvatar
+              person={person}
+              className="relative z-10 size-8 text-[11px]"
+              ringColor={statusAccent}
+            />
+          ) : (
+            <AgendaStatusTile status={appointment.status} />
+          )}
+
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <p className={`truncate text-[13px] font-semibold text-ink ${canceledStrike}`}>
+                {appointment.clientName}
+              </p>
+              {appointment.isFitIn && <FitInBadge compact label="Encaixe" />}
+            </div>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-muted">
+              <span className="inline-flex min-w-0 items-center gap-1.5">
+                <AgendaStatusTile status={appointment.status} size="sm" />
+                <span className={`truncate ${canceledStrike}`}>{appointment.serviceNameSnapshot}</span>
+              </span>
+              {person && (
+                <span className="hidden truncate text-[11px] text-ink-muted sm:inline">
+                  · {person.name}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="relative z-10 flex shrink-0 items-center gap-2">
+          <div className="text-right">
+            <p className="text-xs font-semibold text-ink tabular-nums">
+              {start} – {end}
+            </p>
+            <p className="text-[11px] text-ink-muted tabular-nums">
+              {formatPriceFromCents(appointment.servicePriceInCentsSnapshot, locale, currency)}
+              {commissionLabel && <span className="font-semibold text-ink-secondary"> · {commissionLabel}</span>}
+            </p>
+          </div>
+          <AgendaStatusBadge status={appointment.status} label={t.status[appointment.status]} />
+          <WhatsAppLink
+            appointment={appointment}
+            timezone={timezone}
+            person={person}
+            companyName={props.companyName}
+            reminders={props.reminders}
+            bookingAppUrl={props.bookingAppUrl}
+            glyphOnly
+          />
+          <AgendaActions {...props} />
+        </div>
       </div>
-      <AgendaActions {...props} />
-    </div>
-    <div className="flex flex-wrap items-center gap-2">
-      <AgendaStatusBadge status={appointment.status} label={t.status[appointment.status]} />
-      {props.onCloseOrder ? <AwaitingClosureBadge label={copy.awaitingClosure} actionLabel={copy.closeOrder}
-        clientName={appointment.clientName} onClick={props.onCloseOrder} /> : isReadyToComplete(appointment, props.now) && <button type="button" disabled={props.busy}
-        onClick={(event) => { event.stopPropagation(); props.actions.onStatusChange("COMPLETED"); }}
-        className="relative z-10 inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-lg border border-accent/30 bg-accent-soft px-2 text-xs font-semibold text-ink hover:border-accent focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-55">
-        <Clock3 size={13} aria-hidden="true" />{copy.endedComplete}
-      </button>}
-      {person && <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-ink-secondary"><ProfessionalAvatar person={person} className="size-5" />{person.name}</span>}
-    </div>
-    <div className="flex items-center justify-between gap-2 border-t border-border-subtle pt-2">
-      <div className="min-w-0"><p className="truncate text-sm font-medium text-ink">{appointment.clientName}</p><p className="truncate text-xs text-ink-secondary tabular-nums">{appointment.clientPhone}</p></div>
-      <WhatsAppLink
-        appointment={appointment}
-        timezone={timezone}
-        person={person}
-        companyName={props.companyName}
-        reminders={props.reminders}
-        bookingAppUrl={props.bookingAppUrl}
-      />
-    </div>
-    {appointment.notes && <p className="flex items-center gap-1.5 text-xs text-ink-secondary"><ClipboardList size={13} className="shrink-0 text-accent" /><span className="truncate">{appointment.notes}</span></p>}
-    {appointment.cancellationReason && <p className="truncate text-xs text-[var(--status-danger-ink)]">{appointment.cancellationReason}</p>}
-    <AgendaPaymentState {...props} />
-  </article>;
+
+      {/* Linha secundária opcional: ações de fechamento, notas, cancelamento e pagamento */}
+      {(props.onCloseOrder || isReadyToComplete(appointment, props.now) || appointment.notes || appointment.cancellationReason || props.onPayments) && (
+        <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-border-subtle/70 pt-2">
+          {props.onCloseOrder ? (
+            <AwaitingClosureBadge
+              label={copy.awaitingClosure}
+              actionLabel={copy.closeOrder}
+              clientName={appointment.clientName}
+              onClick={props.onCloseOrder}
+            />
+          ) : (
+            isReadyToComplete(appointment, props.now) && (
+              <button
+                type="button"
+                disabled={props.busy}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  props.actions.onStatusChange("COMPLETED");
+                }}
+                className="relative z-10 inline-flex min-h-7 cursor-pointer items-center gap-1.5 rounded-lg border border-accent/30 bg-accent-soft px-2 text-xs font-semibold text-ink hover:border-accent focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-55"
+              >
+                <Clock3 size={13} aria-hidden="true" />
+                {copy.endedComplete}
+              </button>
+            )
+          )}
+          <AgendaPaymentState {...props} />
+          {appointment.notes && (
+            <p className="flex min-w-0 items-center gap-1.5 text-xs text-ink-secondary">
+              <ClipboardList size={13} className="shrink-0 text-accent" />
+              <span className="truncate">{appointment.notes}</span>
+            </p>
+          )}
+          {appointment.cancellationReason && (
+            <p className="truncate text-xs text-[var(--status-danger-ink)]">
+              {appointment.cancellationReason}
+            </p>
+          )}
+        </div>
+      )}
+    </article>
+  );
 });
 
 export type QuickRegisterClientInput = {
@@ -776,8 +1159,20 @@ export function AgendaAppointmentDetails({
     appointment.status !== "CANCELED";
   const canCancel = appointment.status !== "COMPLETED" && appointment.status !== "CANCELED";
 
+  const isUnconfirmedPending =
+    appointment.status === "PENDING" || appointment.status === "PENDING_PAYMENT";
+  const confirmFirstMessage = isEs
+    ? "Confirma la cita/presencia del cliente antes de concluir el servicio."
+    : "Confirme o agendamento/presença do cliente antes de concluir o serviço.";
+
   const footerActions = (
     <div className="space-y-2">
+      {isUnconfirmedPending && (
+        <p className="flex items-center gap-1.5 text-xs font-medium text-[var(--status-info-ink)]">
+          <Info size={13} className="shrink-0 text-[var(--status-info)]" aria-hidden="true" />
+          <span>{confirmFirstMessage}</span>
+        </p>
+      )}
       {canComplete && isBeforeEnd && (
         <p className="flex items-center gap-1.5 text-xs text-ink-muted">
           <Clock size={13} className="shrink-0" aria-hidden="true" />
@@ -785,17 +1180,28 @@ export function AgendaAppointmentDetails({
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        {/* Primário sólido: Confirmar (se PENDING / PENDING_PAYMENT) ou Concluir Atendimento */}
-        {appointment.status === "PENDING" || appointment.status === "PENDING_PAYMENT" ? (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => actions.onStatusChange("CONFIRMED")}
-            className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-ink shadow-xs transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-10 sm:flex-none"
-          >
-            <CheckCircle2 size={15} aria-hidden="true" />
-            <span>Confirmar Agendamento</span>
-          </button>
+        {/* Primário sólido: Confirmar (se PENDING / PENDING_PAYMENT) + Concluir desabilitado até confirmar */}
+        {isUnconfirmedPending ? (
+          <>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => actions.onStatusChange("CONFIRMED")}
+              className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-ink shadow-xs transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-10 sm:flex-none"
+            >
+              <CheckCircle2 size={15} aria-hidden="true" />
+              <span>{isEs ? "Confirmar Cita" : "Confirmar Agendamento"}</span>
+            </button>
+            <button
+              type="button"
+              disabled
+              title={confirmFirstMessage}
+              className="inline-flex min-h-11 cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-border-subtle bg-subtle px-3.5 text-xs font-semibold text-ink-muted opacity-60 sm:min-h-10"
+            >
+              <CheckCircle2 size={15} aria-hidden="true" />
+              <span>{isEs ? "Completar Atención" : "Concluir Atendimento"}</span>
+            </button>
+          </>
         ) : canComplete ? (
           <button
             type="button"
@@ -830,7 +1236,7 @@ export function AgendaAppointmentDetails({
             onClick={openWhatsAppComposer}
             className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-subtle bg-surface px-3.5 text-xs font-semibold text-ink transition-colors hover:border-border-strong hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-accent sm:min-h-10"
           >
-            <WhatsAppIcon className="size-4 text-[#25D366]" />
+            <WhatsAppIcon className="size-4 text-[var(--brand-whatsapp)]" />
             <span>Enviar WhatsApp</span>
           </button>
         )}
@@ -969,7 +1375,8 @@ export function AgendaAppointmentDetails({
               </div>
             </div>
 
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {appointment.isFitIn && <FitInBadge label={isEs ? "Encaje" : "Encaixe"} />}
               {appointment.awaitingClosure ? (
                 <StatusBadge
                   tone="warning"

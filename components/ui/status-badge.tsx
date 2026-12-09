@@ -1,6 +1,14 @@
 import type { AppointmentStatus } from "@/lib/types/appointment";
 
-export type StatusTone = "success" | "warning" | "danger" | "neutral" | "accent";
+export type StatusTone =
+  | "success"
+  | "warning"
+  | "danger"
+  | "neutral"
+  | "accent"
+  | "info"
+  | "pending"
+  | "confirmed";
 
 const dotColorClasses: Record<StatusTone, string> = {
   success: "bg-[var(--status-success)]",
@@ -8,18 +16,42 @@ const dotColorClasses: Record<StatusTone, string> = {
   danger: "bg-[var(--status-danger)]",
   neutral: "bg-ink-muted",
   accent: "bg-accent",
+  info: "bg-[var(--status-info)]",
+  pending: "bg-[var(--status-pending)]",
+  confirmed: "bg-[var(--status-confirmed)]",
+};
+
+const badgeToneClasses: Record<StatusTone, string> = {
+  info: "border-[var(--status-info-border)] bg-[var(--status-info-bg)] text-[var(--status-info-ink)]",
+  pending:
+    "border-[var(--status-pending-border)] bg-[var(--status-pending-bg)] text-[var(--status-pending-ink)]",
+  confirmed:
+    "border-[var(--status-confirmed-border)] bg-[var(--status-confirmed-bg)] text-[var(--status-confirmed-ink)]",
+  success:
+    "border-[var(--status-success-border)] bg-[var(--status-success-bg)] text-[var(--status-success-ink)]",
+  warning:
+    "border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] text-[var(--status-warning-ink)]",
+  danger:
+    "border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-ink)]",
+  neutral: "border-border-subtle bg-surface text-ink",
+  accent: "border-accent/30 bg-accent-soft text-accent",
 };
 
 export function appointmentStatusTone(status: AppointmentStatus): StatusTone {
+  // Padrão visual acessível da Agenda:
+  // Roxo (pending) = pendente / aguardando confirmação / Pix | Azul (confirmed) = confirmado
+  // Verde (success) = concluído | Laranja (warning) = não compareceu | Vermelho (danger) = cancelado
   switch (status) {
-    case "CONFIRMED":
-    case "COMPLETED":
-      return "success";
     case "PENDING":
     case "PENDING_PAYMENT":
+      return "pending";
+    case "CONFIRMED":
+      return "confirmed";
+    case "COMPLETED":
+      return "success";
+    case "NO_SHOW":
       return "warning";
     case "CANCELED":
-    case "NO_SHOW":
       return "danger";
   }
 }
@@ -77,7 +109,8 @@ export function StatusBadge({
     return (
       <span
         className={[
-          "inline-flex items-center gap-1.5 rounded-md border border-border-subtle bg-surface px-2.5 py-0.5 text-xs font-semibold text-ink whitespace-nowrap",
+          "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap",
+          badgeToneClasses[tone],
           className,
         ]
           .filter(Boolean)
@@ -95,7 +128,8 @@ export function StatusBadge({
   return (
     <span
       className={[
-        "inline-flex items-center gap-1.5 rounded-md border border-border-subtle bg-surface px-2.5 py-0.5 text-xs font-semibold text-ink whitespace-nowrap",
+        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap",
+        badgeToneClasses[tone],
         className,
       ]
         .filter(Boolean)

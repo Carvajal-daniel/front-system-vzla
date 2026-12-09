@@ -121,6 +121,11 @@ export function ScheduleSettingsPanel() {
     event.preventDefault();
     if (invalid) return;
     void scheduleSave.run(async () => {
+      // Salva também o intervalo da grade se o usuário alterou o chip antes de clicar em "Salvar horários".
+      if (intervalDraft !== undefined && intervalDraft !== settings.agendaInterval) {
+        await saveCompanySettings(session.company.id, { agendaInterval: intervalDraft });
+        setIntervalDraft(undefined);
+      }
       await apiRequest("/me/profile", { method: "PATCH", body: {
         operatingDays: schedule.filter((day) => day.isOpen).map((day) => day.dayOfWeek).sort().join(","),
         operatingSchedule: schedule.map(({ dayOfWeek, isOpen, shifts }) => ({

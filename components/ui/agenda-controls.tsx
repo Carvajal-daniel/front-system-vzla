@@ -12,16 +12,121 @@ import { agendaStrings } from "@/lib/i18n/agenda";
 
 export type AgendaPerson = { id: string; name: string; avatarUrl?: string | null };
 
-export function ProfessionalAvatar({ person, className = "size-7" }: { person: AgendaPerson; className?: string }) {
+function extractInitials(name: string): string {
+  const words = (name ?? "").trim().split(/\s+/).filter(Boolean);
+  return (words.length > 1 ? `${words[0][0]}${words.at(-1)![0]}` : words[0]?.slice(0, 2) ?? "?").toUpperCase();
+}
+
+/**
+ * Avatar do profissional com foto cadastrada (lazy loading + fallback para erro),
+ * iniciais sobre fundo neutro, tooltip com nome completo no hover e anel opcional de 1.5px na cor do status.
+ */
+export function ProfessionalAvatar({
+  person,
+  className = "size-7",
+  ringColor,
+  showTooltip = true,
+}: {
+  person: AgendaPerson;
+  className?: string;
+  ringColor?: string;
+  showTooltip?: boolean;
+}) {
   const [failedUrl, setFailedUrl] = useState<string>();
-  const words = (person?.name ?? "").trim().split(/\s+/).filter(Boolean);
-  const initials = words.length > 1 ? `${words[0][0]}${words.at(-1)![0]}` : words[0]?.slice(0, 2) ?? "?";
-  return <span aria-hidden="true" className={`relative grid shrink-0 place-items-center overflow-hidden rounded-full border border-border-subtle bg-subtle text-xs font-semibold text-ink ${className}`}>
-    {person.avatarUrl && person.avatarUrl !== failedUrl ? (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img src={person.avatarUrl} alt="" className="size-full rounded-full object-cover" onError={() => setFailedUrl(person.avatarUrl ?? undefined)} />
-    ) : initials.toUpperCase()}
-  </span>;
+  const initials = extractInitials(person?.name ?? "");
+  const hasValidPhoto = Boolean(person?.avatarUrl && person.avatarUrl !== failedUrl);
+  return (
+    <span
+      title={showTooltip && person?.name ? person.name : undefined}
+      aria-label={showTooltip && person?.name ? person.name : undefined}
+      aria-hidden={showTooltip ? undefined : true}
+      style={ringColor ? { boxShadow: `0 0 0 1.5px ${ringColor}` } : undefined}
+      className={`relative inline-grid shrink-0 place-items-center overflow-hidden rounded-full bg-subtle font-semibold text-ink select-none ${
+        ringColor ? "" : "border border-border-subtle"
+      } ${className}`}
+    >
+      {hasValidPhoto ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={person.avatarUrl!}
+          alt={person.name}
+          loading="lazy"
+          decoding="async"
+          className="size-full rounded-full object-cover"
+          onError={() => setFailedUrl(person.avatarUrl ?? undefined)}
+        />
+      ) : (
+        <span className="leading-none">{initials}</span>
+      )}
+    </span>
+  );
+}
+
+/**
+ * Avatar/iniciais do cliente para cards da visão Dia com anel opcional de 1.5px na cor do status.
+ */
+export function ClientAvatar({
+  name,
+  className = "size-5 text-[10px]",
+  ringColor,
+}: {
+  name: string;
+  className?: string;
+  ringColor?: string;
+}) {
+  const initials = extractInitials(name);
+  return (
+    <span
+      aria-hidden="true"
+      style={ringColor ? { boxShadow: `0 0 0 1.5px ${ringColor}` } : undefined}
+      className={`relative inline-grid shrink-0 place-items-center overflow-hidden rounded-full bg-surface font-semibold text-ink-secondary select-none ${
+        ringColor ? "" : "border border-border-subtle"
+      } ${className}`}
+    >
+      <span className="leading-none">{initials}</span>
+    </span>
+  );
+}
+
+/**
+ * Pilha de avatares sobrepostos (-6px) quando houver mais de um profissional no mesmo slot.
+ */
+export function ProfessionalAvatarStack({
+  people,
+  sizeClass = "size-4 text-[8px]",
+  max = 3,
+}: {
+  people: readonly AgendaPerson[];
+  sizeClass?: string;
+  max?: number;
+}) {
+  if (people.length === 0) return null;
+  const visible = people.slice(0, max);
+  const extra = people.length - visible.length;
+  return (
+    <span
+      className="inline-flex shrink-0 items-center"
+      title={people.map((p) => p.name).join(", ")}
+    >
+      {visible.map((person, index) => (
+        <span
+          key={person.id}
+          style={{ marginLeft: index === 0 ? 0 : -6, zIndex: visible.length - index }}
+          className="relative inline-flex rounded-full ring-1 ring-surface"
+        >
+          <ProfessionalAvatar person={person} className={sizeClass} />
+        </span>
+      ))}
+      {extra > 0 && (
+        <span
+          style={{ marginLeft: -6 }}
+          className={`relative inline-grid shrink-0 place-items-center rounded-full border border-border-subtle bg-subtle font-semibold text-ink-secondary ring-1 ring-surface ${sizeClass}`}
+        >
+          +{extra}
+        </span>
+      )}
+    </span>
+  );
 }
 
 export type AgendaSelectOption = { value: string; label: string; person?: AgendaPerson };

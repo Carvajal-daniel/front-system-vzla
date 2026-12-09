@@ -185,7 +185,6 @@ export default function RestoreAppointmentsPage() {
   const [availableOptions, setAvailableOptions] = useState<AvailableCollaboratorOption[]>([]);
   const [selectedCollaboratorId, setSelectedCollaboratorId] = useState<string>("");
   const [selectedSlotStartsAt, setSelectedSlotStartsAt] = useState<string>("");
-  const [initialStatus, setInitialStatus] = useState<"CONFIRMED" | "PENDING">("CONFIRMED");
   const [submitting, setSubmitting] = useState(false);
 
   const collaboratorMap = useMemo(() => {
@@ -234,7 +233,6 @@ export default function RestoreAppointmentsPage() {
       setSelectedCollaboratorId("");
       setSelectedSlotStartsAt("");
       setSuggestedDate(null);
-      setInitialStatus("CONFIRMED");
 
       try {
         const serviceLinks = await apiRequest<ServiceCollaboratorsResponse>(
@@ -404,7 +402,7 @@ export default function RestoreAppointmentsPage() {
         startsAt: selectedSlotStartsAt,
         clientName: selectedApp.clientName,
         clientPhone: selectedApp.clientPhone,
-        initialStatus,
+        initialStatus: "PENDING",
         notes: selectedApp.notes
           ? `${selectedApp.notes} [${copy.restoredNoteTag}]`
           : copy.restoredNoteTag,
@@ -722,35 +720,12 @@ export default function RestoreAppointmentsPage() {
               </div>
             )}
 
-            {/* Status inicial do agendamento (padrão CONFIRMED, com opção de PENDING) */}
-            <div className="space-y-1.5 border-t border-border-subtle pt-3">
-              <p className="text-xs font-semibold text-ink">{copy.statusLabel}</p>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setInitialStatus("CONFIRMED")}
-                  className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
-                    initialStatus === "CONFIRMED"
-                      ? "border-emerald-500/60 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                      : "border-border-subtle bg-surface text-ink-secondary hover:border-accent"
-                  }`}
-                >
-                  <CheckCircle2 size={14} />
-                  {copy.statusConfirmed}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setInitialStatus("PENDING")}
-                  className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
-                    initialStatus === "PENDING"
-                      ? "border-amber-500/60 bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                      : "border-border-subtle bg-surface text-ink-secondary hover:border-accent"
-                  }`}
-                >
-                  <Clock size={14} />
-                  {copy.statusPending}
-                </button>
-              </div>
+            {/* Regra de negócio: todo agendamento nasce como Aguardando confirmação do cliente */}
+            <div className="border-t border-border-subtle pt-3">
+              <p className="flex items-center gap-1.5 rounded-lg border border-border-subtle bg-subtle/50 px-3 py-2 text-xs text-ink-secondary">
+                <Clock size={14} className="shrink-0 text-[var(--status-info)]" />
+                <span>O agendamento restaurado será criado como <strong>Aguardando confirmação do cliente</strong>.</span>
+              </p>
             </div>
 
             {/* Rodapé de ações */}

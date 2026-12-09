@@ -26,6 +26,7 @@ export interface Appointment {
   cancellationReason: string | null;
   notes?: string | null;
   isGuest?: boolean;
+  isFitIn?: boolean;
   usesClubBenefit?: boolean;
   serviceNameSnapshot: string;
   servicePriceInCentsSnapshot: number;
@@ -49,7 +50,8 @@ export interface CreateAppointmentPayload {
   startsAt: string;
   clientName: string;
   clientPhone: string;
-  initialStatus?: "PENDING" | "CONFIRMED";
+  initialStatus?: "PENDING";
+  isFitIn?: boolean;
   notes?: string;
 }
 
