@@ -838,9 +838,9 @@ export default function WhatsAppSettingsPage() {
                     </p>
                   </div>
                   <div className="rounded-xl border border-border-subtle bg-canvas/40 p-3.5">
-                    <p className="font-semibold text-ink">Proteção Anti-Ban (Evolution)</p>
+                    <p className="font-semibold text-ink">Envio Operacional (Evolution)</p>
                     <p className="mt-1 text-ink-secondary">
-                      Máx. 20 envios/hora e 80/dia com intervalo aleatório de 15–45s.
+                      Envio livre para atendimentos, respostas e lembretes com intervalo técnico natural entre mensagens. Disparos em massa continuam exclusivos da API Oficial.
                     </p>
                   </div>
                 </div>

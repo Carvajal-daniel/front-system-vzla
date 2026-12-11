@@ -157,17 +157,18 @@ export function AgendaSelect({ label, placeholder, value, options, onChange, dis
   </div>;
 }
 
-export function AgendaProfessionalFilter({ people, value, onChange }: {
-  people: AgendaPerson[]; value: ReadonlySet<string> | null; onChange: (ids: ReadonlySet<string> | null) => void;
+export function AgendaProfessionalFilter({ people, value, onChange, loading = false }: {
+  people: AgendaPerson[]; value: ReadonlySet<string> | null; onChange: (ids: ReadonlySet<string> | null) => void; loading?: boolean;
 }) {
-  const { locale } = useLocale();
+  const { locale, t } = useLocale();
   const { mode, palette } = useTheme();
   const copy = agendaStrings(locale);
   const labelId = useId();
   const summaryId = useId();
   const [query, setQuery] = useState("");
   const selected = new Set(people.filter(({ id }) => value === null || value.has(id)).map(({ id }) => id));
-  const summary = people.length === 0 ? copy.noActiveProfessionals
+  const summary = people.length === 0
+    ? (loading ? t.common.loading : copy.noActiveProfessionals)
     : selected.size === people.length ? copy.allProfessionalsSelected : copy.selectedProfessionals(selected.size);
   const normalize = (name: string) => name.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase(locale);
   const search = normalize(query.trim());
@@ -211,7 +212,7 @@ export function AgendaProfessionalFilter({ people, value, onChange }: {
                 <ProfessionalAvatar person={person} className="size-6" />
                 <span className="min-w-0 truncate" title={person.name}>{person.name}</span>
               </label>)}
-              {!matching.length && <p className="px-2 py-2 text-xs text-ink-secondary">{people.length ? copy.noMatchingProfessionals : copy.noActiveProfessionals}</p>}
+              {!matching.length && <p className="px-2 py-2 text-xs text-ink-secondary">{people.length ? copy.noMatchingProfessionals : (loading ? t.common.loading : copy.noActiveProfessionals)}</p>}
             </div>
           </Popover.Popup>
         </Popover.Positioner>

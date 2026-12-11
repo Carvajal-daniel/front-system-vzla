@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Coins,
   DollarSign,
@@ -8,7 +8,6 @@ import {
   Filter,
   HandCoins,
   History,
-  Loader2,
   MinusCircle,
   Plus,
   Receipt,
@@ -23,8 +22,9 @@ import { formatPriceFromCents } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { useSession } from "@/components/ui/auth-guard";
 import { Button } from "@/components/ui/button";
-import { KpiCard } from "@/components/ui/kpi-card";
+import { KpiCard, KpiCardSkeleton } from "@/components/ui/kpi-card";
 import { Modal } from "@/components/ui/modal";
+import { usePageMotionReady } from "@/components/ui/page-motion";
 import { SensitiveValue } from "@/components/ui/sensitive-value";
 import type {
   CommissionDeductionCategory,
@@ -69,6 +69,8 @@ export default function CommissionsPage() {
   const [report, setReport] = useState<CommissionReport | null>(null);
   const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const requestSeqRef = useRef(0);
 
   // Modais de Vale, Liquidação e Drawer de Relatório Detalhado
   const [deductionModalOpen, setDeductionModalOpen] = useState(false);
@@ -89,6 +91,7 @@ export default function CommissionsPage() {
   const [settling, setSettling] = useState(false);
 
   const loadData = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     try {
       const [commissionsRes, collabsRes] = await Promise.all([
@@ -102,20 +105,34 @@ export default function CommissionsPage() {
         apiRequest<{ collaborators: Collaborator[] } | Collaborator[]>("/collaborators"),
       ]);
 
+      if (seq !== requestSeqRef.current) return;
       setReport(commissionsRes);
       setCollaborators(Array.isArray(collabsRes) ? collabsRes : collabsRes.collaborators ?? []);
     } catch {
-      toast.error(locale === "es" ? "Error al cargar el reporte de comisiones." : "Erro ao carregar relatório de comissões.");
+      if (seq === requestSeqRef.current) {
+        toast.error(locale === "es" ? "Error al cargar el reporte de comisiones." : "Erro ao carregar relatório de comissões.");
+      }
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) {
+        setHasLoadedOnce(true);
+        setLoading(false);
+      }
     }
   }, [fromDate, toDate, selectedCollaboratorId, locale]);
 
   const es = locale === "es";
 
   useEffect(() => {
-    void loadData();
+    const timer = window.setTimeout(() => {
+      void loadData();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [loadData]);
+
+  const isInitialLoading = !hasLoadedOnce;
+  const isRefreshing = loading && hasLoadedOnce;
+
+  usePageMotionReady(!isInitialLoading);
 
   // Totais dos 3 KPIs
   const totals = useMemo(() => {
@@ -259,142 +276,155 @@ export default function CommissionsPage() {
         </div>
       </div>
 
-      {/* 3 KPIs Principais */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <KpiCard
-          variant="accent"
-          label={es ? "Comisiones Brutas (Por Pagar)" : "Comissões Brutas (A Pagar)"}
-          icon={<Coins className="size-4" aria-hidden="true" />}
-          value={
-            <SensitiveValue>
-              {formatPriceFromCents(totals.grossCommissionsCents, locale, currency)}
-            </SensitiveValue>
-          }
-          subtitle={
-            es
-              ? "Generado por servicios concluidos en el período"
-              : "Gerado por serviços concluídos no período"
-          }
-        />
-
-        <KpiCard
-          variant="danger"
-          valueTone="danger"
-          label={es ? "Vales y Descuentos" : "Vales e Abatimentos"}
-          icon={<MinusCircle className="size-4" aria-hidden="true" />}
-          value={
-            <>
-              -
-              <SensitiveValue>
-                {formatPriceFromCents(totals.deductionsCents, locale, currency)}
-              </SensitiveValue>
-            </>
-          }
-          subtitle={
-            es ? "Productos consumidos o adelantos" : "Produtos consumidos ou adiantamentos"
-          }
-        />
-
-        <KpiCard
-          variant="success"
-          valueTone="success"
-          label={es ? "Saldo Neto a Pagar" : "Saldo Líquido a Pagar"}
-          icon={<HandCoins className="size-4" aria-hidden="true" />}
-          value={
-            <SensitiveValue>
-              {formatPriceFromCents(totals.netPayableCents, locale, currency)}
-            </SensitiveValue>
-          }
-          subtitle={
-            es
-              ? "Valor final a transferir a los profesionales"
-              : "Valor final a transferir para os profissionais"
-          }
-        />
-      </div>
-
-      {/* Barra de Filtros */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs">
-        <div className="flex flex-wrap items-center gap-3 text-xs">
-          <div className="flex items-center gap-2">
-            <span className="font-semibold text-ink-secondary">{es ? "Período:" : "Período:"}</span>
-            <input
-              type="date"
-              value={fromDate}
-              onChange={(e) => setFromDate(e.target.value)}
-              className="rounded-lg border border-border-subtle bg-canvas/40 px-2.5 py-1.5 font-mono text-xs text-ink tabular-nums"
+      {isInitialLoading ? (
+        <div className="space-y-6" aria-busy="true" aria-label="Carregando comissões">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {[1, 2, 3].map((idx) => (
+              <KpiCardSkeleton key={idx} />
+            ))}
+          </div>
+          <div className="h-16 animate-pulse rounded-2xl border border-border-subtle bg-surface" />
+          <div className="h-64 animate-pulse rounded-2xl border border-border-subtle bg-surface" />
+        </div>
+      ) : (
+        <div className={`space-y-6 transition-opacity duration-[250ms] ${isRefreshing ? "opacity-60" : "opacity-100"}`} aria-busy={isRefreshing}>
+          {/* Bloco 1 (0ms): 3 KPIs Principais */}
+          <div data-motion-block="1" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <KpiCard
+              variant="accent"
+              label={es ? "Comisiones Brutas (Por Pagar)" : "Comissões Brutas (A Pagar)"}
+              icon={<Coins className="size-4" aria-hidden="true" />}
+              value={
+                <SensitiveValue>
+                  <span data-motion="count" className="tabular-nums">
+                    {formatPriceFromCents(totals.grossCommissionsCents, locale, currency)}
+                  </span>
+                </SensitiveValue>
+              }
+              subtitle={
+                es
+                  ? "Generado por servicios concluidos en el período"
+                  : "Gerado por serviços concluídos no período"
+              }
             />
-            <span className="text-ink-muted">{es ? "hasta" : "até"}</span>
-            <input
-              type="date"
-              value={toDate}
-              onChange={(e) => setToDate(e.target.value)}
-              className="rounded-lg border border-border-subtle bg-canvas/40 px-2.5 py-1.5 font-mono text-xs text-ink tabular-nums"
+
+            <KpiCard
+              variant="danger"
+              valueTone="danger"
+              label={es ? "Vales y Descuentos" : "Vales e Abatimentos"}
+              icon={<MinusCircle className="size-4" aria-hidden="true" />}
+              value={
+                <>
+                  -
+                  <SensitiveValue>
+                    <span data-motion="count" className="tabular-nums">
+                      {formatPriceFromCents(totals.deductionsCents, locale, currency)}
+                    </span>
+                  </SensitiveValue>
+                </>
+              }
+              subtitle={
+                es ? "Productos consumidos o adelantos" : "Produtos consumidos ou adiantamentos"
+              }
+            />
+
+            <KpiCard
+              variant="success"
+              valueTone="success"
+              label={es ? "Saldo Neto a Pagar" : "Saldo Líquido a Pagar"}
+              icon={<HandCoins className="size-4" aria-hidden="true" />}
+              value={
+                <SensitiveValue>
+                  <span data-motion="count" className="tabular-nums">
+                    {formatPriceFromCents(totals.netPayableCents, locale, currency)}
+                  </span>
+                </SensitiveValue>
+              }
+              subtitle={
+                es
+                  ? "Valor final a transferir a los profesionales"
+                  : "Valor final a transferir para os profissionais"
+              }
             />
           </div>
 
-          <div className="flex items-center gap-2">
-            <span className="font-semibold text-ink-secondary">{es ? "Profesional:" : "Profissional:"}</span>
-            <select
-              value={selectedCollaboratorId}
-              onChange={(e) => setSelectedCollaboratorId(e.target.value)}
-              className="rounded-lg border border-border-subtle bg-canvas/40 px-2.5 py-1.5 text-xs text-ink"
-            >
-              <option value="">{es ? "Todo el Equipo" : "Toda a Equipe"}</option>
-              {collaborators.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
+          {/* Bloco 2 (90ms): Barra de Filtros */}
+          <div data-motion-block="2" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs">
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-ink-secondary">{es ? "Período:" : "Período:"}</span>
+                <input
+                  type="date"
+                  value={fromDate}
+                  onChange={(e) => setFromDate(e.target.value)}
+                  className="rounded-lg border border-border-subtle bg-canvas/40 px-2.5 py-1.5 font-mono text-xs text-ink tabular-nums"
+                />
+                <span className="text-ink-muted">{es ? "hasta" : "até"}</span>
+                <input
+                  type="date"
+                  value={toDate}
+                  onChange={(e) => setToDate(e.target.value)}
+                  className="rounded-lg border border-border-subtle bg-canvas/40 px-2.5 py-1.5 font-mono text-xs text-ink tabular-nums"
+                />
+              </div>
 
-        <div className="flex rounded-xl border border-border-subtle bg-canvas/40 p-1 text-xs">
-          <button
-            type="button"
-            onClick={() => {
-              setFromDate(todayIso);
-              setToDate(todayIso);
-            }}
-            className="rounded-lg px-2.5 py-1 text-[11px] font-medium text-ink-secondary hover:text-ink hover:bg-surface transition-colors"
-          >
-            Hoje
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setFromDate(formatIsoInTimezone(new Date(Date.now() - 7 * dayInMs), timezone));
-              setToDate(todayIso);
-            }}
-            className="rounded-lg px-2.5 py-1 text-[11px] font-medium text-ink-secondary hover:text-ink hover:bg-surface transition-colors"
-          >
-            Semana
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              const [y, m] = todayIso.split("-").map(Number);
-              const first = new Date(Date.UTC(y, m - 1, 1));
-              const last = new Date(Date.UTC(y, m, 0));
-              setFromDate(formatIsoInTimezone(first, timezone));
-              setToDate(formatIsoInTimezone(last, timezone));
-            }}
-            className="rounded-lg px-2.5 py-1 text-[11px] font-medium text-ink-secondary hover:text-ink hover:bg-surface transition-colors"
-          >
-            Este mês
-          </button>
-        </div>
-      </div>
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-ink-secondary">{es ? "Profesional:" : "Profissional:"}</span>
+                <select
+                  value={selectedCollaboratorId}
+                  onChange={(e) => setSelectedCollaboratorId(e.target.value)}
+                  className="rounded-lg border border-border-subtle bg-canvas/40 px-2.5 py-1.5 text-xs text-ink"
+                >
+                  <option value="">{es ? "Todo el Equipo" : "Toda a Equipe"}</option>
+                  {collaborators.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
 
-      {/* Tabela de Comissões por Profissional */}
-      <div className="rounded-2xl border border-border-subtle bg-surface shadow-xs overflow-hidden">
-        {loading ? (
-          <div className="flex flex-col items-center justify-center py-20">
-            <Loader2 className="size-8 animate-spin text-accent" />
-            <p className="mt-3 text-xs text-ink-muted">Calculando comissões da equipe...</p>
+            <div className="flex rounded-xl border border-border-subtle bg-canvas/40 p-1 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setFromDate(todayIso);
+                  setToDate(todayIso);
+                }}
+                className="rounded-lg px-2.5 py-1 text-[11px] font-medium text-ink-secondary hover:text-ink hover:bg-surface transition-colors"
+              >
+                Hoje
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setFromDate(formatIsoInTimezone(new Date(Date.now() - 7 * dayInMs), timezone));
+                  setToDate(todayIso);
+                }}
+                className="rounded-lg px-2.5 py-1 text-[11px] font-medium text-ink-secondary hover:text-ink hover:bg-surface transition-colors"
+              >
+                Semana
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const [y, m] = todayIso.split("-").map(Number);
+                  const first = new Date(Date.UTC(y, m - 1, 1));
+                  const last = new Date(Date.UTC(y, m, 0));
+                  setFromDate(formatIsoInTimezone(first, timezone));
+                  setToDate(formatIsoInTimezone(last, timezone));
+                }}
+                className="rounded-lg px-2.5 py-1 text-[11px] font-medium text-ink-secondary hover:text-ink hover:bg-surface transition-colors"
+              >
+                Este mês
+              </button>
+            </div>
           </div>
-        ) : !report?.professionals || report.professionals.length === 0 ? (
+
+          {/* Bloco 3 (180ms): Tabela de Comissões por Profissional */}
+          <div data-motion-block="3" className="rounded-2xl border border-border-subtle bg-surface shadow-xs overflow-hidden">
+            {!report?.professionals || report.professionals.length === 0 ? (
           <div className="py-16 text-center text-xs text-ink-muted">
             Nenhuma comissão encontrada para os profissionais no período.
           </div>
@@ -469,7 +499,9 @@ export default function CommissionsPage() {
             </table>
           </div>
         )}
-      </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal: Lançar Vale / Abatimento */}
       <Modal

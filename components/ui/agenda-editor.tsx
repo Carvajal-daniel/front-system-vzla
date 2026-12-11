@@ -225,6 +225,7 @@ export function AgendaEditor({
   // ESTADOS DA ABA 2: BLOQUEAR AGENDA
   // ==========================================
   const [savingBlock, setSavingBlock] = useState(false);
+  const [isBlockDirty, setIsBlockDirty] = useState(false);
 
   // ==========================================
   // ESTADOS DA ABA 3: FILA DE ESPERA
@@ -242,6 +243,27 @@ export function AgendaEditor({
   const [waitNotes, setWaitNotes] = useState("");
   const [savingWaitlist, setSavingWaitlist] = useState(false);
   const [waitlistError, setWaitlistError] = useState("");
+  const [initialSnapshot] = useState(() => ({
+    serviceId:
+      appointment?.serviceId ??
+      initialServiceId ??
+      (services.length === 1 ? services[0].id : ""),
+    personId: appointment?.collaboratorId ?? initialPersonId ?? "",
+    date: initialD,
+    time: appointment ? appointment.startsAt : initialTime ?? "",
+    name: (initialClientName ?? "").trim(),
+    phone: initialPhone.digits,
+    country: initialPhone.country,
+    isFitIn: Boolean(!appointment && initialIsFitIn),
+    waitClientName: (initialClientName ?? "").trim(),
+    waitClientPhone: initialClientPhone ?? "",
+    waitCountry: (locale === "es" ? "+58" : "+55") as PhoneCountryCode,
+    waitServiceId: initialServiceId ?? "",
+    waitCollaboratorId: "",
+    waitTimingMode: "ANY_TIME" as const,
+    waitPreferredDate: initialD || today,
+    waitPreferredTime: "14:00",
+  }));
 
   // ==========================================
   // LÓGICA DE MULTI-SERVIÇOS E PREÇO TOTAL
@@ -801,9 +823,36 @@ export function AgendaEditor({
     : appointmentStep === 2
       ? Boolean(date && hasValidSelectedTime)
       : canSaveAppointment;
+  const isAppointmentDirty =
+    serviceId !== initialSnapshot.serviceId ||
+    additionalServiceIds.length > 0 ||
+    personId !== initialSnapshot.personId ||
+    date !== initialSnapshot.date ||
+    time !== initialSnapshot.time ||
+    fitInCustomTime.trim().length > 0 ||
+    name.trim() !== initialSnapshot.name ||
+    phone !== initialSnapshot.phone ||
+    country !== initialSnapshot.country ||
+    notes.trim().length > 0 ||
+    isFitIn !== initialSnapshot.isFitIn ||
+    isRecurring ||
+    !sendWhatsAppReminder ||
+    Boolean(selectedLoyaltyRewardId);
+  const isWaitlistDirty =
+    waitServiceId !== initialSnapshot.waitServiceId ||
+    waitClientName.trim() !== initialSnapshot.waitClientName ||
+    waitClientPhone !== initialSnapshot.waitClientPhone ||
+    waitCountry !== initialSnapshot.waitCountry ||
+    waitCollaboratorId !== initialSnapshot.waitCollaboratorId ||
+    waitTimingMode !== initialSnapshot.waitTimingMode ||
+    waitPreferredDate !== initialSnapshot.waitPreferredDate ||
+    waitPreferredTime !== initialSnapshot.waitPreferredTime ||
+    waitNotes.trim().length > 0;
+  const hasUnsavedChanges =
+    !appointment && (isAppointmentDirty || isBlockDirty || isWaitlistDirty);
+
   const requestClose = () => {
-    const hasEnteredData = Boolean(serviceId || personId || date || name || phone || additionalServiceIds.length);
-    if (activeTab === "appointment" && !appointment && hasEnteredData) {
+    if (hasUnsavedChanges) {
       setConfirmDiscardOpen(true);
       return;
     }
@@ -1485,7 +1534,9 @@ export function AgendaEditor({
             initialEndTime={initialEndTime}
             initialPersonId={initialPersonId}
             onClose={onClose}
+            onCancel={requestClose}
             onSavingChange={setSavingBlock}
+            onDirtyChange={setIsBlockDirty}
             onCreated={(created, complete) => {
               onBlockSaved?.();
               const conflicts = new Set(created.flatMap((response) => (response.affectedAppointments ?? []).map((row) => row.id)));

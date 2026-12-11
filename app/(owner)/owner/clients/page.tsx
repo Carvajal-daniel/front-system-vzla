@@ -11,7 +11,6 @@ import {
   ExternalLink,
   FileUp,
   GitMerge,
-  Loader2,
   Pencil,
   Plus,
   RefreshCw,
@@ -24,13 +23,15 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatPriceFromCents, getTodayIsoDateInTimezone } from "@/lib/format";
+import { sanitizeCustomerNotes } from "@/lib/sanitize-customer-notes";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { useSession } from "@/components/ui/auth-guard";
 import { AgendaDialog } from "@/components/ui/agenda-controls";
 import { Button } from "@/components/ui/button";
-import { KpiCard } from "@/components/ui/kpi-card";
+import { KpiCard, KpiCardSkeleton } from "@/components/ui/kpi-card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { InternalWhatsAppModal } from "@/components/ui/internal-whatsapp-modal";
+import { usePageMotionReady } from "@/components/ui/page-motion";
 import { SensitiveValue } from "@/components/ui/sensitive-value";
 import { ClientDataFields } from "@/components/ui/client-data-fields";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
@@ -143,6 +144,18 @@ export default function ClientsPage() {
   const birthdayMonth = today.slice(5, 7);
 
   const { clients, loading, createClient, getRegistrationClientId, saveClientDetails, importClients, mergeClients, deleteClient, refresh } = useClients(companyId);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+
+  useEffect(() => {
+    if (loading || hasLoadedOnce) return;
+    const timer = window.setTimeout(() => setHasLoadedOnce(true), 0);
+    return () => window.clearTimeout(timer);
+  }, [hasLoadedOnce, loading]);
+
+  const isInitialLoading = loading && !hasLoadedOnce && clients.length === 0;
+  const isRefreshing = loading && !isInitialLoading;
+
+  usePageMotionReady(!isInitialLoading);
   const visitDateFormatter = useMemo(
     () => new Intl.DateTimeFormat(locale, { timeZone: timezone, day: "2-digit", month: "2-digit", year: "numeric" }),
     [locale, timezone],
@@ -321,7 +334,7 @@ export default function ClientsPage() {
     setEditingClient(client ?? null);
     setFormData(client ? {
       name: client.name, phone: client.phone, document: client.document ?? "", email: client.email ?? "",
-      birthDate: client.birthDate ?? "", gender: client.gender ?? "", source: client.source ?? "", notes: client.notes ?? "", isBlocked: client.isBlocked,
+      birthDate: client.birthDate ?? "", gender: client.gender ?? "", source: client.source ?? "", notes: sanitizeCustomerNotes(client.notes) ?? "", isBlocked: client.isBlocked,
     } : emptyForm);
     setNewClientModalOpen(true);
     if (client) {
@@ -471,116 +484,126 @@ export default function ClientsPage() {
         </div>
       </div>
 
-      {/* 3 KPIs */}
-      <div data-motion="stagger" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <KpiCard
-          variant="accent"
-          label="Total de clientes"
-          icon={<Users className="size-4" aria-hidden="true" />}
-          value={kpis.totalClients}
-        />
-
-        <KpiCard
-          variant="success"
-          valueTone="success"
-          label="Clientes ativos nos últimos 30 dias"
-          icon={<UserCheck className="size-4" aria-hidden="true" />}
-          value={activeClientIds.size}
-        />
-
-        <KpiCard
-          variant="danger"
-          valueTone="danger"
-          label="Total em débitos (fiado)"
-          icon={<AlertTriangle className="size-4" aria-hidden="true" />}
-          value={
-            <SensitiveValue>
-              {formatPriceFromCents(kpis.totalDebtCents, locale, currency)}
-            </SensitiveValue>
-          }
-        />
-      </div>
-
-      <section aria-label="Lista de clientes" className="@container overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-xs">
-        <div className="grid grid-cols-1 items-center gap-2.5 border-b border-border-subtle px-3 py-3 @lg:grid-cols-[minmax(0,1fr)_auto] @3xl:grid-cols-[minmax(12rem,1fr)_auto_minmax(5rem,1fr)] @3xl:gap-4 @3xl:px-4">
-          <div className="relative min-w-0 @lg:col-span-2 @lg:max-w-xs @3xl:col-span-1">
-            <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-            <input
-              ref={searchInputRef}
-              type="search"
-              autoComplete="off"
-              aria-label={locale === "es" ? "Buscar por nombre o teléfono" : "Buscar por nome ou telefone"}
-              placeholder={locale === "es" ? "Buscar por nombre o teléfono..." : "Buscar por nome ou telefone..."}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              className="h-10 w-full rounded-lg border border-border-subtle bg-canvas/40 pr-9 pl-9 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/25 [&::-webkit-search-cancel-button]:hidden"
-            />
-            {search && (
-              <button
-                type="button"
-                aria-label={locale === "es" ? "Limpiar búsqueda" : "Limpar busca"}
-                onClick={() => {
-                  setSearch("");
-                  searchInputRef.current?.focus();
-                }}
-                className="absolute right-1 top-1/2 grid size-8 -translate-y-1/2 cursor-pointer place-items-center rounded-md text-ink-muted hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
-              >
-                <X aria-hidden="true" className="size-4" />
-              </button>
-            )}
+      {isInitialLoading ? (
+        <div className="space-y-6" aria-busy="true" aria-label="Consolidando carteira de clientes">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {[1, 2, 3].map((idx) => (
+              <KpiCardSkeleton key={idx} />
+            ))}
           </div>
-
-          <div role="group" aria-label="Filtrar clientes" className="w-fit min-w-0 max-w-full overflow-x-auto rounded-lg border border-border-subtle bg-subtle p-0.5">
-            <div className="flex w-max gap-0.5">
-              {[...clientFilters, ...(settings.birthdayRadar ? [{ value: "BIRTHDAYS" as const, label: locale === "es" ? "Cumpleaños del mes" : "Aniversariantes do mês" }] : [])].map(({ value, label }) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={(filterType === "BIRTHDAYS" && !settings.birthdayRadar ? "ALL" : filterType) === value}
-                  onClick={() => setFilterType(value)}
-                  className="min-h-9 cursor-pointer whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold leading-tight text-ink-secondary transition-colors hover:bg-surface hover:text-ink focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent aria-pressed:bg-accent aria-pressed:text-accent-ink aria-pressed:shadow-xs"
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <span role="status" className="justify-self-end whitespace-nowrap text-xs text-ink-muted">
-            {!loading && `${numberFormatter.format(filteredClients.length)} ${filteredClients.length === 1 ? "cliente" : "clientes"}`}
-          </span>
+          <div className="h-14 animate-pulse rounded-xl border border-border-subtle bg-surface" />
+          <div className="h-72 animate-pulse rounded-xl border border-border-subtle bg-surface" />
         </div>
-        {loading ? (
-          <div className="flex flex-col items-center justify-center py-20">
-            <Loader2 className="size-8 animate-spin text-accent" />
-            <p className="mt-3 text-xs text-ink-muted">Consolidando carteira de clientes...</p>
+      ) : (
+        <div className={`space-y-6 transition-opacity duration-[250ms] ${isRefreshing ? "opacity-60" : "opacity-100"}`} aria-busy={isRefreshing}>
+          {/* Bloco 1 (0ms): 3 KPIs */}
+          <div data-motion-block="1" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <KpiCard
+              variant="accent"
+              label="Total de clientes"
+              icon={<Users className="size-4" aria-hidden="true" />}
+              value={<span data-motion="count" className="tabular-nums">{kpis.totalClients}</span>}
+            />
+
+            <KpiCard
+              variant="success"
+              valueTone="success"
+              label="Clientes ativos nos últimos 30 dias"
+              icon={<UserCheck className="size-4" aria-hidden="true" />}
+              value={<span data-motion="count" className="tabular-nums">{activeClientIds.size}</span>}
+            />
+
+            <KpiCard
+              variant="danger"
+              valueTone="danger"
+              label="Total em débitos (fiado)"
+              icon={<AlertTriangle className="size-4" aria-hidden="true" />}
+              value={
+                <SensitiveValue>
+                  <span data-motion="count" className="tabular-nums">
+                    {formatPriceFromCents(kpis.totalDebtCents, locale, currency)}
+                  </span>
+                </SensitiveValue>
+              }
+            />
           </div>
-        ) : filteredClients.length === 0 ? (
-          <div className="py-16 text-center text-xs text-ink-muted">
-            {locale === "es" ? "No se encontraron clientes" : "Nenhum cliente encontrado"}
-          </div>
-        ) : (
-          <div role="region" aria-label="Tabela de clientes" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
-            <table className="w-full min-w-[64rem] table-fixed text-left text-xs">
-              <colgroup>
-                <col className="w-[22%]" />
-                <col className="w-[14%]" />
-                <col className="w-[14%]" />
-                <col className="w-[11%]" />
-                <col className="w-[11%]" />
-                <col className="w-[28%]" />
-              </colgroup>
-              <thead className="border-b border-border-subtle bg-subtle text-ink-secondary">
-                <tr>
-                  <th scope="col" className="px-4 py-2.5 font-semibold">Cliente</th>
-                  <th scope="col" className="px-2 py-2.5 font-semibold">Última visita</th>
-                  <th scope="col" className="px-2 py-2.5 font-semibold">Visitas / Faltas</th>
-                  <th scope="col" className="px-2 py-2.5 text-right font-semibold">Total gasto</th>
-                  <th scope="col" className="px-2 py-2.5 text-right font-semibold">Saldo devedor</th>
-                  <th scope="col" className="py-2.5 pr-3 pl-1 text-right font-semibold">Ações</th>
-                </tr>
-              </thead>
-              <tbody data-motion="list" className="divide-y divide-border-subtle/50">
+
+          <section aria-label="Lista de clientes" className="@container overflow-hidden rounded-xl border border-border-subtle bg-surface shadow-xs">
+            <div data-motion-block="2" className="grid grid-cols-1 items-center gap-2.5 border-b border-border-subtle px-3 py-3 @lg:grid-cols-[minmax(0,1fr)_auto] @3xl:grid-cols-[minmax(12rem,1fr)_auto_minmax(5rem,1fr)] @3xl:gap-4 @3xl:px-4">
+              <div className="relative min-w-0 @lg:col-span-2 @lg:max-w-xs @3xl:col-span-1">
+                <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
+                <input
+                  ref={searchInputRef}
+                  type="search"
+                  autoComplete="off"
+                  aria-label={locale === "es" ? "Buscar por nombre o teléfono" : "Buscar por nome ou telefone"}
+                  placeholder={locale === "es" ? "Buscar por nombre o teléfono..." : "Buscar por nome ou telefone..."}
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  className="h-10 w-full rounded-lg border border-border-subtle bg-canvas/40 pr-9 pl-9 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/25 [&::-webkit-search-cancel-button]:hidden"
+                />
+                {search && (
+                  <button
+                    type="button"
+                    aria-label={locale === "es" ? "Limpiar búsqueda" : "Limpar busca"}
+                    onClick={() => {
+                      setSearch("");
+                      searchInputRef.current?.focus();
+                    }}
+                    className="absolute right-1 top-1/2 grid size-8 -translate-y-1/2 cursor-pointer place-items-center rounded-md text-ink-muted hover:bg-subtle hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+                  >
+                    <X aria-hidden="true" className="size-4" />
+                  </button>
+                )}
+              </div>
+
+              <div role="group" aria-label="Filtrar clientes" className="w-fit min-w-0 max-w-full overflow-x-auto rounded-lg border border-border-subtle bg-subtle p-0.5">
+                <div className="flex w-max gap-0.5">
+                  {[...clientFilters, ...(settings.birthdayRadar ? [{ value: "BIRTHDAYS" as const, label: locale === "es" ? "Cumpleaños del mes" : "Aniversariantes do mês" }] : [])].map(({ value, label }) => (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={(filterType === "BIRTHDAYS" && !settings.birthdayRadar ? "ALL" : filterType) === value}
+                      onClick={() => setFilterType(value)}
+                      className="min-h-9 cursor-pointer whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold leading-tight text-ink-secondary transition-colors hover:bg-surface hover:text-ink focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent aria-pressed:bg-accent aria-pressed:text-accent-ink aria-pressed:shadow-xs"
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <span role="status" className="justify-self-end whitespace-nowrap text-xs text-ink-muted">
+                {`${numberFormatter.format(filteredClients.length)} ${filteredClients.length === 1 ? "cliente" : "clientes"}`}
+              </span>
+            </div>
+            <div data-motion-block="3">
+              {filteredClients.length === 0 ? (
+                <div className="py-16 text-center text-xs text-ink-muted">
+                  {locale === "es" ? "No se encontraron clientes" : "Nenhum cliente encontrado"}
+                </div>
+              ) : (
+                <div role="region" aria-label="Tabela de clientes" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
+                  <table className="w-full min-w-[64rem] table-fixed text-left text-xs">
+                    <colgroup>
+                      <col className="w-[22%]" />
+                      <col className="w-[14%]" />
+                      <col className="w-[14%]" />
+                      <col className="w-[11%]" />
+                      <col className="w-[11%]" />
+                      <col className="w-[28%]" />
+                    </colgroup>
+                    <thead className="border-b border-border-subtle bg-subtle text-ink-secondary">
+                      <tr>
+                        <th scope="col" className="px-4 py-2.5 font-semibold">Cliente</th>
+                        <th scope="col" className="px-2 py-2.5 font-semibold">Última visita</th>
+                        <th scope="col" className="px-2 py-2.5 font-semibold">Visitas / Faltas</th>
+                        <th scope="col" className="px-2 py-2.5 text-right font-semibold">Total gasto</th>
+                        <th scope="col" className="px-2 py-2.5 text-right font-semibold">Saldo devedor</th>
+                        <th scope="col" className="py-2.5 pr-3 pl-1 text-right font-semibold">Ações</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border-subtle/50">
                 {filteredClients.map((client) => {
                   const hasPhone = Boolean(clientPhoneKey(client.phone));
                   const birthday = settings.birthdayRadar && birthdayClients.has(client.id);
@@ -721,7 +744,10 @@ export default function ClientsPage() {
             </table>
           </div>
         )}
-      </section>
+            </div>
+          </section>
+        </div>
+      )}
 
       {newClientModalOpen && (
         <AgendaDialog title={editingClient ? "Editar cliente" : "Cadastrar novo cliente"} onClose={closeClientForm}>

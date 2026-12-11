@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -15,8 +15,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { KpiCard, KpiCardSkeleton } from "@/components/ui/kpi-card";
 import { Modal } from "@/components/ui/modal";
+import { usePageMotionReady } from "@/components/ui/page-motion";
 import { maskCurrency } from "@/components/ui/sensitive-value";
 import { appointmentStatusTone, StatusBadge } from "@/components/ui/status-badge";
+import { getExecutiveDashboard, type ExecutiveDashboardResponse } from "@/lib/executive-dashboard";
 import type { Appointment } from "@/lib/types/appointment";
 import type { Collaborator } from "@/lib/types/team";
 import type { FinanceSummaryResponse } from "@/lib/types/finance";
@@ -24,7 +26,7 @@ import { ExecutiveKpisSection } from "./executive-kpis-section";
 import { GoalGauge, RevenueColumns, RevenueComparisonChart, revenueComparisonColors, smoothPath } from "./revenue-charts";
 
 type GoalResponse = { monthlyGoalInCents: number; currency: FinanceSummaryResponse["currency"] };
-type DashboardData = { current: FinanceSummaryResponse; previous: FinanceSummaryResponse; months: FinanceSummaryResponse[]; appointments: Appointment[]; collaborators: Collaborator[]; goal: GoalResponse };
+type DashboardData = { current: FinanceSummaryResponse; previous: FinanceSummaryResponse; months: FinanceSummaryResponse[]; appointments: Appointment[]; collaborators: Collaborator[]; goal: GoalResponse; executive: ExecutiveDashboardResponse | null };
 type DashboardPeriod = "week" | "month" | "30days";
 
 const rankingBorders = [
@@ -144,6 +146,8 @@ export function OwnerDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [period, setPeriod] = useState<DashboardPeriod>("month");
+  const [periodFading, setPeriodFading] = useState(false);
+  const periodTimerRef = useRef<number | null>(null);
   const [goalOpen, setGoalOpen] = useState(false);
   const [goalInput, setGoalInput] = useState("");
   const [savingGoal, setSavingGoal] = useState(false);
@@ -158,7 +162,7 @@ export function OwnerDashboard() {
     try {
       // The paired 30-day windows start 59 days ago. Include one extra UTC day for the company timezone.
       const firstDay = new Date(Date.parse(nowRange.today) - 60 * dayInMs);
-      const [current, previous, months, appointments, collabRaw, goal] = await Promise.all([
+      const [current, previous, months, appointments, collabRaw, goal, executive] = await Promise.all([
         apiRequest<FinanceSummaryResponse>("/finance/summary", { query: { from: nowRange.from, to: nowRange.to } }),
         apiRequest<FinanceSummaryResponse>("/finance/summary", { query: { from: nowRange.previous.from, to: nowRange.previous.to } }),
         Promise.all(Array.from({ length: 6 }, (_, index) => {
@@ -172,9 +176,10 @@ export function OwnerDashboard() {
           monthlyGoalInCents: 0,
           currency,
         })),
+        getExecutiveDashboard({ from: nowRange.from, to: nowRange.to }).catch(() => null),
       ]);
       const collaborators = Array.isArray(collabRaw) ? collabRaw : collabRaw.collaborators ?? [];
-      setData({ current, previous, months, appointments, collaborators, goal });
+      setData({ current, previous, months, appointments, collaborators, goal, executive });
       setGoalInput(String(goal.monthlyGoalInCents / 100));
     } catch { setError(true); }
     finally { setLoading(false); }
@@ -208,9 +213,30 @@ export function OwnerDashboard() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [goalOpen]);
 
+  const isInitialLoading = loading && !data;
+  usePageMotionReady(!isInitialLoading && Boolean(data));
+
+  const handlePeriodChange = (nextPeriod: DashboardPeriod) => {
+    if (nextPeriod === period) return;
+    if (periodTimerRef.current) window.clearTimeout(periodTimerRef.current);
+    setPeriodFading(true);
+    setPeriod(nextPeriod);
+    periodTimerRef.current = window.setTimeout(() => {
+      setPeriodFading(false);
+      periodTimerRef.current = null;
+    }, 250);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (periodTimerRef.current) window.clearTimeout(periodTimerRef.current);
+    };
+  }, []);
+
   if (searchParams.has("appointmentId")) return null;
-  if (loading) return <div className="space-y-4"><div className="grid gap-3 sm:grid-cols-3">{[1, 2, 3].map((x) => <KpiCardSkeleton key={x} />)}</div><div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]"><div className="space-y-4">{[1,2,3].map((x) => <div key={x} className="h-36 animate-pulse rounded-2xl border border-border-subtle bg-surface" />)}</div><div className="h-[35rem] animate-pulse rounded-2xl border border-border-subtle bg-surface" /></div></div>;
-  if (error || !data) return <section className="rounded-2xl border border-border-subtle bg-surface p-8 text-center"><p className="text-sm text-ink-secondary">{t.dashboard.loadError}</p><button type="button" onClick={() => void load()} className="mt-3 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-ink">{t.common.retry}</button></section>;
+  if (isInitialLoading) return <div className="space-y-4"><div className="grid gap-3 sm:grid-cols-3">{[1, 2, 3].map((x) => <KpiCardSkeleton key={x} />)}</div><div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]"><div className="space-y-4">{[1,2,3].map((x) => <div key={x} className="h-36 animate-pulse rounded-2xl border border-border-subtle bg-surface" />)}</div><div className="h-[35rem] animate-pulse rounded-2xl border border-border-subtle bg-surface" /></div></div>;
+  if (error && !data) return <section className="rounded-2xl border border-border-subtle bg-surface p-8 text-center"><p className="text-sm text-ink-secondary">{t.dashboard.loadError}</p><button type="button" onClick={() => void load()} className="mt-3 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-ink">{t.common.retry}</button></section>;
+  if (!data) return null;
 
   const summary = data.current.summary;
   const previousSummary = data.previous.summary;
@@ -258,14 +284,14 @@ export function OwnerDashboard() {
   const goalRatio = target > 0 ? monthlyRevenue / target : 0;
   const goalPercent = new Intl.NumberFormat(locale, { style: "percent" }).format(goalRatio);
 
-  return <div className="space-y-5">
+  return <div className={`space-y-5 transition-opacity duration-[250ms] ${periodFading || loading ? "opacity-75" : "opacity-100"}`}>
     <div className="flex justify-end">
       <span className="rounded-full border border-border-subtle bg-surface px-2.5 py-1 text-xs text-ink-secondary">
         {t.dashboard.updated}: <time dateTime={nowRange.today}>{new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(nowRange.today))}</time>
       </span>
     </div>
 
-    <div data-motion="stagger" className="grid gap-3 sm:grid-cols-3">
+    <div data-motion-block="1" className="grid gap-3 sm:grid-cols-3">
       {[
         {
           label: period === "month" ? t.dashboard.revenue : t.dashboard.periodRevenue,
@@ -334,7 +360,7 @@ export function OwnerDashboard() {
     </div>
 
     <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_300px]">
-      <div className="min-w-0 space-y-4">
+      <div data-motion-block="2" className="min-w-0 space-y-4">
         <section className="rounded-2xl border border-indigo-500/20 bg-gradient-to-br from-surface via-surface to-indigo-500/[0.04] p-4 shadow-sm dark:border-indigo-400/25 dark:to-indigo-500/[0.09] sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -342,7 +368,7 @@ export function OwnerDashboard() {
               {period === "month" && <p className="mt-1 text-xs text-ink-secondary">{t.dashboard.revenueComparisonHint}</p>}
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <select aria-label={t.dashboard.revenueComparison} value={period} onChange={(event) => setPeriod(event.target.value as DashboardPeriod)}
+              <select aria-label={t.dashboard.revenueComparison} value={period} onChange={(event) => handlePeriodChange(event.target.value as DashboardPeriod)}
                 className="h-9 rounded-lg border border-border-strong bg-surface px-2 text-xs text-ink">
                 <option value="week">{t.dashboard.thisWeek}</option>
                 <option value="month">{t.dashboard.thisMonth}</option>
@@ -362,7 +388,7 @@ export function OwnerDashboard() {
             ))}
             <strong data-motion="count" className="ml-auto font-semibold text-ink tabular-nums">{fmt(comparisonTotal.current)}</strong>
           </div>
-          <RevenueComparisonChart key={period} points={comparison} locale={locale} currency={displayCurrency} labels={comparisonLabels} period={period} colors={comparisonColors} today={nowRange.today} />
+          <RevenueComparisonChart points={comparison} locale={locale} currency={displayCurrency} labels={comparisonLabels} period={period} colors={comparisonColors} today={nowRange.today} />
         </section>
 
         <div className="grid gap-4 md:grid-cols-2">
@@ -399,7 +425,7 @@ export function OwnerDashboard() {
         </div>
       </div>
 
-      <aside className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-1">
+      <aside data-motion-block="3" className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-1">
         <section className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-4 shadow-sm">
           <div className="flex items-start justify-between">
             <div>
@@ -411,7 +437,7 @@ export function OwnerDashboard() {
           {rank.length === 0 ? (
             <p className="py-6 text-center text-xs text-ink-secondary">{t.dashboard.noRanking}</p>
           ) : (
-            <ol data-motion="list" role="list" className="mt-3 list-none divide-y divide-border-subtle">
+            <ol role="list" className="mt-3 list-none divide-y divide-border-subtle">
               {rank.slice(0, 5).map((person, index) => (
                 <li key={person.collaboratorId} className="flex items-center gap-2.5 py-2.5">
                   <CollaboratorAvatar name={person.name} url={person.avatarUrl} locale={locale} className={rankingBorders[index] ?? ""} />
@@ -463,7 +489,7 @@ export function OwnerDashboard() {
         </section>
       </aside>
     </div>
-    <ExecutiveKpisSection from={nowRange.from} to={nowRange.to} />
+    <ExecutiveKpisSection from={nowRange.from} to={nowRange.to} preloadedData={data.executive} />
     <Modal open={goalOpen} title={t.dashboard.goalModalTitle} maxWidth="max-w-md" onClose={() => setGoalOpen(false)}>
       <div className="space-y-4">
         <p className="text-xs text-ink-muted">{t.dashboard.goalModalHint}</p>

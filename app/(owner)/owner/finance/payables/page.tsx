@@ -1,13 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   ArrowDownRight,
   CheckCircle2,
   Clock3,
-  Loader2,
   Package,
   Pencil,
   Plus,
@@ -20,8 +19,9 @@ import { ApiError, apiRequest } from "@/lib/api-client";
 import { formatPriceFromCents } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { useSession } from "@/components/ui/auth-guard";
-import { KpiCard } from "@/components/ui/kpi-card";
+import { KpiCard, KpiCardSkeleton } from "@/components/ui/kpi-card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { usePageMotionReady } from "@/components/ui/page-motion";
 import { SensitiveValue } from "@/components/ui/sensitive-value";
 import { FinanceExpenseEditDialog } from "@/app/(owner)/_components/finance-expense-edit-dialog";
 import type {
@@ -69,6 +69,8 @@ export default function PayablesReceivablesPage() {
 
   const [expenses, setExpenses] = useState<FinanceExpense[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const requestSeqRef = useRef(0);
   const [receivablesDebtCents, setReceivablesDebtCents] = useState(0);
   const [receivablesCollectedCents, setReceivablesCollectedCents] = useState(0);
 
@@ -87,9 +89,10 @@ export default function PayablesReceivablesPage() {
   const [deletingExpense, setDeletingExpense] = useState(false);
 
   const loadData = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     try {
-      const [expensesRes, summaryRes] = await Promise.all([
+      const [expensesRes, summaryRes, appsRes] = await Promise.all([
         apiRequest<{ items: FinanceExpense[] } | FinanceExpense[]>("/finance/expenses", {
           query: { from: fromDate, to: toDate },
         }),
@@ -99,24 +102,22 @@ export default function PayablesReceivablesPage() {
         }>("/finance/summary", {
           query: { from: fromDate, to: toDate },
         }).catch(() => null),
+        apiRequest<{ id: string; servicePriceInCentsSnapshot: number }[]>(
+          "/appointments",
+          {
+            query: { from: `${fromDate}T00:00:00.000Z`, to: `${toDate}T23:59:59.999Z` },
+          },
+        ).catch(() => []),
       ]);
 
       const list = Array.isArray(expensesRes) ? expensesRes : expensesRes.items ?? [];
-      setExpenses(list);
-      setReceivablesCollectedCents(
+      const collectedCents =
         summaryRes?.summary?.realizedRevenueInCents ??
-          summaryRes?.realizedRevenueInCents ??
-          0,
-      );
+        summaryRes?.realizedRevenueInCents ??
+        0;
 
-      // Busca estimativa de débitos a receber (fiado)
-      const appsRes = await apiRequest<{ id: string; servicePriceInCentsSnapshot: number }[]>(
-        "/appointments",
-        {
-          query: { from: `${fromDate}T00:00:00.000Z`, to: `${toDate}T23:59:59.999Z` },
-        },
-      ).catch(() => []);
-
+      // Busca estimativa de débitos a receber (fiado) antes de atualizar o estado para montar 100% dos dados juntos
+      let totalOpenDebt = 0;
       if (appsRes.length > 0) {
         const ids = appsRes.map((a) => a.id);
         const paymentsRes = await apiRequest<{ openInCents: number }[]>(
@@ -125,15 +126,22 @@ export default function PayablesReceivablesPage() {
             query: { ids: ids.slice(0, 100).join(",") },
           },
         ).catch(() => []);
-        const totalOpenDebt = paymentsRes.reduce((sum, item) => sum + item.openInCents, 0);
-        setReceivablesDebtCents(totalOpenDebt);
-      } else {
-        setReceivablesDebtCents(0);
+        totalOpenDebt = paymentsRes.reduce((sum, item) => sum + item.openInCents, 0);
       }
+
+      if (seq !== requestSeqRef.current) return;
+      setExpenses(list);
+      setReceivablesCollectedCents(collectedCents);
+      setReceivablesDebtCents(totalOpenDebt);
     } catch {
-      toast.error("Erro ao carregar contas a pagar e receber.");
+      if (seq === requestSeqRef.current) {
+        toast.error("Erro ao carregar contas a pagar e receber.");
+      }
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) {
+        setHasLoadedOnce(true);
+        setLoading(false);
+      }
     }
   }, [fromDate, toDate]);
 
@@ -143,6 +151,11 @@ export default function PayablesReceivablesPage() {
     }, 0);
     return () => window.clearTimeout(timer);
   }, [loadData]);
+
+  const isInitialLoading = !hasLoadedOnce;
+  const isRefreshing = loading && hasLoadedOnce;
+
+  usePageMotionReady(!isInitialLoading);
 
   // 4 KPIs
   const kpis = useMemo(() => {
@@ -309,115 +322,130 @@ export default function PayablesReceivablesPage() {
         </div>
       </div>
 
-      {/* 4 KPIs Analíticos e Operacionais */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard
-          variant="danger"
-          valueTone="danger"
-          label="Contas a Pagar (Pendentes)"
-          icon={<AlertCircle className="size-4" aria-hidden="true" />}
-          value={
-            <SensitiveValue>
-              {formatPriceFromCents(kpis.pendingPayablesCents, locale, currency)}
-            </SensitiveValue>
-          }
-          subtitle="Boletos e contas aguardando quitação"
-        />
-
-        <KpiCard
-          variant="neutral"
-          label="Contas Pagas"
-          icon={<ArrowDownRight className="size-4" aria-hidden="true" />}
-          value={
-            <SensitiveValue>
-              {formatPriceFromCents(kpis.paidPayablesCents, locale, currency)}
-            </SensitiveValue>
-          }
-          subtitle="Total de saídas liquidadas no período"
-        />
-
-        <KpiCard
-          variant="warning"
-          valueTone="warning"
-          label="Contas a Receber (Fiado)"
-          icon={<Clock3 className="size-4" aria-hidden="true" />}
-          value={
-            <SensitiveValue>
-              {formatPriceFromCents(kpis.receivablesDebtCents, locale, currency)}
-            </SensitiveValue>
-          }
-          subtitle="Valores em aberto de clientes"
-        />
-
-        <KpiCard
-          variant="success"
-          valueTone="success"
-          label="Contas Recebidas"
-          icon={<CheckCircle2 className="size-4" aria-hidden="true" />}
-          value={
-            <SensitiveValue>
-              {formatPriceFromCents(kpis.receivablesCollectedCents, locale, currency)}
-            </SensitiveValue>
-          }
-          subtitle="Total de recebíveis já compensados"
-        />
-      </div>
-
-      {/* Resumo Visual por Categoria de Despesa */}
-      {categoryTotals.length > 0 && (
-        <div className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-muted mb-3">
-            Despesas por Categoria no Período
-          </h3>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-            {categoryTotals.map((item) => (
-              <div
-                key={item.category}
-                className="rounded-xl border border-border-subtle bg-canvas/40 p-2.5"
-              >
-                <span className="text-[11px] font-medium text-ink-muted block truncate">
-                  {categoryLabels[item.category] ?? item.category}
-                </span>
-                <span className="text-xs font-bold text-ink mt-1 block">
-                  <SensitiveValue>
-                    {formatPriceFromCents(item.amountCents, locale, currency)}
-                  </SensitiveValue>
-                </span>
-              </div>
+      {isInitialLoading ? (
+        <div className="space-y-6" aria-busy="true" aria-label="Carregando contas a pagar e receber">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {[1, 2, 3, 4].map((idx) => (
+              <KpiCardSkeleton key={idx} />
             ))}
           </div>
+          <div className="h-24 animate-pulse rounded-2xl border border-border-subtle bg-surface" />
+          <div className="h-72 animate-pulse rounded-2xl border border-border-subtle bg-surface" />
         </div>
-      )}
-
-      {/* Filtro de Período e Tabela de Contas */}
-      <div className="rounded-2xl border border-border-subtle bg-surface shadow-xs overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle p-4">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-semibold text-ink-secondary">Vencimento:</span>
-            <input
-              type="date"
-              value={fromDate}
-              onChange={(e) => setFromDate(e.target.value)}
-              className="rounded-lg border border-border-subtle bg-canvas/40 px-2.5 py-1.5 text-xs text-ink"
+      ) : (
+        <div className={`space-y-6 transition-opacity duration-[250ms] ${isRefreshing ? "opacity-60" : "opacity-100"}`} aria-busy={isRefreshing}>
+          {/* Bloco 1 (0ms): 4 KPIs Analíticos e Operacionais */}
+          <div data-motion-block="1" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <KpiCard
+              variant="danger"
+              valueTone="danger"
+              label="Contas a Pagar (Pendentes)"
+              icon={<AlertCircle className="size-4" aria-hidden="true" />}
+              value={
+                <SensitiveValue>
+                  <span data-motion="count" className="tabular-nums">
+                    {formatPriceFromCents(kpis.pendingPayablesCents, locale, currency)}
+                  </span>
+                </SensitiveValue>
+              }
+              subtitle="Boletos e contas aguardando quitação"
             />
-            <span className="text-ink-muted">até</span>
-            <input
-              type="date"
-              value={toDate}
-              onChange={(e) => setToDate(e.target.value)}
-              className="rounded-lg border border-border-subtle bg-canvas/40 px-2.5 py-1.5 text-xs text-ink"
+
+            <KpiCard
+              variant="neutral"
+              label="Contas Pagas"
+              icon={<ArrowDownRight className="size-4" aria-hidden="true" />}
+              value={
+                <SensitiveValue>
+                  <span data-motion="count" className="tabular-nums">
+                    {formatPriceFromCents(kpis.paidPayablesCents, locale, currency)}
+                  </span>
+                </SensitiveValue>
+              }
+              subtitle="Total de saídas liquidadas no período"
+            />
+
+            <KpiCard
+              variant="warning"
+              valueTone="warning"
+              label="Contas a Receber (Fiado)"
+              icon={<Clock3 className="size-4" aria-hidden="true" />}
+              value={
+                <SensitiveValue>
+                  <span data-motion="count" className="tabular-nums">
+                    {formatPriceFromCents(kpis.receivablesDebtCents, locale, currency)}
+                  </span>
+                </SensitiveValue>
+              }
+              subtitle="Valores em aberto de clientes"
+            />
+
+            <KpiCard
+              variant="success"
+              valueTone="success"
+              label="Contas Recebidas"
+              icon={<CheckCircle2 className="size-4" aria-hidden="true" />}
+              value={
+                <SensitiveValue>
+                  <span data-motion="count" className="tabular-nums">
+                    {formatPriceFromCents(kpis.receivablesCollectedCents, locale, currency)}
+                  </span>
+                </SensitiveValue>
+              }
+              subtitle="Total de recebíveis já compensados"
             />
           </div>
 
-          <span className="text-xs text-ink-muted">{expenses.length} registro(s)</span>
-        </div>
+          {/* Bloco 2 (90ms): Resumo Visual por Categoria de Despesa */}
+          {categoryTotals.length > 0 && (
+            <div data-motion-block="2" className="rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-muted mb-3">
+                Despesas por Categoria no Período
+              </h3>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                {categoryTotals.map((item) => (
+                  <div
+                    key={item.category}
+                    className="rounded-xl border border-border-subtle bg-canvas/40 p-2.5"
+                  >
+                    <span className="text-[11px] font-medium text-ink-muted block truncate">
+                      {categoryLabels[item.category] ?? item.category}
+                    </span>
+                    <span className="text-xs font-bold text-ink mt-1 block tabular-nums">
+                      <SensitiveValue>
+                        {formatPriceFromCents(item.amountCents, locale, currency)}
+                      </SensitiveValue>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
-        {loading ? (
-          <div className="flex flex-col items-center justify-center py-20">
-            <Loader2 className="size-8 animate-spin text-accent" />
-            <p className="mt-3 text-xs text-ink-muted">Buscando contas a pagar...</p>
-          </div>
-        ) : expenses.length === 0 ? (
+          {/* Bloco 3 (180ms): Filtro de Período e Tabela de Contas */}
+          <div data-motion-block="3" className="rounded-2xl border border-border-subtle bg-surface shadow-xs overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle p-4">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="font-semibold text-ink-secondary">Vencimento:</span>
+                <input
+                  type="date"
+                  value={fromDate}
+                  onChange={(e) => setFromDate(e.target.value)}
+                  className="rounded-lg border border-border-subtle bg-canvas/40 px-2.5 py-1.5 text-xs text-ink"
+                />
+                <span className="text-ink-muted">até</span>
+                <input
+                  type="date"
+                  value={toDate}
+                  onChange={(e) => setToDate(e.target.value)}
+                  className="rounded-lg border border-border-subtle bg-canvas/40 px-2.5 py-1.5 text-xs text-ink"
+                />
+              </div>
+
+              <span className="text-xs text-ink-muted">{expenses.length} registro(s)</span>
+            </div>
+
+            {expenses.length === 0 ? (
           <div className="py-16 text-center text-xs text-ink-muted">
             Nenhuma despesa ou conta registrada para o período selecionado.
           </div>
@@ -507,7 +535,9 @@ export default function PayablesReceivablesPage() {
             </table>
           </div>
         )}
-      </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal: Nova Conta a Pagar / Ordem de Compra */}
       {expenseModalOpen && (

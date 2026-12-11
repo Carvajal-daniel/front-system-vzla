@@ -21,6 +21,7 @@ import {
   formatTimeInTimezone,
 } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
+import { sanitizeCustomerNotes } from "@/lib/sanitize-customer-notes";
 import { useSession } from "@/components/ui/auth-guard";
 import { AgendaDialog } from "@/components/ui/agenda-controls";
 import type { Appointment, CreateAppointmentPayload } from "@/lib/types/appointment";
@@ -396,6 +397,7 @@ export default function RestoreAppointmentsPage() {
     if (!selectedApp || !selectedCollaboratorId || !selectedSlotStartsAt) return;
     setSubmitting(true);
     try {
+      const cleanNotes = sanitizeCustomerNotes(selectedApp.notes);
       const payload: CreateAppointmentPayload = {
         serviceId: selectedApp.serviceId,
         collaboratorId: selectedCollaboratorId,
@@ -403,8 +405,8 @@ export default function RestoreAppointmentsPage() {
         clientName: selectedApp.clientName,
         clientPhone: selectedApp.clientPhone,
         initialStatus: "PENDING",
-        notes: selectedApp.notes
-          ? `${selectedApp.notes} [${copy.restoredNoteTag}]`
+        notes: cleanNotes
+          ? `${cleanNotes} [${copy.restoredNoteTag}]`
           : copy.restoredNoteTag,
       };
 

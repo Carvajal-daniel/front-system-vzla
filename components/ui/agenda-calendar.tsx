@@ -3,7 +3,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronLeft, ChevronRight, HelpCircle, LockKeyhole, Plus, TriangleAlert, X, XCircle } from "lucide-react";
+import { ChevronLeft, ChevronRight, HelpCircle, LockKeyhole, Plus, TriangleAlert, X } from "lucide-react";
 import {
   agendaClock,
   agendaMonth,
@@ -26,7 +26,7 @@ import { getCanonicalClientId } from "@/lib/use-clients";
 import { AppointmentHoverCard } from "./agenda-card";
 import type { AgendaPayment, HoverCardAnchor } from "./agenda-card";
 import { ProfessionalAvatar, ProfessionalAvatarStack, type AgendaPerson } from "./agenda-controls";
-import { getAgendaBlockStyle, getAgendaCardStyle } from "./agenda-status";
+import { AGENDA_CARD_ELEVATION_CLASS, getAgendaBlockStyle, getAgendaCardStyle } from "./agenda-status";
 import { BarberOperationsMenu } from "./barber-operations-menu";
 import type { CascadeDelayMinutes } from "@/lib/operations-api";
 
@@ -363,6 +363,7 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
   onQuickCancel,
   onQuickCharge,
   onOpenDetails,
+  scrollToNowSignal = 0,
 }: {
   days: string[];
   dayPeople?: AgendaPerson[];
@@ -404,12 +405,18 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
   onQuickCancel?: (appointment: Appointment) => void;
   onQuickCharge?: (appointment: Appointment) => void;
   onOpenDetails?: (appointment: Appointment) => void;
+  scrollToNowSignal?: number;
 }) {
   const { locale } = useLocale();
   const { mode, palette } = useTheme();
   const copy = agendaStrings(locale);
   const viewportRef = useRef<HTMLDivElement>(null);
   const clock = useMemo(() => agendaClock(company.timezone), [company.timezone]);
+  // Controla auto-scroll vertical para a hora atual sem interferir no scroll manual do usuário.
+  const userScrolledManuallyRef = useRef(false);
+  const lastAutoScrollKeyRef = useRef<string | null>(null);
+  const lastAutoScrollLayoutRef = useRef<string | null>(null);
+  const lastExplicitSignalRef = useRef(0);
 
   // Estados e referências de arraste (Drag & Drop) com tolerância de > 6px
   const [dragState, setDragState] = useState<DragState | null>(null);
@@ -526,130 +533,235 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
     return () => observer.disconnect();
   }, [days, selected, today]);
 
-  const columnSpecs = dayPeople
-    ? dayPeople.map((person) => ({ key: person.id, day: selected, person }))
-    : days.map((day) => ({ key: day, day, person: undefined }));
   const isWeekView = !dayPeople && days.length > 1;
   const nowInstant = now || Date.now();
 
-  function getPersonDaySchedule(personId: string | undefined, day: string): WorkScheduleSlot | null | undefined {
-    if (!personId || !workSchedulesByPerson) return undefined;
-    const personSlots = workSchedulesByPerson.get(personId);
-    if (!personSlots || personSlots.length === 0) return undefined;
-    const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
-    return personSlots.find((s) => s.dayOfWeek === weekday) ?? null;
-  }
+  const getPersonDaySchedule = useMemo(() => {
+    return (personId: string | undefined, day: string): WorkScheduleSlot | null | undefined => {
+      if (!personId || !workSchedulesByPerson) return undefined;
+      const personSlots = workSchedulesByPerson.get(personId);
+      if (!personSlots || personSlots.length === 0) return undefined;
+      const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
+      return personSlots.find((s) => s.dayOfWeek === weekday) ?? null;
+    };
+  }, [workSchedulesByPerson]);
 
-  const columns = columnSpecs.map(({ key, day, person }) => {
-    const dayAppointments = byDay.get(day) ?? [];
-    const columnBlocks = Array.isArray(blocks) ? blocks : [];
-    const filteredBlocks = person
-      ? columnBlocks.filter((row) => !row.collaboratorId || row.collaboratorId === person.id)
-      : columnBlocks.filter((row) => !row.collaboratorId || (Boolean(collaboratorId) && row.collaboratorId === collaboratorId));
-    const columnAppointments = person
-      ? dayAppointments.filter((row) => row.collaboratorId === person.id)
-      : dayAppointments;
-    // Todos os agendamentos (incluindo cancelados) são renderizados como cards normais na grade,
-    // preservando suas informações completas com visual vermelho de cancelado.
-    const dayInfo = companyDay(company, day);
-    const effectivePersonId = person?.id ?? collaboratorId;
-    const personSchedule = getPersonDaySchedule(effectivePersonId, day);
-    const isOffDuty =
-      personSchedule !== undefined &&
-      (!personSchedule || !personSchedule.isWorkingDay || !personSchedule.startTime || !personSchedule.endTime);
+  // Memoiza cálculo das colunas e layout de sobreposição para evitar recalcular no hover/arrasto.
+  const columns = useMemo(() => {
+    const columnSpecs = dayPeople
+      ? dayPeople.map((person) => ({ key: person.id, day: selected, person }))
+      : days.map((day) => ({ key: day, day, person: undefined }));
 
-    // Identifica bloqueio individual ativo cobrindo o horário atual (se hoje) ou o expediente do dia selecionado.
-    let activeBlock: ScheduleBlock | null = null;
-    if (person) {
-      const dayStartMs = Date.parse(localDayMinuteToUtcIso(day, 0, company.timezone));
-      const dayEndMs = dayStartMs + 24 * 60 * 60 * 1000;
-      const personDayBlocks = columnBlocks.filter((row) => {
-        if (row.collaboratorId !== person.id) return false;
-        const bStart = Date.parse(row.startsAt);
-        const bEnd = Date.parse(row.endsAt);
-        return bStart < dayEndMs && bEnd > dayStartMs;
-      });
-      if (day === today) {
-        activeBlock =
-          personDayBlocks.find((row) => Date.parse(row.startsAt) <= nowInstant && Date.parse(row.endsAt) > nowInstant) ??
-          personDayBlocks.find((row) => {
-            const bStart = Date.parse(row.startsAt);
-            const bEnd = Date.parse(row.endsAt);
-            return bEnd - bStart >= 6 * 60 * 60 * 1000 && bEnd > nowInstant;
-          }) ??
-          null;
-      } else {
-        activeBlock =
-          personDayBlocks.find((row) => Date.parse(row.endsAt) - Date.parse(row.startsAt) >= 6 * 60 * 60 * 1000) ??
-          null;
+    return columnSpecs.map(({ key, day, person }) => {
+      const dayAppointments = byDay.get(day) ?? [];
+      const columnBlocks = Array.isArray(blocks) ? blocks : [];
+      const filteredBlocks = person
+        ? columnBlocks.filter((row) => !row.collaboratorId || row.collaboratorId === person.id)
+        : columnBlocks.filter((row) => !row.collaboratorId || (Boolean(collaboratorId) && row.collaboratorId === collaboratorId));
+      const columnAppointments = person
+        ? dayAppointments.filter((row) => row.collaboratorId === person.id)
+        : dayAppointments;
+      // Todos os agendamentos (incluindo cancelados) são renderizados como cards normais na grade,
+      // preservando suas informações completas com visual vermelho de cancelado.
+      const dayInfo = companyDay(company, day);
+      const effectivePersonId = person?.id ?? collaboratorId;
+      const personSchedule = getPersonDaySchedule(effectivePersonId, day);
+      const isOffDuty =
+        personSchedule !== undefined &&
+        (!personSchedule || !personSchedule.isWorkingDay || !personSchedule.startTime || !personSchedule.endTime);
+
+      // Identifica bloqueio individual ativo cobrindo o horário atual (se hoje) ou o expediente do dia selecionado.
+      let activeBlock: ScheduleBlock | null = null;
+      if (person) {
+        const dayStartMs = Date.parse(localDayMinuteToUtcIso(day, 0, company.timezone));
+        const dayEndMs = dayStartMs + 24 * 60 * 60 * 1000;
+        const personDayBlocks = columnBlocks.filter((row) => {
+          if (row.collaboratorId !== person.id) return false;
+          const bStart = Date.parse(row.startsAt);
+          const bEnd = Date.parse(row.endsAt);
+          return bStart < dayEndMs && bEnd > dayStartMs;
+        });
+        if (day === today) {
+          activeBlock =
+            personDayBlocks.find((row) => Date.parse(row.startsAt) <= nowInstant && Date.parse(row.endsAt) > nowInstant) ??
+            personDayBlocks.find((row) => {
+              const bStart = Date.parse(row.startsAt);
+              const bEnd = Date.parse(row.endsAt);
+              return bEnd - bStart >= 6 * 60 * 60 * 1000 && bEnd > nowInstant;
+            }) ??
+            null;
+        } else {
+          activeBlock =
+            personDayBlocks.find((row) => Date.parse(row.endsAt) - Date.parse(row.startsAt) >= 6 * 60 * 60 * 1000) ??
+            null;
+        }
+      }
+
+      const activeColumnAppointments = columnAppointments.filter((row) => row.status !== "CANCELED");
+      const canceledColumnAppointments = columnAppointments.filter((row) => row.status === "CANCELED");
+
+      return {
+        key,
+        day,
+        person,
+        personId: effectivePersonId,
+        personSchedule,
+        isOffDuty,
+        activeBlock,
+        ...dayInfo,
+        // Bloqueios ficam em camada própria de fundo (z-6).
+        blockEvents: layoutDay(filteredBlocks, day, clock),
+        // Na visão Dia, cancelados NUNCA entram no cálculo de subcolunas dos ativos:
+        // ativos sem simultâneo ativo ocupam 100% da largura; cancelados ficam na camada inferior (z-7).
+        events: layoutDay(
+          isWeekView ? collapseOverlappingCanceled(columnAppointments) : activeColumnAppointments,
+          day,
+          clock,
+        ),
+        canceledEvents: isWeekView
+          ? ([] as ReturnType<typeof layoutDay>)
+          : layoutDay(collapseOverlappingCanceled(canceledColumnAppointments), day, clock),
+      };
+    });
+  }, [blocks, byDay, clock, collaboratorId, company, dayPeople, days, getPersonDaySchedule, isWeekView, nowInstant, selected, today]);
+
+  const { starts, ends, pixelsPerMinute, height, gridLines, hourLabels } = useMemo(() => {
+    const defaultHours = { start: 8 * 60, end: 19 * 60 };
+    // Bloqueios de dia inteiro (00:00-23:59) de um profissional não devem esticar o range de horas da grade inteira
+    // nem pintar fora do expediente nas colunas dos demais profissionais.
+    const intervals = columns.flatMap(({ closed, shifts, events }) => [
+      ...events.filter(({ row }) => "serviceId" in row || isCanceledCluster(row)),
+      ...(!closed ? shifts.length ? shifts.map(({ start, end }) => ({ start: parseGridMinute(start), end: parseGridMinute(end) })) : [defaultHours] : []),
+    ]);
+    for (const schedule of workSchedules) {
+      const companyHours = company.operatingSchedule?.find((day) => day.dayOfWeek === schedule.dayOfWeek);
+      if (!companyHours && schedule.isWorkingDay && days.some((day) => new Date(`${day}T00:00:00Z`).getUTCDay() === schedule.dayOfWeek && !companyDay(company, day).closed)) {
+        intervals.push({ start: parseGridMinute(schedule.startTime), end: parseGridMinute(schedule.endTime) });
       }
     }
-
-    const activeColumnAppointments = columnAppointments.filter((row) => row.status !== "CANCELED");
-    const canceledColumnAppointments = columnAppointments.filter((row) => row.status === "CANCELED");
-
+    let nextStarts = 1440;
+    let nextEnds = 0;
+    for (const { start, end } of intervals) {
+      if (start < end) {
+        nextStarts = Math.min(nextStarts, start);
+        nextEnds = Math.max(nextEnds, end);
+      }
+    }
+    if (nextStarts >= nextEnds) {
+      ({ start: nextStarts, end: nextEnds } = defaultHours);
+    }
+    // Escala vertical adaptada ao intervalo da grade para que atendimentos de 30-40 min exibam
+    // cliente, serviço, horário e status com folga e slots menores (5/10/15 min) permaneçam clicáveis.
+    const nextPixelsPerMinute =
+      slotInterval <= 5 ? 5.6 : slotInterval <= 10 ? 3.6 : slotInterval <= 15 ? 3 : 2.8;
+    const nextHeight = (nextEnds - nextStarts) * nextPixelsPerMinute;
+    const nextGridLines: number[] = [];
+    for (let minute = Math.floor(nextStarts / slotInterval) * slotInterval + slotInterval; minute < nextEnds; minute += slotInterval) {
+      nextGridLines.push(minute);
+    }
+    const nextHourLabels = [nextStarts, ...Array.from({ length: 24 }, (_, hour) => hour * 60)
+      .filter((minute) => minute - nextStarts >= 15 && nextEnds - minute >= 20)];
     return {
-      key,
-      day,
-      person,
-      personId: effectivePersonId,
-      personSchedule,
-      isOffDuty,
-      activeBlock,
-      ...dayInfo,
-      // Bloqueios ficam em camada própria de fundo (z-6).
-      blockEvents: layoutDay(filteredBlocks, day, clock),
-      // Na visão Dia, cancelados NUNCA entram no cálculo de subcolunas dos ativos:
-      // ativos sem simultâneo ativo ocupam 100% da largura; cancelados ficam na camada inferior (z-7).
-      events: layoutDay(
-        isWeekView ? collapseOverlappingCanceled(columnAppointments) : activeColumnAppointments,
-        day,
-        clock,
-      ),
-      canceledEvents: isWeekView
-        ? ([] as ReturnType<typeof layoutDay>)
-        : layoutDay(collapseOverlappingCanceled(canceledColumnAppointments), day, clock),
+      starts: nextStarts,
+      ends: nextEnds,
+      pixelsPerMinute: nextPixelsPerMinute,
+      height: nextHeight,
+      gridLines: nextGridLines,
+      hourLabels: nextHourLabels,
     };
-  });
-  const defaultHours = { start: 8 * 60, end: 19 * 60 };
-  // Bloqueios de dia inteiro (00:00-23:59) de um profissional não devem esticar o range de horas da grade inteira
-  // nem pintar fora do expediente nas colunas dos demais profissionais.
-  const intervals = columns.flatMap(({ closed, shifts, events }) => [
-    ...events.filter(({ row }) => "serviceId" in row || isCanceledCluster(row)),
-    ...(!closed ? shifts.length ? shifts.map(({ start, end }) => ({ start: parseGridMinute(start), end: parseGridMinute(end) })) : [defaultHours] : []),
-  ]);
-  for (const schedule of workSchedules) {
-    const companyHours = company.operatingSchedule?.find((day) => day.dayOfWeek === schedule.dayOfWeek);
-    if (!companyHours && schedule.isWorkingDay && days.some((day) => new Date(`${day}T00:00:00Z`).getUTCDay() === schedule.dayOfWeek && !companyDay(company, day).closed)) {
-      intervals.push({ start: parseGridMinute(schedule.startTime), end: parseGridMinute(schedule.endTime) });
-    }
-  }
-  let starts = 1440;
-  let ends = 0;
-  for (const { start, end } of intervals) {
-    if (start < end) {
-      starts = Math.min(starts, start);
-      ends = Math.max(ends, end);
-    }
-  }
-  if (starts >= ends) {
-    ({ start: starts, end: ends } = defaultHours);
-  }
-  // Escala vertical adaptada ao intervalo da grade para que atendimentos de 30-40 min exibam
-  // cliente, serviço, horário e status com folga e slots menores (5/10/15 min) permaneçam clicáveis.
-  const pixelsPerMinute =
-    slotInterval <= 5 ? 5.6 : slotInterval <= 10 ? 3.6 : slotInterval <= 15 ? 3 : 2.8;
-  const height = (ends - starts) * pixelsPerMinute;
-  const gridLines: number[] = [];
-  for (let minute = Math.floor(starts / slotInterval) * slotInterval + slotInterval; minute < ends; minute += slotInterval) {
-    gridLines.push(minute);
-  }
-  const hourLabels = [starts, ...Array.from({ length: 24 }, (_, hour) => hour * 60)
-    .filter((minute) => minute - starts >= 15 && ends - minute >= 20)];
+  }, [columns, company, days, slotInterval, workSchedules]);
   const current = now ? clock(now) : null;
   const showNowIndicator = Boolean(
     current && days.includes(current.date) && current.minute >= starts && current.minute < ends,
   );
+  const currentMinute = current?.minute ?? null;
+  const daysKey = days.join(",");
+
+  // Marca interação manual do usuário no container da grade para nunca "prender" ou sobrescrever o scroll.
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const markManualScroll = () => {
+      userScrolledManuallyRef.current = true;
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key === "ArrowUp" ||
+        event.key === "ArrowDown" ||
+        event.key === "PageUp" ||
+        event.key === "PageDown" ||
+        event.key === "Home" ||
+        event.key === "End" ||
+        event.key === " "
+      ) {
+        userScrolledManuallyRef.current = true;
+      }
+    };
+    viewport.addEventListener("wheel", markManualScroll, { passive: true });
+    viewport.addEventListener("touchstart", markManualScroll, { passive: true });
+    viewport.addEventListener("pointerdown", markManualScroll, { passive: true });
+    viewport.addEventListener("keydown", onKeyDown);
+    return () => {
+      viewport.removeEventListener("wheel", markManualScroll);
+      viewport.removeEventListener("touchstart", markManualScroll);
+      viewport.removeEventListener("pointerdown", markManualScroll);
+      viewport.removeEventListener("keydown", onKeyDown);
+    };
+  }, []);
+
+  // Rola automaticamente a grade vertical para centralizar a linha da hora atual (~1h45m de folga acima)
+  // ao abrir a Agenda em Dia/Semana na data de hoje, após F5, ao recarregar dados ou ao clicar em "Hoje".
+  useEffect(() => {
+    if (!showNowIndicator || currentMinute === null) return;
+    const autoScrollKey = `${isWeekView ? "week" : "day"}:${daysKey}:${scrollToNowSignal}`;
+    const layoutSignature = `${starts}:${pixelsPerMinute}`;
+    const isNewTrigger = lastAutoScrollKeyRef.current !== autoScrollKey;
+
+    if (isNewTrigger) {
+      userScrolledManuallyRef.current = false;
+    } else if (
+      userScrolledManuallyRef.current ||
+      lastAutoScrollLayoutRef.current === layoutSignature
+    ) {
+      return;
+    }
+
+    const isExplicitTrigger =
+      scrollToNowSignal > 0 && scrollToNowSignal !== lastExplicitSignalRef.current;
+
+    const rafId = window.requestAnimationFrame(() => {
+      const viewport = viewportRef.current;
+      if (!viewport || viewport.clientHeight <= 0) return;
+
+      const headerHeight =
+        viewport.querySelector<HTMLElement>("[data-agenda-sticky-header]")?.offsetHeight ?? 56;
+      const visibleHeight = Math.max(0, viewport.clientHeight - headerHeight);
+      const nowY = (currentMinute - starts) * pixelsPerMinute;
+      // Margem superior confortável (~1h45m antes da hora atual, limitada a 45% da área visível).
+      const topMargin = Math.min(visibleHeight * 0.45, 105 * pixelsPerMinute);
+      const maxScrollTop = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
+      const targetTop = Math.max(0, Math.min(maxScrollTop, nowY - topMargin));
+
+      if (isExplicitTrigger) {
+        const prefersReducedMotion =
+          typeof window !== "undefined" &&
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        viewport.scrollTo({
+          top: targetTop,
+          behavior: prefersReducedMotion ? "auto" : "smooth",
+        });
+      } else {
+        // Na montagem/F5/troca de visão, posiciona diretamente para não cancelar o scroll horizontal suave da Semana.
+        viewport.scrollTop = targetTop;
+      }
+
+      lastAutoScrollKeyRef.current = autoScrollKey;
+      lastAutoScrollLayoutRef.current = layoutSignature;
+      lastExplicitSignalRef.current = scrollToNowSignal;
+    });
+
+    return () => window.cancelAnimationFrame(rafId);
+  }, [currentMinute, daysKey, isWeekView, pixelsPerMinute, scrollToNowSignal, showNowIndicator, starts]);
   // Todas as colunas de profissionais na visão Dia têm exatamente a mesma largura (mín. 260px).
   // Simultâneos dividem a largura internamente em subcolunas sem alargar a coluna de um profissional.
   const dayColMinWidth = 260;
@@ -882,14 +994,14 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
   return <div ref={viewportRef} onScroll={() => { if (hoveredEvent) setHoveredEvent(null); }}
     className={`relative min-h-0 min-w-0 [--agenda-hours-w:44px] sm:[--agenda-hours-w:56px] [--agenda-day-col-w:180px] sm:[--agenda-day-col-w:180px] scroll-pl-[var(--agenda-hours-w)] snap-x snap-proximity overflow-x-auto overflow-y-auto overscroll-x-contain overscroll-y-contain rounded-2xl border border-border-subtle bg-surface ${isOwner ? "flex-1" : "max-h-[72dvh]"}`} tabIndex={0} aria-label={copy.calendar}>
     <div style={{ minWidth: innerMinWidth }}>
-      <div className="sticky top-0 z-20 grid border-b border-border-subtle bg-surface" style={gridStyle}>
+      <div data-agenda-sticky-header className="sticky top-0 z-20 grid border-b border-border-subtle bg-surface" style={gridStyle}>
         <div data-agenda-gutter aria-hidden="true" className="sticky left-0 z-30 border-r border-slate-300/85 bg-surface dark:border-white/15" />
         {columns.map(({ key, day, closed, person, activeBlock, isOffDuty }) => person ? (
           <div
             key={key}
             className={`snap-start flex min-w-0 items-center gap-2 overflow-hidden border-l border-slate-300/85 px-2.5 py-2 dark:border-white/15 ${
               activeBlock
-                ? "bg-rose-500/8 dark:bg-rose-950/30"
+                ? "bg-[color-mix(in_srgb,var(--status-danger)_10%,transparent)]"
                 : isOffDuty
                   ? "bg-subtle/75"
                   : ""
@@ -957,7 +1069,7 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
             data-agenda-column-key={key}
             data-agenda-column-person={person?.id}
             data-off-duty={isOffDuty || undefined}
-            className={`snap-start relative isolate border-l border-slate-300/85 dark:border-white/15 ${isOwner ? "select-none" : ""} ${columnDisabled ? closedSurface : ""} ${
+            className={`snap-start relative isolate overflow-visible border-l border-slate-300/85 dark:border-white/15 ${isOwner ? "select-none" : ""} ${columnDisabled ? closedSurface : ""} ${
               isOwner && !dragState ? hoveredSlot?.column === key && !columnDisabled ? "cursor-pointer" : "cursor-not-allowed" : ""
             }`}
             role={person ? "group" : undefined}
@@ -1191,7 +1303,7 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
                           key={row.id}
                           data-agenda-event-wrapper={row.id}
                           data-agenda-canceled-cluster={row.id}
-                          className="absolute z-[7] px-1 select-none"
+                          className="absolute z-[7] overflow-visible px-1 select-none"
                           style={position}
                         >
                           <button
@@ -1206,15 +1318,10 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
                             }}
                             style={clusterStyle}
                             aria-label={`${row.items.length} cancelados — clique para ver a lista`}
-                            className="relative flex size-full cursor-pointer items-center gap-1.5 overflow-hidden rounded-[8px] border pl-3 pr-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-accent"
+                            className={`relative flex size-full cursor-pointer items-center gap-1.5 overflow-hidden rounded-[8px] px-2.5 text-xs font-semibold opacity-75 ${AGENDA_CARD_ELEVATION_CLASS} focus-visible:outline-2 focus-visible:outline-accent`}
                           >
-                            <span
-                              aria-hidden="true"
-                              style={{ backgroundColor: "var(--agenda-canceled-accent)" }}
-                              className="pointer-events-none absolute inset-y-0 left-0 w-[4px]"
-                            />
-                            <XCircle className="size-3.5 shrink-0" style={{ color: "var(--agenda-canceled-accent)" }} aria-hidden="true" />
-                            <span className="truncate">
+                            <X className="size-3.5 shrink-0" style={{ color: "var(--agenda-canceled-accent)" }} aria-hidden="true" />
+                            <span className="truncate line-through decoration-current/60">
                               {row.items.length} cancelados
                             </span>
                           </button>
@@ -1240,7 +1347,7 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
                           if (e.pointerType !== "mouse") return;
                           scheduleHoverClose();
                         }}
-                        className="absolute z-[7] px-1 select-none"
+                        className="absolute z-[7] overflow-visible px-1 select-none"
                         style={position}
                       >
                         {renderBlock(row, false, { narrow: effectiveWidth <= 50, short: true, durationMinutes: 30, heightPx: 28 })}
@@ -1285,7 +1392,7 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
                           key={row.id}
                           data-agenda-event-wrapper={row.id}
                           data-agenda-canceled-cluster={row.id}
-                          className="absolute z-[9] px-0.5 select-none"
+                          className="absolute z-[9] overflow-visible px-0.5 select-none"
                           style={position}
                         >
                           <button
@@ -1300,15 +1407,10 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
                             }}
                             style={clusterStyle}
                             aria-label={`${row.items.length} cancelados — clique para ver a lista`}
-                            className="relative flex size-full cursor-pointer items-center gap-1.5 overflow-hidden rounded-[8px] border pl-3 pr-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-accent"
+                            className={`relative flex size-full cursor-pointer items-center gap-1.5 overflow-hidden rounded-[8px] px-2.5 text-xs font-semibold opacity-75 ${AGENDA_CARD_ELEVATION_CLASS} focus-visible:outline-2 focus-visible:outline-accent`}
                           >
-                            <span
-                              aria-hidden="true"
-                              style={{ backgroundColor: "var(--agenda-canceled-accent)" }}
-                              className="pointer-events-none absolute inset-y-0 left-0 w-[4px]"
-                            />
-                            <XCircle className="size-3.5 shrink-0" style={{ color: "var(--agenda-canceled-accent)" }} aria-hidden="true" />
-                            <span className="truncate">
+                            <X className="size-3.5 shrink-0" style={{ color: "var(--agenda-canceled-accent)" }} aria-hidden="true" />
+                            <span className="truncate line-through decoration-current/60">
                               {row.items.length} cancelados
                             </span>
                           </button>
@@ -1352,7 +1454,7 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
                             e.preventDefault();
                           }
                         }}
-                        className={`absolute ${row.status === "CANCELED" ? "z-[7]" : "z-10"} ${isWeekView && narrow ? "min-w-[76px]" : ""} ${isWeekView ? "px-0.5" : "px-1"} select-none transition-opacity ${
+                        className={`absolute ${row.status === "CANCELED" ? "z-[7]" : "z-10"} hover:z-20 overflow-visible ${isWeekView && narrow ? "min-w-[76px]" : ""} ${isWeekView ? "px-0.5" : "px-1"} select-none transition-opacity ${
                           isBeingDragged ? "opacity-35 pointer-events-none" : ""
                         } ${
                           isDraggable
@@ -1426,7 +1528,7 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
                           title={`Cancelado · ${timeStr} · ${row.clientName}${row.cancellationReason ? ` (${row.cancellationReason})` : ""}`}
                           className="pointer-events-auto inline-flex max-w-full cursor-pointer items-center gap-1 rounded-md border border-border-subtle bg-surface/90 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted line-through shadow-xs backdrop-blur-xs transition-colors hover:border-border-strong hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
                         >
-                          <span className="size-1.5 shrink-0 rounded-full bg-[var(--status-danger)]" aria-hidden="true" />
+                          <span className="size-1.5 shrink-0 rounded-full bg-[var(--agenda-canceled-accent)]" aria-hidden="true" />
                           <span className="truncate">{timeStr} · {firstName}</span>
                         </button>
                       </div>
@@ -1527,7 +1629,7 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
           >
             <div className="flex items-center justify-between gap-2 border-b border-border-subtle bg-subtle/60 px-3 py-2">
               <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
-                <XCircle className="size-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
+                <X className="size-3.5 shrink-0 text-[var(--agenda-canceled-accent)]" aria-hidden="true" />
                 {openCanceledCluster.title ?? `${openCanceledCluster.items.length} cancelados neste horário`}
               </span>
               <button
@@ -1577,7 +1679,7 @@ export const AgendaTimeGrid = memo(function AgendaTimeGrid({
       <div
         className={`fixed pointer-events-none z-100 flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold shadow-2xl backdrop-blur-md ${
           dragState.isInvalid
-            ? "border border-rose-500/30 bg-rose-600 text-white"
+            ? "border border-[var(--agenda-canceled-border)] bg-[var(--agenda-canceled-bg)] text-[var(--agenda-canceled-ink)]"
             : "border border-accent/30 bg-accent text-accent-ink"
         }`}
         style={{

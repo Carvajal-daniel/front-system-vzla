@@ -16,6 +16,7 @@ import {
   getStoredToken,
   subscribeUnauthorized,
 } from "@/lib/auth";
+import { clearTenantCache } from "@/lib/tenant-cache";
 import { useLocale } from "@/lib/i18n/locale-context";
 import type { MeResponse, UserRole } from "@/lib/types/auth";
 import { CardListSkeleton } from "./card-list-skeleton";
@@ -53,6 +54,7 @@ export function AuthGuard({ requiredRole, children }: AuthGuardProps) {
   const [checking, setChecking] = useState(true);
 
   const logout = useCallback(() => {
+    clearTenantCache();
     clearStoredToken();
     setSession(null);
     router.replace("/login");
@@ -107,6 +109,7 @@ export function AuthGuard({ requiredRole, children }: AuthGuardProps) {
 
   useEffect(() => {
     return subscribeUnauthorized(() => {
+      clearTenantCache();
       setSession(null);
       router.replace("/login?reason=expired");
     });

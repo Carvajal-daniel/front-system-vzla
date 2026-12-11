@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -31,7 +31,8 @@ import {
   XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
-import { KpiCard } from "@/components/ui/kpi-card";
+import { KpiCard, KpiCardSkeleton } from "@/components/ui/kpi-card";
+import { usePageMotionReady } from "@/components/ui/page-motion";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ApiError, apiRequest } from "@/lib/api-client";
 import { formatDateTimeInTimezone, formatPriceFromCents, formatTimeInTimezone } from "@/lib/format";
@@ -111,6 +112,8 @@ export function FinancePanel() {
   const [summary, setSummary] = useState<FinanceSummaryResponse | null>(null);
 
   const [loading, setLoading] = useState(true);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const requestSeqRef = useRef(0);
   const [receiptId, setReceiptId] = useState<string | null>(null);
   const [receiptOrder, setReceiptOrder] = useState<SavedFinanceOrder | null>(null);
   const [operation, setOperation] = useState<FinanceOperation | null>(null);
@@ -188,6 +191,7 @@ export function FinancePanel() {
   }, [collaborators]);
 
   const loadData = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     try {
       const fromIso = `${fromDate}T00:00:00.000Z`;
@@ -206,12 +210,8 @@ export function FinancePanel() {
         }).catch(() => ({ items: [] })),
       ]);
 
-      setSummary(summaryRes);
-      setAppointments(appsRes);
-      setSavedOrders(Array.isArray(ordersRes?.items) ? ordersRes.items : []);
-      setCollaborators(Array.isArray(collabsRes) ? collabsRes : collabsRes.collaborators ?? []);
-
-      // Busca resumos de pagamento em lotes
+      // Busca resumos de pagamento em lotes antes de atualizar o estado para montar 100% dos dados reais juntos
+      const nextPaymentsMap = new Map<string, PaymentSummaryItem>();
       if (appsRes.length > 0) {
         const ids = appsRes.map((a) => a.id);
         const batches = Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) =>
@@ -224,18 +224,27 @@ export function FinancePanel() {
             }).catch(() => []),
           ),
         );
-        const map = new Map<string, PaymentSummaryItem>();
         for (const item of paymentsRes.flat()) {
-          map.set(item.appointmentId, item);
+          nextPaymentsMap.set(item.appointmentId, item);
         }
-        setPaymentsMap(map);
-      } else {
-        setPaymentsMap(new Map());
       }
+
+      if (seq !== requestSeqRef.current) return;
+
+      setSummary(summaryRes);
+      setAppointments(appsRes);
+      setSavedOrders(Array.isArray(ordersRes?.items) ? ordersRes.items : []);
+      setCollaborators(Array.isArray(collabsRes) ? collabsRes : collabsRes.collaborators ?? []);
+      setPaymentsMap(nextPaymentsMap);
     } catch {
-      toast.error("Erro ao carregar dados financeiros e comandas.");
+      if (seq === requestSeqRef.current) {
+        toast.error("Erro ao carregar dados financeiros e comandas.");
+      }
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) {
+        setHasLoadedOnce(true);
+        setLoading(false);
+      }
     }
   }, [fromDate, toDate]);
 
@@ -436,6 +445,10 @@ export function FinancePanel() {
   }
 
   const es = locale === "es";
+  const isInitialLoading = !hasLoadedOnce;
+  const isRefreshing = loading && hasLoadedOnce;
+
+  usePageMotionReady(!isInitialLoading);
 
   return (
     <div className="space-y-6">
@@ -469,408 +482,432 @@ export function FinancePanel() {
         </div>
       </div>
 
-      {/* Cards Superiores Interativos de Comandas (clicáveis para filtrar a listagem abaixo) */}
-      <div data-motion="stagger" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard
-          variant="accent"
-          onClick={() => setStatusFilter("ALL")}
-          active={statusFilter === "ALL" && !(fromDate === todayIso && toDate === todayIso)}
-          label={es ? "Todas las comandas" : "Todas as Comandas"}
-          icon={<Receipt className="size-4" aria-hidden="true" />}
-          value={
-            <SensitiveValue>
-              {formatPriceFromCents(comandasTotals.totalCents, locale, currency)}
-            </SensitiveValue>
-          }
-          subtitle={
-            <>
-              {comandas.length} {comandas.length === 1 ? "comanda" : "comandas"} · Ticket médio:{" "}
-              <strong className="text-ink">
-                <SensitiveValue>
-                  {formatPriceFromCents(comandasTotals.avgTicketCents, locale, currency)}
-                </SensitiveValue>
-              </strong>
-            </>
-          }
-        />
-
-        <KpiCard
-          variant="danger"
-          valueTone="danger"
-          onClick={() => setStatusFilter("OPEN_DEBT")}
-          active={statusFilter === "OPEN_DEBT"}
-          label={es ? "En abierto / Fiado" : "Em Aberto / Fiado"}
-          icon={<Clock3 className="size-4" aria-hidden="true" />}
-          value={
-            <SensitiveValue>
-              {formatPriceFromCents(comandasTotals.debtCents, locale, currency)}
-            </SensitiveValue>
-          }
-          subtitle={`${comandasTotals.openCount} ${comandasTotals.openCount === 1 ? "pendente" : "pendentes"} · Clique para filtrar`}
-        />
-
-        <KpiCard
-          variant="success"
-          valueTone="success"
-          onClick={() => setStatusFilter("CLOSED")}
-          active={statusFilter === "CLOSED"}
-          label={es ? "Cerradas / Pagadas" : "Fechadas / Pagas"}
-          icon={<CheckCircle2 className="size-4" aria-hidden="true" />}
-          value={
-            <SensitiveValue>
-              {formatPriceFromCents(comandasTotals.paidCents, locale, currency)}
-            </SensitiveValue>
-          }
-          subtitle={`${comandasTotals.closedCount} ${comandasTotals.closedCount === 1 ? "comanda paga" : "comandas pagas"} · Clique para filtrar`}
-        />
-
-        <KpiCard
-          variant="accent"
-          onClick={() => {
-            setFromDate(todayIso);
-            setToDate(todayIso);
-            setStatusFilter("ALL");
-          }}
-          active={fromDate === todayIso && toDate === todayIso}
-          label={es ? "Facturación de hoy" : "Faturamento do Dia"}
-          icon={<TrendingUp className="size-4" aria-hidden="true" />}
-          value={
-            <SensitiveValue>
-              {formatPriceFromCents(comandasTotals.todayCents, locale, currency)}
-            </SensitiveValue>
-          }
-          subtitle={`${comandasTotals.todayCount} ${comandasTotals.todayCount === 1 ? "atendimento hoje" : "atendimentos hoje"} · Filtrar hoje`}
-        />
-      </div>
-
-      {/* Grid de 3 Cards: Caixa (com Nova Venda), Gráfico Diário e Donut de Pagamentos */}
-      <div data-motion="stagger" className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        {/* Card 1: Caixa com Ação Rápida de Nova Venda */}
-        <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.04] p-4 shadow-xs flex flex-col justify-between dark:border-emerald-500/25 dark:bg-emerald-500/[0.08]">
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-ink-muted uppercase tracking-wide flex items-center gap-1.5">
-                <Wallet className="size-4 text-accent" aria-hidden="true" />
-                {es ? "Caja y Facturación" : "Caixa & Faturamento"}
-              </span>
-              <button
-                type="button"
-                onClick={() => setNewSaleChoiceOpen(true)}
-                className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-xs font-semibold text-ink hover:border-border-strong hover:bg-subtle transition-colors cursor-pointer sm:min-h-8"
-              >
-                <Plus size={12} aria-hidden="true" />
-                {es ? "Nueva venta" : "Nova venda"}
-              </button>
-            </div>
-
-            <div className="mt-3 flex items-baseline gap-2">
-              <span className="text-2xl sm:text-3xl font-bold text-ink tabular-nums">
-                <SensitiveValue>
-                  {formatPriceFromCents(comandasTotals.totalCents, locale, currency)}
-                </SensitiveValue>
-              </span>
-            </div>
-            <p className="mt-1 text-xs text-ink-muted tabular-nums">
-              {es
-                ? `${comandas.length} comanda(s) filtrada(s) en el período`
-                : `${comandas.length} comanda(s) filtrada(s) no período`}
-            </p>
+      {isInitialLoading ? (
+        <div className="space-y-6" aria-busy="true" aria-label={t.common.loading}>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {[1, 2, 3, 4].map((idx) => (
+              <KpiCardSkeleton key={idx} />
+            ))}
           </div>
-
-          <div className="mt-4 grid grid-cols-2 gap-2 border-t border-border-subtle/60 pt-3">
-            <div className="rounded-xl border border-border-subtle bg-subtle/50 p-2.5">
-              <span className="text-xs font-semibold text-ink-secondary block">
-                {es ? "Cobrado (comandas filtradas)" : "Recebido (comandas filtradas)"}
-              </span>
-              <span className="text-sm font-bold text-ink tabular-nums">
-                <SensitiveValue>
-                  {formatPriceFromCents(comandasTotals.paidCents, locale, currency)}
-                </SensitiveValue>
-              </span>
-            </div>
-
-            <div className="rounded-xl border border-border-subtle bg-subtle/50 p-2.5">
-              <span className="text-xs font-semibold text-ink-secondary block">
-                {es ? "Saldo Pendiente" : "Saldo Devedor (Fiado)"}
-              </span>
-              <span className="text-sm font-bold text-ink tabular-nums">
-                <SensitiveValue>
-                  {formatPriceFromCents(comandasTotals.debtCents, locale, currency)}
-                </SensitiveValue>
-              </span>
-            </div>
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            {[1, 2, 3].map((idx) => (
+              <div key={idx} className="h-52 animate-pulse rounded-2xl border border-border-subtle bg-surface" />
+            ))}
           </div>
+          <div className="h-24 animate-pulse rounded-2xl border border-border-subtle bg-surface" />
+          <div className="h-72 animate-pulse rounded-2xl border border-border-subtle bg-surface" />
         </div>
+      ) : (
+        <div className={`space-y-6 transition-opacity duration-[250ms] ${isRefreshing ? "opacity-60" : "opacity-100"}`} aria-busy={isRefreshing}>
+          {/* Bloco 1 (0ms): Cards Superiores Interativos de Comandas */}
+          <div data-motion-block="1" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <KpiCard
+              variant="accent"
+              onClick={() => setStatusFilter("ALL")}
+              active={statusFilter === "ALL" && !(fromDate === todayIso && toDate === todayIso)}
+              label={es ? "Todas las comandas" : "Todas as Comandas"}
+              icon={<Receipt className="size-4" aria-hidden="true" />}
+              value={
+                <SensitiveValue>
+                  <span data-motion="count" className="tabular-nums">
+                    {formatPriceFromCents(comandasTotals.totalCents, locale, currency)}
+                  </span>
+                </SensitiveValue>
+              }
+              subtitle={
+                <>
+                  {comandas.length} {comandas.length === 1 ? "comanda" : "comandas"} · Ticket médio:{" "}
+                  <strong className="text-ink">
+                    <SensitiveValue>
+                      {formatPriceFromCents(comandasTotals.avgTicketCents, locale, currency)}
+                    </SensitiveValue>
+                  </strong>
+                </>
+              }
+            />
 
-        {/* Card 2: Mini-Gráfico Diário de Receitas x Despesas */}
-        <div className="rounded-2xl border border-blue-500/20 bg-blue-500/[0.04] p-4 shadow-xs flex flex-col justify-between dark:border-blue-500/25 dark:bg-blue-500/[0.08]">
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-ink-muted uppercase tracking-wide">
-                {es ? "Ingresos vs Gastos Diarios" : "Receitas x Despesas Diárias"}
-              </span>
-              <span className="text-xs text-ink-muted">{es ? "Últimos días" : "Últimos dias"}</span>
-            </div>
+            <KpiCard
+              variant="danger"
+              valueTone="danger"
+              onClick={() => setStatusFilter("OPEN_DEBT")}
+              active={statusFilter === "OPEN_DEBT"}
+              label={es ? "En abierto / Fiado" : "Em Aberto / Fiado"}
+              icon={<Clock3 className="size-4" aria-hidden="true" />}
+              value={
+                <SensitiveValue>
+                  <span data-motion="count" className="tabular-nums">
+                    {formatPriceFromCents(comandasTotals.debtCents, locale, currency)}
+                  </span>
+                </SensitiveValue>
+              }
+              subtitle={`${comandasTotals.openCount} ${comandasTotals.openCount === 1 ? "pendente" : "pendentes"} · Clique para filtrar`}
+            />
 
-            {/* Mini barras do período */}
-            <div className="mt-4 flex h-24 items-end gap-1.5 overflow-x-auto pb-1">
-              {summary?.series && summary.series.length > 0 ? (
-                summary.series.slice(-7).map((d: FinanceDay) => {
-                  const maxVal = Math.max(
-                    ...summary.series.map((x: FinanceDay) => Math.max(x.realizedInCents, x.commissionsInCents)),
-                    1,
-                  );
-                  const revenueHeight = Math.min(100, Math.max(8, (d.realizedInCents / maxVal) * 100));
-                  const expenseHeight = Math.min(100, Math.max(6, (d.commissionsInCents / maxVal) * 100));
+            <KpiCard
+              variant="success"
+              valueTone="success"
+              onClick={() => setStatusFilter("CLOSED")}
+              active={statusFilter === "CLOSED"}
+              label={es ? "Cerradas / Pagadas" : "Fechadas / Pagas"}
+              icon={<CheckCircle2 className="size-4" aria-hidden="true" />}
+              value={
+                <SensitiveValue>
+                  <span data-motion="count" className="tabular-nums">
+                    {formatPriceFromCents(comandasTotals.paidCents, locale, currency)}
+                  </span>
+                </SensitiveValue>
+              }
+              subtitle={`${comandasTotals.closedCount} ${comandasTotals.closedCount === 1 ? "comanda paga" : "comandas pagas"} · Clique para filtrar`}
+            />
 
-                  return (
-                    <div key={d.date} className="flex-1 min-w-[28px] flex flex-col items-center gap-1">
-                      <div className="flex h-18 w-full items-end justify-center gap-0.5">
-                        <div
-                          style={{ height: `${revenueHeight}%` }}
-                          title={`Receita em ${d.date}: ${formatPriceFromCents(d.realizedInCents, locale, currency)}`}
-                          className="w-2.5 rounded-t-sm bg-[var(--status-success)] transition-opacity hover:opacity-80"
-                        />
-                        <div
-                          style={{ height: `${expenseHeight}%` }}
-                          title={`Despesas em ${d.date}: ${formatPriceFromCents(d.commissionsInCents, locale, currency)}`}
-                          className="w-2.5 rounded-t-sm bg-[var(--status-danger)]/85 transition-opacity hover:opacity-80"
-                        />
-                      </div>
-                      <span className="text-xs tabular-nums text-ink-muted">
-                        {d.date.slice(8, 10)}
-                      </span>
-                    </div>
-                  );
-                })
-              ) : (
-                <div className="flex h-full w-full items-center justify-center text-xs text-ink-muted">
-                  Sem dados diários no período.
+            <KpiCard
+              variant="accent"
+              onClick={() => {
+                setFromDate(todayIso);
+                setToDate(todayIso);
+                setStatusFilter("ALL");
+              }}
+              active={fromDate === todayIso && toDate === todayIso}
+              label={es ? "Facturación de hoy" : "Faturamento do Dia"}
+              icon={<TrendingUp className="size-4" aria-hidden="true" />}
+              value={
+                <SensitiveValue>
+                  <span data-motion="count" className="tabular-nums">
+                    {formatPriceFromCents(comandasTotals.todayCents, locale, currency)}
+                  </span>
+                </SensitiveValue>
+              }
+              subtitle={`${comandasTotals.todayCount} ${comandasTotals.todayCount === 1 ? "atendimento hoje" : "atendimentos hoje"} · Filtrar hoje`}
+            />
+          </div>
+
+          {/* Bloco 2 (90ms): Grid de 3 Cards: Caixa (com Nova Venda), Gráfico Diário e Donut de Pagamentos */}
+          <div data-motion-block="2" className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            {/* Card 1: Caixa com Ação Rápida de Nova Venda */}
+            <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.04] p-4 shadow-xs flex flex-col justify-between dark:border-emerald-500/25 dark:bg-emerald-500/[0.08]">
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-ink-muted uppercase tracking-wide flex items-center gap-1.5">
+                    <Wallet className="size-4 text-accent" aria-hidden="true" />
+                    {es ? "Caja y Facturación" : "Caixa & Faturamento"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setNewSaleChoiceOpen(true)}
+                    className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-xs font-semibold text-ink hover:border-border-strong hover:bg-subtle transition-colors cursor-pointer sm:min-h-8"
+                  >
+                    <Plus size={12} aria-hidden="true" />
+                    {es ? "Nueva venta" : "Nova venda"}
+                  </button>
                 </div>
-              )}
+
+                <div className="mt-3 flex items-baseline gap-2">
+                  <span className="text-2xl sm:text-3xl font-bold text-ink tabular-nums">
+                    <SensitiveValue>
+                      <span data-motion="count" className="tabular-nums">
+                        {formatPriceFromCents(comandasTotals.totalCents, locale, currency)}
+                      </span>
+                    </SensitiveValue>
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-ink-muted tabular-nums">
+                  {es
+                    ? `${comandas.length} comanda(s) filtrada(s) en el período`
+                    : `${comandas.length} comanda(s) filtrada(s) no período`}
+                </p>
+              </div>
+
+              <div className="mt-4 grid grid-cols-2 gap-2 border-t border-border-subtle/60 pt-3">
+                <div className="rounded-xl border border-border-subtle bg-subtle/50 p-2.5">
+                  <span className="text-xs font-semibold text-ink-secondary block">
+                    {es ? "Cobrado (comandas filtradas)" : "Recebido (comandas filtradas)"}
+                  </span>
+                  <span className="text-sm font-bold text-ink tabular-nums">
+                    <SensitiveValue>
+                      {formatPriceFromCents(comandasTotals.paidCents, locale, currency)}
+                    </SensitiveValue>
+                  </span>
+                </div>
+
+                <div className="rounded-xl border border-border-subtle bg-subtle/50 p-2.5">
+                  <span className="text-xs font-semibold text-ink-secondary block">
+                    {es ? "Saldo Pendiente" : "Saldo Devedor (Fiado)"}
+                  </span>
+                  <span className="text-sm font-bold text-ink tabular-nums">
+                    <SensitiveValue>
+                      {formatPriceFromCents(comandasTotals.debtCents, locale, currency)}
+                    </SensitiveValue>
+                  </span>
+                </div>
+              </div>
             </div>
-          </div>
 
-          <div className="flex items-center justify-between border-t border-border-subtle/60 pt-2 text-xs text-ink-secondary">
-            <span className="flex items-center gap-1.5">
-              <span className="size-2 rounded-full bg-[var(--status-success)]" /> Receitas
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="size-2 rounded-full bg-[var(--status-danger)]" /> Despesas / Comissões
-            </span>
-          </div>
-        </div>
+            {/* Card 2: Mini-Gráfico Diário de Receitas x Despesas */}
+            <div className="rounded-2xl border border-blue-500/20 bg-blue-500/[0.04] p-4 shadow-xs flex flex-col justify-between dark:border-blue-500/25 dark:bg-blue-500/[0.08]">
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-ink-muted uppercase tracking-wide">
+                    {es ? "Ingresos vs Gastos Diarios" : "Receitas x Despesas Diárias"}
+                  </span>
+                  <span className="text-xs text-ink-muted">{es ? "Últimos días" : "Últimos dias"}</span>
+                </div>
 
-        {/* Card 3: Recebimentos por meio de pagamento com Gráfico Donut SVG */}
-        <div className="rounded-2xl border border-violet-500/20 bg-violet-500/[0.04] p-4 shadow-xs flex flex-col justify-between dark:border-violet-500/25 dark:bg-violet-500/[0.08]">
-          <div>
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-ink-muted uppercase tracking-wide">
-                Recebimentos por Meio
-              </span>
-              <Link
-                href="/owner/finance/payment-methods"
-                className="text-xs font-semibold text-accent hover:underline inline-flex items-center gap-1"
-              >
-                Taxas
-                <ExternalLink size={12} />
-              </Link>
-            </div>
-            <p className="mt-0.5 text-xs text-ink-muted">
-              Caixa consolidado no período (serviços + produtos)
-            </p>
-          </div>
+                {/* Mini barras do período */}
+                <div className="mt-4 flex h-24 items-end gap-1.5 overflow-x-auto pb-1">
+                  {summary?.series && summary.series.length > 0 ? (
+                    summary.series.slice(-7).map((d: FinanceDay) => {
+                      const maxVal = Math.max(
+                        ...summary.series.map((x: FinanceDay) => Math.max(x.realizedInCents, x.commissionsInCents)),
+                        1,
+                      );
+                      const revenueHeight = Math.min(100, Math.max(8, (d.realizedInCents / maxVal) * 100));
+                      const expenseHeight = Math.min(100, Math.max(6, (d.commissionsInCents / maxVal) * 100));
 
-          <div className="mt-2 flex items-center gap-4">
-            {/* Donut SVG */}
-            <div className="relative size-24 shrink-0 flex items-center justify-center">
-              <svg className="size-full -rotate-90" viewBox="0 0 100 100">
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="40"
-                  fill="transparent"
-                  stroke="currentColor"
-                  strokeWidth="12"
-                  className="text-border-subtle/40"
-                />
-                {donutData.segments.map((seg) => (
-                  <circle
-                    key={seg.method}
-                    cx="50"
-                    cy="50"
-                    r="40"
-                    fill="transparent"
-                    stroke={seg.color}
-                    strokeWidth="12"
-                    strokeDasharray={seg.strokeDasharray}
-                    strokeDashoffset={seg.strokeDashoffset}
-                    className="transition-[stroke-dasharray,stroke-dashoffset] duration-300"
-                  />
-                ))}
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
-                <span className="text-xs font-bold text-ink tabular-nums">
-                  {donutData.segments.length > 0 ? "100%" : "0%"}
+                      return (
+                        <div key={d.date} className="flex-1 min-w-[28px] flex flex-col items-center gap-1">
+                          <div className="flex h-18 w-full items-end justify-center gap-0.5">
+                            <div
+                              style={{ height: `${revenueHeight}%` }}
+                              title={`Receita em ${d.date}: ${formatPriceFromCents(d.realizedInCents, locale, currency)}`}
+                              className="w-2.5 rounded-t-sm bg-[var(--status-success)] transition-opacity hover:opacity-80"
+                            />
+                            <div
+                              style={{ height: `${expenseHeight}%` }}
+                              title={`Despesas em ${d.date}: ${formatPriceFromCents(d.commissionsInCents, locale, currency)}`}
+                              className="w-2.5 rounded-t-sm bg-[var(--status-danger)]/85 transition-opacity hover:opacity-80"
+                            />
+                          </div>
+                          <span className="text-xs tabular-nums text-ink-muted">
+                            {d.date.slice(8, 10)}
+                          </span>
+                        </div>
+                      );
+                    })
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center text-xs text-ink-muted">
+                      Sem dados diários no período.
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-border-subtle/60 pt-2 text-xs text-ink-secondary">
+                <span className="flex items-center gap-1.5">
+                  <span className="size-2 rounded-full bg-[var(--status-success)]" /> Receitas
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="size-2 rounded-full bg-[var(--status-danger)]" /> Despesas / Comissões
                 </span>
               </div>
             </div>
 
-            {/* Legendas dos métodos */}
-            <div className="flex-1 space-y-1 overflow-y-auto max-h-24 pr-1 text-xs">
-              {donutData.segments.length > 0 ? (
-                donutData.segments.map((seg) => (
-                  <div key={seg.method} className="flex items-center justify-between text-xs">
-                    <span className="flex items-center gap-1.5 truncate text-ink-secondary">
-                      <span className="size-2 rounded-full shrink-0" style={{ backgroundColor: seg.color }} />
-                      <span className="truncate">{paymentMethodLabels[seg.method] ?? seg.method}</span>
-                    </span>
-                    <span className="font-semibold text-ink shrink-0 ml-1 tabular-nums">
-                      {seg.percent}%
+            {/* Card 3: Recebimentos por meio de pagamento com Gráfico Donut SVG */}
+            <div className="rounded-2xl border border-violet-500/20 bg-violet-500/[0.04] p-4 shadow-xs flex flex-col justify-between dark:border-violet-500/25 dark:bg-violet-500/[0.08]">
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-ink-muted uppercase tracking-wide">
+                    Recebimentos por Meio
+                  </span>
+                  <Link
+                    href="/owner/finance/payment-methods"
+                    className="text-xs font-semibold text-accent hover:underline inline-flex items-center gap-1"
+                  >
+                    Taxas
+                    <ExternalLink size={12} />
+                  </Link>
+                </div>
+                <p className="mt-0.5 text-xs text-ink-muted">
+                  Caixa consolidado no período (serviços + produtos)
+                </p>
+              </div>
+
+              <div className="mt-2 flex items-center gap-4">
+                {/* Donut SVG */}
+                <div className="relative size-24 shrink-0 flex items-center justify-center">
+                  <svg className="size-full -rotate-90" viewBox="0 0 100 100">
+                    <circle
+                      cx="50"
+                      cy="50"
+                      r="40"
+                      fill="transparent"
+                      stroke="currentColor"
+                      strokeWidth="12"
+                      className="text-border-subtle/40"
+                    />
+                    {donutData.segments.map((seg) => (
+                      <circle
+                        key={seg.method}
+                        cx="50"
+                        cy="50"
+                        r="40"
+                        fill="transparent"
+                        stroke={seg.color}
+                        strokeWidth="12"
+                        strokeDasharray={seg.strokeDasharray}
+                        strokeDashoffset={seg.strokeDashoffset}
+                        className="transition-[stroke-dasharray,stroke-dashoffset] duration-300"
+                      />
+                    ))}
+                  </svg>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
+                    <span className="text-xs font-bold text-ink tabular-nums">
+                      {donutData.segments.length > 0 ? "100%" : "0%"}
                     </span>
                   </div>
-                ))
-              ) : (
-                <p className="text-center text-xs text-ink-muted py-2">
-                  Sem recebimentos no período.
-                </p>
-              )}
+                </div>
+
+                {/* Legendas dos métodos */}
+                <div className="flex-1 space-y-1 overflow-y-auto max-h-24 pr-1 text-xs">
+                  {donutData.segments.length > 0 ? (
+                    donutData.segments.map((seg) => (
+                      <div key={seg.method} className="flex items-center justify-between text-xs">
+                        <span className="flex items-center gap-1.5 truncate text-ink-secondary">
+                          <span className="size-2 rounded-full shrink-0" style={{ backgroundColor: seg.color }} />
+                          <span className="truncate">{paymentMethodLabels[seg.method] ?? seg.method}</span>
+                        </span>
+                        <span className="font-semibold text-ink shrink-0 ml-1 tabular-nums">
+                          {seg.percent}%
+                        </span>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-center text-xs text-ink-muted py-2">
+                      Sem recebimentos no período.
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="border-t border-border-subtle/60 pt-2 flex items-center justify-between text-xs">
+                <span className="text-ink-muted">{es ? "Liquidado en el período:" : "Liquidado no período (por meio):"}</span>
+                <span className="font-bold text-ink tabular-nums">
+                  <SensitiveValue>
+                    <span data-motion="count" className="tabular-nums">
+                      {formatPriceFromCents(donutData.total, locale, currency)}
+                    </span>
+                  </SensitiveValue>
+                </span>
+              </div>
             </div>
           </div>
 
-          <div className="border-t border-border-subtle/60 pt-2 flex items-center justify-between text-xs">
-            <span className="text-ink-muted">{es ? "Liquidado en el período:" : "Liquidado no período (por meio):"}</span>
-            <span className="font-bold text-ink tabular-nums">
-              <SensitiveValue>
-                {formatPriceFromCents(donutData.total, locale, currency)}
-              </SensitiveValue>
-            </span>
-          </div>
-        </div>
-      </div>
+          {/* ======================================================== */}
+          {/* BARRA DE FILTROS, BUSCA E AÇÕES DE COMANDAS */}
+          {/* ======================================================== */}
+          <div className="rounded-2xl border border-border-subtle bg-surface p-4 space-y-4 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="font-semibold text-ink-secondary">{es ? "Período:" : "Período:"}</span>
+                <input
+                  type="date"
+                  autoComplete="off"
+                  value={fromDate}
+                  onChange={(e) => setFromDate(e.target.value)}
+                  className="rounded-lg border border-border-subtle bg-canvas/40 px-2.5 py-1.5 font-mono text-xs text-ink tabular-nums"
+                />
+                <span className="text-ink-muted">{es ? "hasta" : "até"}</span>
+                <input
+                  type="date"
+                  autoComplete="off"
+                  value={toDate}
+                  onChange={(e) => setToDate(e.target.value)}
+                  className="rounded-lg border border-border-subtle bg-canvas/40 px-2.5 py-1.5 font-mono text-xs text-ink tabular-nums"
+                />
+              </div>
 
-      {/* ======================================================== */}
-      {/* BARRA DE FILTROS, BUSCA E AÇÕES DE COMANDAS */}
-      {/* ======================================================== */}
-      <div className="rounded-2xl border border-border-subtle bg-surface p-4 space-y-4 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-semibold text-ink-secondary">{es ? "Período:" : "Período:"}</span>
-            <input
-              type="date"
-              autoComplete="off"
-              value={fromDate}
-              onChange={(e) => setFromDate(e.target.value)}
-              className="rounded-lg border border-border-subtle bg-canvas/40 px-2.5 py-1.5 font-mono text-xs text-ink tabular-nums"
-            />
-            <span className="text-ink-muted">{es ? "hasta" : "até"}</span>
-            <input
-              type="date"
-              autoComplete="off"
-              value={toDate}
-              onChange={(e) => setToDate(e.target.value)}
-              className="rounded-lg border border-border-subtle bg-canvas/40 px-2.5 py-1.5 font-mono text-xs text-ink tabular-nums"
-            />
-          </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs font-semibold text-ink-secondary hover:text-ink hover:border-accent transition-colors cursor-pointer"
+                >
+                  <Download size={13} aria-hidden="true" />
+                  {es ? "Exportar CSV" : "Exportar CSV"}
+                </button>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs font-semibold text-ink-secondary hover:text-ink hover:border-accent transition-colors cursor-pointer"
-            >
-              <Download size={13} aria-hidden="true" />
-              {es ? "Exportar CSV" : "Exportar CSV"}
-            </button>
-
-            <Link
-              href="/owner/finance/orders/new"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3 py-1.5 text-xs font-bold text-accent-ink hover:bg-accent-hover transition-colors cursor-pointer"
-            >
-              <Plus size={13} aria-hidden="true" />
-              {es ? "Nueva comanda" : "Nova comanda"}
-            </Link>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle/60 pt-3">
-          <div className="flex rounded-xl border border-border-subtle bg-canvas/40 p-1 text-xs">
-            <button
-              type="button"
-              onClick={() => {
-                setFromDate(todayIso);
-                setToDate(todayIso);
-              }}
-              className="cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium text-ink-secondary hover:text-ink hover:bg-surface transition-colors"
-            >
-              {es ? "Hoy" : "Hoje"}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setFromDate(formatIsoInTimezone(new Date(Date.now() - 7 * dayInMs), timezone));
-                setToDate(todayIso);
-              }}
-              className="cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium text-ink-secondary hover:text-ink hover:bg-surface transition-colors"
-            >
-              {es ? "7 días" : "7 dias"}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                const [y, m] = todayIso.split("-").map(Number);
-                const first = new Date(Date.UTC(y, m - 1, 1));
-                const last = new Date(Date.UTC(y, m, 0));
-                setFromDate(formatIsoInTimezone(first, timezone));
-                setToDate(formatIsoInTimezone(last, timezone));
-              }}
-              className="cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium text-ink-secondary hover:text-ink hover:bg-surface transition-colors"
-            >
-              {es ? "Este mes" : "Este mês"}
-            </button>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-[1fr_220px] flex-1 max-w-xl">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-ink-muted" aria-hidden="true" />
-              <input
-                type="text"
-                autoComplete="off"
-                placeholder={
-                  es
-                    ? "Buscar comanda por cliente, teléfono o servicio..."
-                    : "Buscar comanda por cliente, telefone ou serviço..."
-                }
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="w-full rounded-xl border border-border-subtle bg-canvas/40 pl-9 pr-3 py-1.5 text-xs text-ink outline-none focus-visible:border-accent"
-              />
+                <Link
+                  href="/owner/finance/orders/new"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3 py-1.5 text-xs font-bold text-accent-ink hover:bg-accent-hover transition-colors cursor-pointer"
+                >
+                  <Plus size={13} aria-hidden="true" />
+                  {es ? "Nueva comanda" : "Nova comanda"}
+                </Link>
+              </div>
             </div>
 
-            <select
-              autoComplete="off"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as "ALL" | "OPEN_DEBT" | "CLOSED")}
-              className="cursor-pointer rounded-xl border border-border-subtle bg-canvas/40 px-3 py-1.5 text-xs text-ink outline-none focus-visible:border-accent"
-            >
-              <option value="ALL">{es ? "Todas las Comandas" : "Todas as Comandas"}</option>
-              <option value="OPEN_DEBT">{es ? "Abiertas / Con saldo pendiente" : "Em aberto / Fiado (Com débito)"}</option>
-              <option value="CLOSED">{es ? "Cerradas / Pagadas 100%" : "Fechadas / Pagas 100%"}</option>
-            </select>
-          </div>
-        </div>
-      </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle/60 pt-3">
+              <div className="flex rounded-xl border border-border-subtle bg-canvas/40 p-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFromDate(todayIso);
+                    setToDate(todayIso);
+                  }}
+                  className="cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium text-ink-secondary hover:text-ink hover:bg-surface transition-colors"
+                >
+                  {es ? "Hoy" : "Hoje"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFromDate(formatIsoInTimezone(new Date(Date.now() - 7 * dayInMs), timezone));
+                    setToDate(todayIso);
+                  }}
+                  className="cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium text-ink-secondary hover:text-ink hover:bg-surface transition-colors"
+                >
+                  {es ? "7 días" : "7 dias"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const [y, m] = todayIso.split("-").map(Number);
+                    const first = new Date(Date.UTC(y, m - 1, 1));
+                    const last = new Date(Date.UTC(y, m, 0));
+                    setFromDate(formatIsoInTimezone(first, timezone));
+                    setToDate(formatIsoInTimezone(last, timezone));
+                  }}
+                  className="cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium text-ink-secondary hover:text-ink hover:bg-surface transition-colors"
+                >
+                  {es ? "Este mes" : "Este mês"}
+                </button>
+              </div>
 
-      {/* ======================================================== */}
-      {/* TABELA DE COMANDAS */}
-      {/* ======================================================== */}
-      <div className="rounded-2xl border border-border-subtle bg-surface shadow-xs overflow-hidden">
-        {loading ? (
-          <div className="flex flex-col items-center justify-center py-20">
-            <Loader2 className="size-8 animate-spin text-accent" />
-            <p className="mt-3 text-xs text-ink-muted">Carregando comandas e recebimentos...</p>
+              <div className="grid gap-3 sm:grid-cols-[1fr_220px] flex-1 max-w-xl">
+                <div className="relative">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-ink-muted" aria-hidden="true" />
+                  <input
+                    type="text"
+                    autoComplete="off"
+                    placeholder={
+                      es
+                        ? "Buscar comanda por cliente, teléfono o servicio..."
+                        : "Buscar comanda por cliente, telefone ou serviço..."
+                    }
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    className="w-full rounded-xl border border-border-subtle bg-canvas/40 pl-9 pr-3 py-1.5 text-xs text-ink outline-none focus-visible:border-accent"
+                  />
+                </div>
+
+                <select
+                  autoComplete="off"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value as "ALL" | "OPEN_DEBT" | "CLOSED")}
+                  className="cursor-pointer rounded-xl border border-border-subtle bg-canvas/40 px-3 py-1.5 text-xs text-ink outline-none focus-visible:border-accent"
+                >
+                  <option value="ALL">{es ? "Todas las Comandas" : "Todas as Comandas"}</option>
+                  <option value="OPEN_DEBT">{es ? "Abiertas / Con saldo pendiente" : "Em aberto / Fiado (Com débito)"}</option>
+                  <option value="CLOSED">{es ? "Cerradas / Pagadas 100%" : "Fechadas / Pagas 100%"}</option>
+                </select>
+              </div>
+            </div>
           </div>
-        ) : comandas.length === 0 ? (
+
+          {/* ======================================================== */}
+          {/* Bloco 3 (180ms): TABELA DE COMANDAS COMO BLOCO ÚNICO SUAVE */}
+          {/* ======================================================== */}
+          <div data-motion-block="3" className="rounded-2xl border border-border-subtle bg-surface shadow-xs overflow-hidden">
+            {comandas.length === 0 ? (
           <div className="py-16 text-center text-xs text-ink-muted">
             Nenhuma comanda encontrada para os filtros selecionados.
           </div>
@@ -1199,7 +1236,9 @@ export function FinancePanel() {
             </div>
           </>
         )}
-      </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal de Recebimento / Comanda */}
       {(receiptId || receiptOrder) && (

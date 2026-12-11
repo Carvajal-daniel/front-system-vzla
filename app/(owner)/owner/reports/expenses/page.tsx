@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowDownRight,
@@ -20,7 +20,8 @@ import { ApiError, apiRequest } from "@/lib/api-client";
 import { formatPriceFromCents } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { useSession } from "@/components/ui/auth-guard";
-import { KpiCard } from "@/components/ui/kpi-card";
+import { KpiCard, KpiCardSkeleton } from "@/components/ui/kpi-card";
+import { usePageMotionReady } from "@/components/ui/page-motion";
 import { SensitiveValue } from "@/components/ui/sensitive-value";
 
 interface ExpenseCategoryRankingItem {
@@ -110,28 +111,45 @@ export default function ExpensesAiReportPage() {
 
   const [breakdown, setBreakdown] = useState<ExpensesBreakdownResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const requestSeqRef = useRef(0);
   const [aiData, setAiData] = useState<ExpensesAiInsightsResponse | null>(null);
   const [generatingAi, setGeneratingAi] = useState(false);
 
   const loadBreakdown = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     try {
       const res = await apiRequest<ExpensesBreakdownResponse>("/analytics/expenses-breakdown", {
         query: { from: fromDate, to: toDate },
       });
+      if (seq !== requestSeqRef.current) return;
       setBreakdown(res);
     } catch (err) {
-      toast.error(
-        err instanceof ApiError ? err.message : "Não foi possível carregar o relatório de saídas.",
-      );
+      if (seq === requestSeqRef.current) {
+        toast.error(
+          err instanceof ApiError ? err.message : "Não foi possível carregar o relatório de saídas.",
+        );
+      }
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) {
+        setHasLoadedOnce(true);
+        setLoading(false);
+      }
     }
   }, [fromDate, toDate]);
 
   useEffect(() => {
-    void loadBreakdown();
+    const timer = window.setTimeout(() => {
+      void loadBreakdown();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [loadBreakdown]);
+
+  const isInitialLoading = !hasLoadedOnce;
+  const isRefreshing = loading && hasLoadedOnce;
+
+  usePageMotionReady(!isInitialLoading);
 
   const handleGenerateAiInsights = async () => {
     if (generatingAi) return;
@@ -249,109 +267,113 @@ export default function ExpensesAiReportPage() {
 
       <p className="text-xs text-ink-muted">Período: {periodLabel}</p>
 
-      {/* Cards de resumo de saídas */}
-      <section className="grid grid-cols-1 gap-3 md:grid-cols-3" aria-label="Resumo de saídas">
-        <KpiCard
-          variant="danger"
-          label="Total de saídas no período"
-          icon={<Wallet className="size-4" aria-hidden="true" />}
-          value={
-            loading ? (
-              "—"
-            ) : (
-              <SensitiveValue>
-                {formatPriceFromCents(breakdown?.totalExpensesCents ?? 0, locale, currency)}
-              </SensitiveValue>
-            )
-          }
-          subtitle={
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span
-                className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 font-semibold tabular-nums ${
-                  changePercent > 0
-                    ? "bg-[var(--status-danger-bg)] text-[var(--status-danger-ink)]"
-                    : changePercent < 0
-                      ? "bg-[var(--status-success-bg)] text-[var(--status-success-ink)]"
-                      : "bg-subtle text-ink-muted"
-                }`}
-              >
-                {changePercent > 0 ? (
-                  <ArrowUpRight size={12} />
-                ) : changePercent < 0 ? (
-                  <ArrowDownRight size={12} />
-                ) : null}
-                {changePercent > 0
-                  ? `+${changePercent.toFixed(1)}%`
-                  : `${changePercent.toFixed(1)}%`}
-              </span>
-              <span className="text-ink-muted">frente ao período anterior</span>
-            </div>
-          }
-        />
-
-        <KpiCard
-          variant="warning"
-          valueTone="danger"
-          className="md:col-span-2"
-          label="Maior gasto individual do período"
-          icon={<Flame className="size-4" aria-hidden="true" />}
-          badge={
-            breakdown?.largestExpense ? (
-              <span className="rounded-full border border-border-subtle bg-subtle px-2.5 py-0.5 text-[11px] font-medium text-ink-secondary">
-                {breakdown.largestExpense.categoryLabel}
-              </span>
-            ) : undefined
-          }
-          value={
-            loading ? (
-              "—"
-            ) : breakdown?.largestExpense ? (
-              <SensitiveValue>
-                {formatPriceFromCents(breakdown.largestExpense.amountCents, locale, currency)}
-              </SensitiveValue>
-            ) : (
-              <span className="text-sm font-medium text-ink-muted">
-                Nenhuma despesa registrada neste período.
-              </span>
-            )
-          }
-          subtitle={
-            loading
-              ? "Carregando..."
-              : breakdown?.largestExpense
-                ? `${breakdown.largestExpense.description} · Data: ${formatShortDate(breakdown.largestExpense.date, locale)}`
-                : undefined
-          }
-        />
-      </section>
-
-      {/* Ranking de categorias + Sugestões da IA Financeira */}
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-        <section className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
-          <div className="mb-4 flex items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-bold text-ink">Ranking de categorias com maior saída</h3>
-              <p className="mt-0.5 text-xs text-ink-muted">
-                Participação percentual e variação frente ao período anterior
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => void loadBreakdown()}
-              disabled={loading}
-              className="grid size-8 place-items-center rounded-lg border border-border-subtle text-ink-secondary hover:bg-subtle"
-              title="Atualizar dados"
-            >
-              <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
-            </button>
+      {isInitialLoading ? (
+        <div className="space-y-5" aria-busy="true" aria-label="Carregando relatório de saídas">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            <KpiCardSkeleton />
+            <KpiCardSkeleton className="md:col-span-2" />
           </div>
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+            <div className="h-72 animate-pulse rounded-2xl border border-border-subtle bg-surface" />
+            <div className="h-72 animate-pulse rounded-2xl border border-border-subtle bg-surface" />
+          </div>
+        </div>
+      ) : (
+        <div className={`space-y-5 transition-opacity duration-[250ms] ${isRefreshing ? "opacity-60" : "opacity-100"}`} aria-busy={isRefreshing}>
+          {/* Bloco 1 (0ms): Cards de resumo de saídas */}
+          <section data-motion-block="1" className="grid grid-cols-1 gap-3 md:grid-cols-3" aria-label="Resumo de saídas">
+            <KpiCard
+              variant="danger"
+              label="Total de saídas no período"
+              icon={<Wallet className="size-4" aria-hidden="true" />}
+              value={
+                <SensitiveValue>
+                  <span data-motion="count" className="tabular-nums">
+                    {formatPriceFromCents(breakdown?.totalExpensesCents ?? 0, locale, currency)}
+                  </span>
+                </SensitiveValue>
+              }
+              subtitle={
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span
+                    className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 font-semibold tabular-nums ${
+                      changePercent > 0
+                        ? "bg-[var(--status-danger-bg)] text-[var(--status-danger-ink)]"
+                        : changePercent < 0
+                          ? "bg-[var(--status-success-bg)] text-[var(--status-success-ink)]"
+                          : "bg-subtle text-ink-muted"
+                    }`}
+                  >
+                    {changePercent > 0 ? (
+                      <ArrowUpRight size={12} />
+                    ) : changePercent < 0 ? (
+                      <ArrowDownRight size={12} />
+                    ) : null}
+                    {changePercent > 0
+                      ? `+${changePercent.toFixed(1)}%`
+                      : `${changePercent.toFixed(1)}%`}
+                  </span>
+                  <span className="text-ink-muted">frente ao período anterior</span>
+                </div>
+              }
+            />
 
-          {loading ? (
-            <p className="py-8 text-center text-xs text-ink-muted">
-              <Loader2 className="mr-2 inline size-4 animate-spin" />
-              Carregando categorias...
-            </p>
-          ) : !breakdown || breakdown.byCategory.length === 0 ? (
+            <KpiCard
+              variant="warning"
+              valueTone="danger"
+              className="md:col-span-2"
+              label="Maior gasto individual do período"
+              icon={<Flame className="size-4" aria-hidden="true" />}
+              badge={
+                breakdown?.largestExpense ? (
+                  <span className="rounded-full border border-border-subtle bg-subtle px-2.5 py-0.5 text-[11px] font-medium text-ink-secondary">
+                    {breakdown.largestExpense.categoryLabel}
+                  </span>
+                ) : undefined
+              }
+              value={
+                breakdown?.largestExpense ? (
+                  <SensitiveValue>
+                    <span data-motion="count" className="tabular-nums">
+                      {formatPriceFromCents(breakdown.largestExpense.amountCents, locale, currency)}
+                    </span>
+                  </SensitiveValue>
+                ) : (
+                  <span className="text-sm font-medium text-ink-muted">
+                    Nenhuma despesa registrada neste período.
+                  </span>
+                )
+              }
+              subtitle={
+                breakdown?.largestExpense
+                  ? `${breakdown.largestExpense.description} · Data: ${formatShortDate(breakdown.largestExpense.date, locale)}`
+                  : undefined
+              }
+            />
+          </section>
+
+          {/* Bloco 2 & 3: Ranking de categorias + Sugestões da IA Financeira */}
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+            <section data-motion-block="2" className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-ink">Ranking de categorias com maior saída</h3>
+                  <p className="mt-0.5 text-xs text-ink-muted">
+                    Participação percentual e variação frente ao período anterior
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void loadBreakdown()}
+                  disabled={loading}
+                  className="grid size-8 place-items-center rounded-lg border border-border-subtle text-ink-secondary hover:bg-subtle"
+                  title="Atualizar dados"
+                >
+                  <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+                </button>
+              </div>
+
+              {!breakdown || breakdown.byCategory.length === 0 ? (
             <p className="py-8 text-center text-xs text-ink-muted">
               Sem saídas registradas para o período selecionado.
             </p>
@@ -408,8 +430,8 @@ export default function ExpensesAiReportPage() {
           )}
         </section>
 
-        {/* Card Sugestões da IA Financeira */}
-        <section className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
+        {/* Bloco 3 (180ms): Card Sugestões da IA Financeira */}
+        <section data-motion-block="3" className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
@@ -475,7 +497,9 @@ export default function ExpensesAiReportPage() {
             </div>
           )}
         </section>
-      </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

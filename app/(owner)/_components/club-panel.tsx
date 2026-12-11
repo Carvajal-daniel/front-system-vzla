@@ -26,6 +26,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { KpiCard, KpiCardSkeleton } from "@/components/ui/kpi-card";
+import { usePageMotionReady } from "@/components/ui/page-motion";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiRequest } from "@/lib/api-client";
 import { formatPriceFromCents } from "@/lib/format";
@@ -373,7 +374,10 @@ export function ClubPanel() {
   }
 
   const kpisLoading = (!plans && !plansError) || (!allSubscriptions && !subscriptionsError);
+  const isInitialLoading = kpisLoading;
   const hasActivePlanFilters = searchQuery.trim().length > 0 || planStatusFilter !== "all";
+
+  usePageMotionReady(!isInitialLoading);
 
   return (
     <div className="@container mx-auto w-full max-w-[1400px] space-y-6 lg:w-[90%] xl:w-[86%]">
@@ -424,81 +428,108 @@ export function ClubPanel() {
         </div>
       </header>
 
-      {/* 2. Indicadores de gestão (4 KPIs compactos com dados 100% reais) */}
-      {kpisLoading ? (
-        <KpiSkeletonGrid />
+      {/* 2. Indicadores + Abas + Conteúdo sincronizados (skeleton completo até 100% dos dados reais) */}
+      {isInitialLoading ? (
+        <div className="space-y-6" aria-busy="true" aria-label={text("Clube de Assinaturas")}>
+          <KpiSkeletonGrid />
+          <div className="h-12 animate-pulse rounded-xl border border-border-subtle bg-surface" />
+          <PlansSkeletonGrid />
+        </div>
       ) : (
-        <section
-          aria-label={text("Clube de Assinaturas")}
-          className="grid grid-cols-1 gap-3 @sm:grid-cols-2 @4xl:grid-cols-4"
-        >
-          {/* KPI 1: Planos ativos */}
-          <KpiCard
-            variant="accent"
-            label={text("Planos ativos")}
-            icon={<Crown className="size-4" aria-hidden="true" />}
-            value={plansError ? "—" : kpis.activePlans}
-            subtitle={
-              plansError
-                ? text("Não foi possível carregar estes dados.")
-                : kpis.inactivePlans > 0
-                  ? `${kpis.inactivePlans} ${kpis.inactivePlans === 1 ? text("inativo") : text("inativos")} · ${kpis.totalPlans} ${text("no total")}`
-                  : `${kpis.totalPlans} ${kpis.totalPlans === 1 ? text("plano") : text("planos")} ${text("no total")}`
-            }
-          />
+        <div className="space-y-6">
+          <section
+            data-motion-block="1"
+            aria-label={text("Clube de Assinaturas")}
+            className="grid grid-cols-1 gap-3 @sm:grid-cols-2 @4xl:grid-cols-4"
+          >
+            {/* KPI 1: Planos ativos */}
+            <KpiCard
+              variant="accent"
+              label={text("Planos ativos")}
+              icon={<Crown className="size-4" aria-hidden="true" />}
+              value={
+                plansError ? (
+                  "—"
+                ) : (
+                  <span data-motion="count" className="tabular-nums">{kpis.activePlans}</span>
+                )
+              }
+              subtitle={
+                plansError
+                  ? text("Não foi possível carregar estes dados.")
+                  : kpis.inactivePlans > 0
+                    ? `${kpis.inactivePlans} ${kpis.inactivePlans === 1 ? text("inativo") : text("inativos")} · ${kpis.totalPlans} ${text("no total")}`
+                    : `${kpis.totalPlans} ${kpis.totalPlans === 1 ? text("plano") : text("planos")} ${text("no total")}`
+              }
+            />
 
-          {/* KPI 2: Assinantes ativos */}
-          <KpiCard
-            variant="success"
-            label={text("Assinantes ativos")}
-            icon={<Users className="size-4" aria-hidden="true" />}
-            value={subscriptionsError ? "—" : kpis.activeSubscribers}
-            subtitle={
-              subscriptionsError
-                ? text("Não foi possível carregar estes dados.")
-                : `${kpis.totalSubscribers} ${text("assinaturas")} ${text("no total")}`
-            }
-          />
+            {/* KPI 2: Assinantes ativos */}
+            <KpiCard
+              variant="success"
+              label={text("Assinantes ativos")}
+              icon={<Users className="size-4" aria-hidden="true" />}
+              value={
+                subscriptionsError ? (
+                  "—"
+                ) : (
+                  <span data-motion="count" className="tabular-nums">{kpis.activeSubscribers}</span>
+                )
+              }
+              subtitle={
+                subscriptionsError
+                  ? text("Não foi possível carregar estes dados.")
+                  : `${kpis.totalSubscribers} ${text("assinaturas")} ${text("no total")}`
+              }
+            />
 
-          {/* KPI 3: Receita recorrente mensal (MRR) */}
-          <KpiCard
-            variant="accent"
-            label={text("Receita recorrente (MRR)")}
-            icon={<Wallet className="size-4" aria-hidden="true" />}
-            value={
-              subscriptionsError
-                ? "—"
-                : formatPriceFromCents(kpis.mrrCents, locale, currency)
-            }
-            subtitle={
-              subscriptionsError
-                ? text("Não foi possível carregar estes dados.")
-                : kpis.activeSubscribers > 0
-                  ? `${text("Ticket médio")} · ${formatPriceFromCents(kpis.avgTicketCents, locale, currency)}`
-                  : text("Sem receita ativa")
-            }
-          />
+            {/* KPI 3: Receita recorrente mensal (MRR) */}
+            <KpiCard
+              variant="accent"
+              label={text("Receita recorrente (MRR)")}
+              icon={<Wallet className="size-4" aria-hidden="true" />}
+              value={
+                subscriptionsError ? (
+                  "—"
+                ) : (
+                  <span data-motion="count" className="tabular-nums">
+                    {formatPriceFromCents(kpis.mrrCents, locale, currency)}
+                  </span>
+                )
+              }
+              subtitle={
+                subscriptionsError
+                  ? text("Não foi possível carregar estes dados.")
+                  : kpis.activeSubscribers > 0
+                    ? `${text("Ticket médio")} · ${formatPriceFromCents(kpis.avgTicketCents, locale, currency)}`
+                    : text("Sem receita ativa")
+              }
+            />
 
-          {/* KPI 4: Pagamentos pendentes */}
-          <KpiCard
-            variant={kpis.pendingTotalCount > 0 ? "warning" : "neutral"}
-            valueTone={kpis.pendingTotalCount > 0 ? "warning" : "default"}
-            label={text("Pagamentos pendentes")}
-            icon={<AlertCircle className="size-4" aria-hidden="true" />}
-            value={subscriptionsError ? "—" : kpis.pendingTotalCount}
-            subtitle={
-              subscriptionsError
-                ? text("Não foi possível carregar estes dados.")
-                : kpis.pendingTotalCount > 0
-                  ? `${formatPriceFromCents(kpis.pendingAmountCents, locale, currency)} · ${kpis.pendingPaymentCount} ${text("aguardando")}, ${kpis.pastDueCount} ${text("em atraso")}`
-                  : text("Tudo em dia")
-            }
-          />
-        </section>
-      )}
+            {/* KPI 4: Pagamentos pendentes */}
+            <KpiCard
+              variant={kpis.pendingTotalCount > 0 ? "warning" : "neutral"}
+              valueTone={kpis.pendingTotalCount > 0 ? "warning" : "default"}
+              label={text("Pagamentos pendentes")}
+              icon={<AlertCircle className="size-4" aria-hidden="true" />}
+              value={
+                subscriptionsError ? (
+                  "—"
+                ) : (
+                  <span data-motion="count" className="tabular-nums">{kpis.pendingTotalCount}</span>
+                )
+              }
+              subtitle={
+                subscriptionsError
+                  ? text("Não foi possível carregar estes dados.")
+                  : kpis.pendingTotalCount > 0
+                    ? `${formatPriceFromCents(kpis.pendingAmountCents, locale, currency)} · ${kpis.pendingPaymentCount} ${text("aguardando")}, ${kpis.pastDueCount} ${text("em atraso")}`
+                    : text("Tudo em dia")
+              }
+            />
+          </section>
 
-      {/* 3. Navegação por abas com indicador inferior na cor de acento + busca/filtros */}
-      <div className="space-y-4">
+          {/* Bloco 2 (90ms): Navegação por abas com indicador inferior na cor de acento + busca/filtros */}
+          <div data-motion-block="2" className="space-y-4">
         <div
           className="flex items-center gap-6 border-b border-border-subtle"
           role="tablist"
@@ -660,7 +691,8 @@ export function ClubPanel() {
         )}
       </div>
 
-      {/* 4. Conteúdo da aba ativa */}
+      {/* Bloco 3 (180ms): Conteúdo da aba ativa */}
+      <div data-motion-block="3">
       {view === "plans" ? (
         <section className="space-y-4">
           {statusError && (
@@ -787,6 +819,9 @@ export function ClubPanel() {
             onRetrySubscribers={retrySubscribers}
           />
         </section>
+      )}
+          </div>
+        </div>
       )}
 
       {/* Drawer lateral com detalhes completos do assinante selecionado */}

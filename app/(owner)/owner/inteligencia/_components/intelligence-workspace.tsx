@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -18,7 +18,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { KpiCard } from "@/components/ui/kpi-card";
+import { KpiCard, KpiCardSkeleton } from "@/components/ui/kpi-card";
+import { usePageMotionReady } from "@/components/ui/page-motion";
 import { StatusDot } from "@/components/ui/status-badge";
 import { ApiError } from "@/lib/api-client";
 import {
@@ -149,6 +150,8 @@ export function IntelligencePage({ section = "overview" }: { section?: Intellige
     ProactiveInsightItem[]
   >([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const requestSeqRef = useRef(0);
   const [refreshing, setRefreshing] = useState(false);
 
   const [leadFilter, setLeadFilter] = useState<LeadTemperatureFilter>("ALL");
@@ -156,6 +159,7 @@ export function IntelligencePage({ section = "overview" }: { section?: Intellige
 
   const loadData = useCallback(
     async (silent = false) => {
+      const seq = ++requestSeqRef.current;
       if (!silent) setLoading(true);
       else setRefreshing(true);
       try {
@@ -166,18 +170,24 @@ export function IntelligencePage({ section = "overview" }: { section?: Intellige
             .catch(() => ({ insights: [], pendingCount: 0 })),
           marketingAttributionApi.getAttribution(days).catch(() => null),
         ]);
+        if (seq !== requestSeqRef.current) return;
         setSummary(summaryRes);
         setExecutedInsights(executedRes.insights);
         setMarketingData(marketingRes);
       } catch (error) {
-        toast.error(
-          error instanceof ApiError
-            ? error.message
-            : "Não foi possível carregar os dados do atendimento.",
-        );
+        if (seq === requestSeqRef.current) {
+          toast.error(
+            error instanceof ApiError
+              ? error.message
+              : "Não foi possível carregar os dados do atendimento.",
+          );
+        }
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (seq === requestSeqRef.current) {
+          setHasLoadedOnce(true);
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
     [days],
@@ -187,6 +197,11 @@ export function IntelligencePage({ section = "overview" }: { section?: Intellige
     const timer = window.setTimeout(() => void loadData(false), 0);
     return () => window.clearTimeout(timer);
   }, [loadData]);
+
+  const isInitialLoading = !hasLoadedOnce;
+  const isRefreshing = (loading || refreshing) && hasLoadedOnce;
+
+  usePageMotionReady(!isInitialLoading);
 
   // Leads com alta chance de fechar: apenas quentes e mornos, ordenados por temperatura e score
   const highChanceLeads = useMemo(() => {
@@ -434,19 +449,31 @@ export function IntelligencePage({ section = "overview" }: { section?: Intellige
         </div>
       </header>
 
+      {isInitialLoading ? (
+        <div className="space-y-6" aria-busy="true" aria-label="Carregando indicadores de inteligência">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {[1, 2, 3, 4].map((idx) => (
+              <KpiCardSkeleton key={idx} />
+            ))}
+          </div>
+          <div className="h-36 animate-pulse rounded-2xl border border-border-subtle bg-surface" />
+          <div className="h-64 animate-pulse rounded-2xl border border-border-subtle bg-surface" />
+        </div>
+      ) : (
+      <div className={`space-y-6 lg:space-y-8 transition-opacity duration-[250ms] ${isRefreshing ? "opacity-60" : "opacity-100"}`} aria-busy={isRefreshing}>
       {section === "overview" && <>
-      {/* KPIs do atendimento automático */}
-      <section data-motion="stagger" aria-label="Indicadores de inteligência" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {/* Bloco 1 (0ms): KPIs do atendimento automático */}
+      <section data-motion-block="1" aria-label="Indicadores de inteligência" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           variant="success"
           label="Receita do atendimento automático"
           icon={<CheckCircle2 className="size-4" aria-hidden="true" />}
           value={
-            loading
-              ? "—"
-              : marketingData
+            <span data-motion="count" className="tabular-nums">
+              {marketingData
                 ? formatBrl(marketingData.aiRevenueInCents)
-                : "R$ 0,00"
+                : "R$ 0,00"}
+            </span>
           }
           subtitle={`Comandas pagas via WhatsApp e Portal (${days} dias)`}
         />
@@ -456,9 +483,13 @@ export function IntelligencePage({ section = "overview" }: { section?: Intellige
           label="Agendamentos automáticos"
           icon={<CalendarCheck2 className="size-4" aria-hidden="true" />}
           value={
-            loading
-              ? "—"
-              : marketingData?.automaticAppointmentsCount ?? "—"
+            marketingData?.automaticAppointmentsCount !== undefined ? (
+              <span data-motion="count" className="tabular-nums">
+                {marketingData.automaticAppointmentsCount}
+              </span>
+            ) : (
+              "—"
+            )
           }
           subtitle={
             kpis
@@ -471,7 +502,13 @@ export function IntelligencePage({ section = "overview" }: { section?: Intellige
           variant="accent"
           label="Taxa de conversão"
           icon={<TrendingUp className="size-4" aria-hidden="true" />}
-          value={loading ? "—" : kpis ? `${kpis.conversionRate}%` : "—"}
+          value={
+            kpis ? (
+              <span data-motion="count" className="tabular-nums">{kpis.conversionRate}%</span>
+            ) : (
+              "—"
+            )
+          }
           subtitle={
             kpis
               ? `${kpis.convertedAppointments} de ${kpis.totalConversations} conversas`
@@ -484,15 +521,15 @@ export function IntelligencePage({ section = "overview" }: { section?: Intellige
           label="Tempo economizado"
           icon={<Clock className="size-4" aria-hidden="true" />}
           value={
-            loading
-              ? "—"
-              : formatMinutesSaved(marketingData?.estimatedMinutesSavedByAi ?? 0)
+            <span data-motion="count" className="tabular-nums">
+              {formatMinutesSaved(marketingData?.estimatedMinutesSavedByAi ?? 0)}
+            </span>
           }
           subtitle="Estimativa: 4 min por conversa + 6 min por agendamento automático"
         />
       </section>
 
-      <section className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
+      <section data-motion-block="2" className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
         <h2 className="text-base font-semibold text-ink">Fazer agora</h2>
         <ul className="mt-3 divide-y divide-border-subtle">
           {stalledConversations.length > 0 && <li className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0"><span className="text-sm text-ink">{stalledConversations.length} conversas paradas há mais de 24h</span><Link href={`/owner/whatsapp?conversationId=${encodeURIComponent(stalledConversations[0].conversationId)}`} className="text-xs font-semibold text-accent hover:underline">Retomar</Link></li>}
@@ -501,7 +538,9 @@ export function IntelligencePage({ section = "overview" }: { section?: Intellige
           {stalledConversations.length === 0 && (summary?.kpis.warmLeadsCount ?? 0) === 0 && !marketingData?.peakDigitalHours.some((slot) => slot.count === 0) && <li className="py-2 text-xs text-ink-muted">Nenhuma ação prioritária neste período.</li>}
         </ul>
       </section>
-      <MarketingAttributionPanel data={marketingData} view="overview" companySlug={settings.slug} companyId={session.company.id} />
+      <div data-motion-block="3">
+        <MarketingAttributionPanel data={marketingData} view="overview" companySlug={settings.slug} companyId={session.company.id} />
+      </div>
       </>}
 
       {section === "leads" && <>
@@ -548,12 +587,7 @@ export function IntelligencePage({ section = "overview" }: { section?: Intellige
           </div>
         </div>
 
-        {loading ? (
-          <div className="flex items-center justify-center gap-2 py-10 text-xs text-ink-muted">
-            <Loader2 className="size-4 animate-spin text-accent" aria-hidden="true" />
-            <span>Carregando leads prioritários…</span>
-          </div>
-        ) : highChanceLeads.length === 0 ? (
+        {highChanceLeads.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border-subtle bg-canvas/40 px-4 py-8 text-center">
             <p className="text-sm font-semibold text-ink">
               Nenhum lead quente ou morno neste filtro
@@ -563,7 +597,7 @@ export function IntelligencePage({ section = "overview" }: { section?: Intellige
             </p>
           </div>
         ) : (
-          <div data-motion="list" className="space-y-3">
+          <div data-motion-block="3" className="space-y-3">
             {highChanceLeads.slice(0, 10).map(renderLeadRow)}
           </div>
         )}
@@ -795,7 +829,9 @@ export function IntelligencePage({ section = "overview" }: { section?: Intellige
         </section>
       </>}
 
-      {section === "marketing" && <MarketingAttributionPanel data={marketingData} view="marketing" companySlug={settings.slug} companyId={session.company.id} />}
+      {section === "marketing" && <div data-motion-block="3"><MarketingAttributionPanel data={marketingData} view="marketing" companySlug={settings.slug} companyId={session.company.id} /></div>}
+      </div>
+      )}
     </div>
   );
 }
@@ -812,5 +848,5 @@ function IntelligenceKpi({
   tone?: "violet" | "emerald" | "amber";
 }) {
   const variant = tone === "emerald" ? "success" : tone === "amber" ? "warning" : "accent";
-  return <KpiCard variant={variant} label={label} value={value} icon={icon} />;
+  return <KpiCard variant={variant} label={label} value={<span data-motion="count" className="tabular-nums">{value}</span>} icon={icon} />;
 }

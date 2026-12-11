@@ -23,7 +23,9 @@ import { useSidebarCollapsed } from "@/lib/use-sidebar-collapsed";
 import { useSession } from "@/components/ui/auth-guard";
 import { CompanyAvatar } from "@/components/ui/company-avatar";
 import { LocaleSwitcher } from "@/components/ui/locale-switcher";
+import { NavPendingIndicator, useNavigationProgress } from "@/components/ui/navigation-progress";
 import { NotificationsBell } from "@/components/ui/notifications-bell";
+import { RouteLoadingSkeleton } from "@/components/ui/route-loading-skeleton";
 import { ThemeCustomizer } from "@/components/ui/theme-customizer";
 
 function getInitials(name: string): string {
@@ -35,6 +37,7 @@ function getInitials(name: string): string {
 
 export function CollaboratorShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const { isPending, isPendingHref } = useNavigationProgress();
   const reducedMotion = useReducedMotion();
   const { t } = useLocale();
   const { mode, palette } = useTheme();
@@ -116,6 +119,7 @@ export function CollaboratorShell({ children }: { children: ReactNode }) {
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.href);
+            const pending = isPendingHref(item.href);
             return (
               <Link
                 key={item.href}
@@ -127,7 +131,9 @@ export function CollaboratorShell({ children }: { children: ReactNode }) {
                   collapsed ? "mx-auto size-9 justify-center px-0" : "gap-2.5 px-2.5 py-1.5",
                   active
                     ? "sidebar-item-active text-ink font-medium"
-                    : "text-ink-secondary hover:bg-subtle/60 hover:text-ink",
+                    : pending
+                      ? "bg-accent-soft/60 text-ink"
+                      : "text-ink-secondary hover:bg-subtle/60 hover:text-ink",
                 ].join(" ")}
               >
                 {active && !collapsed && (
@@ -139,13 +145,14 @@ export function CollaboratorShell({ children }: { children: ReactNode }) {
                 )}
                 <Icon
                   className={`size-4 shrink-0 transition-colors ${
-                    active
+                    active || pending
                       ? "text-[var(--accent-text,var(--accent-primary))]"
                       : "text-ink-muted group-hover:text-ink-secondary"
                   }`}
                   aria-hidden="true"
                 />
-                {!collapsed && <span className="truncate">{item.label}</span>}
+                {!collapsed && <span className="min-w-0 flex-1 truncate">{item.label}</span>}
+                <NavPendingIndicator pending={pending} compact={collapsed} />
 
                 {/* Tooltip flutuante elegante no modo compacto */}
                 {collapsed && (
@@ -303,7 +310,7 @@ export function CollaboratorShell({ children }: { children: ReactNode }) {
         </header>
 
         <main className="w-full flex-1 px-3.5 py-5 pb-[calc(5rem+env(safe-area-inset-bottom))] sm:px-5 lg:px-6 lg:py-6 lg:pb-10">
-          {children}
+          {isPending ? <RouteLoadingSkeleton variant="collaborator" /> : children}
         </main>
       </div>
 
@@ -316,6 +323,7 @@ export function CollaboratorShell({ children }: { children: ReactNode }) {
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.href);
+            const pending = isPendingHref(item.href);
             return (
               <Link
                 key={item.href}
@@ -323,7 +331,7 @@ export function CollaboratorShell({ children }: { children: ReactNode }) {
                 aria-current={active ? "page" : undefined}
                 className={[
                   "relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-1 py-1.5 text-xs font-medium transition-colors",
-                  active ? "text-accent font-semibold" : "text-ink-muted hover:text-ink",
+                  active || pending ? "text-accent font-semibold" : "text-ink-muted hover:text-ink",
                 ].join(" ")}
               >
                 {active && (
@@ -334,6 +342,7 @@ export function CollaboratorShell({ children }: { children: ReactNode }) {
                 )}
                 <Icon className="size-4.5 shrink-0" aria-hidden="true" />
                 <span className="w-full truncate text-center leading-tight">{item.label}</span>
+                <NavPendingIndicator pending={pending} compact />
               </Link>
             );
           })}

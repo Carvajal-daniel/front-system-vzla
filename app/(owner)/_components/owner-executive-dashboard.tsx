@@ -17,6 +17,7 @@ import Link from "next/link";
 import { apiRequest } from "@/lib/api-client";
 import { useSession } from "@/components/ui/auth-guard";
 import { KpiCard, KpiCardSkeleton } from "@/components/ui/kpi-card";
+import { usePageMotionReady } from "@/components/ui/page-motion";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { getTodayIsoDateInTimezone } from "@/lib/format";
 import { usePrivacy } from "@/lib/privacy-context";
@@ -123,7 +124,10 @@ export default function OwnerExecutiveDashboard() {
   const dateLabel = (value: string) => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" })
     .format(new Date(`${value}T12:00:00Z`));
 
-  if (loading && !data) return <Skeleton />;
+  const isInitialLoading = loading && !data;
+  usePageMotionReady(!isInitialLoading && Boolean(data));
+
+  if (isInitialLoading) return <Skeleton />;
   if (error && !data) return (
     <section className="flex flex-col items-center py-16 text-center" role="alert">
       <ChartNoAxesCombined className="mb-3 size-8 text-ink-muted" aria-hidden="true" />
@@ -176,7 +180,7 @@ export default function OwnerExecutiveDashboard() {
   ];
 
   return (
-    <div className={`space-y-6 transition-opacity duration-200 ${loading ? "opacity-70" : "opacity-100"}`} aria-busy={loading}>
+    <div className={`space-y-6 transition-opacity duration-[250ms] ${loading ? "opacity-70" : "opacity-100"}`} aria-busy={loading}>
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-ink">Dashboard Executivo</h1>
@@ -192,7 +196,7 @@ export default function OwnerExecutiveDashboard() {
         </div>
       </header>
 
-      <section data-motion="stagger" aria-label="Indicadores principais" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <section data-motion-block="1" aria-label="Indicadores principais" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {summaries.map((item) => (
           <KpiCard
             key={item.label}
@@ -216,7 +220,7 @@ export default function OwnerExecutiveDashboard() {
       </section>
 
       <div className="grid gap-5 xl:grid-cols-[1.6fr_1fr]">
-        <section className="min-w-0 rounded-lg bg-surface p-4 sm:p-5" aria-labelledby="revenue-chart-title">
+        <section data-motion-block="2" className="min-w-0 rounded-lg bg-surface p-4 sm:p-5" aria-labelledby="revenue-chart-title">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 id="revenue-chart-title" className="text-base font-semibold text-ink">Receita diária</h2>
@@ -262,7 +266,7 @@ export default function OwnerExecutiveDashboard() {
           )}
         </section>
 
-        <section className="min-w-0 rounded-lg bg-surface p-4 sm:p-5" aria-labelledby="team-ranking-title">
+        <section data-motion-block="3" className="min-w-0 rounded-lg bg-surface p-4 sm:p-5" aria-labelledby="team-ranking-title">
           <div className="flex items-center justify-between">
             <div>
               <h2 id="team-ranking-title" className="text-base font-semibold text-ink">Equipe</h2>
@@ -282,7 +286,7 @@ export default function OwnerExecutiveDashboard() {
                   <th className="pb-2 font-medium">Profissional</th><th className="pb-2 text-right font-medium">Faturamento</th>
                   <th className="pb-2 text-right font-medium">Atend.</th><th className="pb-2 text-right font-medium">Comissão</th>
                 </tr></thead>
-                <tbody data-motion="list">{team.map((person, index) => {
+                <tbody>{team.map((person, index) => {
                   const share = Math.max(0.04, Math.min(1, person.revenueInCents / teamMaxRevenue));
                   return (
                     <tr key={person.id} className="border-t border-border-subtle">

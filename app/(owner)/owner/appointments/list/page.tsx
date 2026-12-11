@@ -12,6 +12,7 @@ import { apiRequest } from "@/lib/api-client";
 import { formatDateTimeInTimezone, formatPrice, formatTimeInTimezone } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { AgendaStatusBadge } from "@/components/ui/agenda-status";
+import { sanitizeCustomerNotes } from "@/lib/sanitize-customer-notes";
 import { useSession } from "@/components/ui/auth-guard";
 import type { Appointment, AppointmentStatus } from "@/lib/types/appointment";
 import type { Collaborator } from "@/lib/types/team";
@@ -150,7 +151,7 @@ export default function AppointmentsListPage() {
         app.serviceDurationMinutesSnapshot,
         priceStr,
         `"${statusLabel}"`,
-        `"${(app.notes ?? "").replace(/"/g, '""')}"`,
+        `"${(sanitizeCustomerNotes(app.notes) ?? "").replace(/"/g, '""')}"`,
       ].join(",");
     });
 

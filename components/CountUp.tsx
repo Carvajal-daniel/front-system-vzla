@@ -87,7 +87,7 @@ const makeSpring = (overshoot: number) => {
 
 const EASINGS: Record<Easing, (t: number) => number> = {
   linear: t => t,
-  easeOut: cubicBezier(0.33, 1, 0.68, 1),
+  easeOut: cubicBezier(0.22, 1, 0.36, 1),
   expo: t => (t >= 1 ? 1 : (1 - Math.pow(2, -10 * t)) / (1 - Math.pow(2, -10))),
   spring: makeSpring(0.06)
 };
@@ -182,7 +182,7 @@ export default function CountUp({
   from = 0,
   direction = 'up',
   delay = 0,
-  duration = 2,
+  duration = 0.9,
   className = '',
   style,
   startWhen = true,
@@ -207,6 +207,7 @@ export default function CountUp({
   const endValue = direction === 'down' ? from : to;
   const valueRef = useRef(startValue);
   const startedRef = useRef(false);
+  const initialCompletedRef = useRef(false);
   const runningRef = useRef(false);
   const [play, setPlay] = useState<Play | null>(null);
   const isInView = useInView(ref, { once: true, margin: '0px' });
@@ -256,15 +257,44 @@ export default function CountUp({
 
   useEffect(() => {
     if (!active || !startWhen) return;
+    // Após a animação inicial única, atualizações de filtro/segundo plano aplicam apenas transição suave de opacidade (250ms) sem zerar ou rodar dígitos.
+    if (initialCompletedRef.current) {
+      if (valueRef.current === endValue) return;
+      valueRef.current = endValue;
+      const node = textRef.current;
+      if (mode === 'count' && node) {
+        if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+          node.textContent = formatValue(endValue);
+          return;
+        }
+        node.style.transition = 'opacity 250ms cubic-bezier(0.22, 1, 0.36, 1)';
+        node.style.opacity = '0.45';
+        const raf1 = window.requestAnimationFrame(() => {
+          node.textContent = formatValue(endValue);
+          const raf2 = window.requestAnimationFrame(() => {
+            node.style.opacity = '1';
+          });
+          return raf2;
+        });
+        return () => {
+          window.cancelAnimationFrame(raf1);
+          node.style.opacity = '1';
+        };
+      }
+      return;
+    }
+
+    // Evita reanimação desnecessária quando o valor alvo é idêntico ao já exibido.
+    if (startedRef.current && valueRef.current === endValue) return;
     startedRef.current = true;
     setPlay(previous => ({
       id: (previous?.id || 0) + 1,
       from: valueRef.current,
       to: endValue,
       spin: false,
-      wait: true
+      wait: !previous
     }));
-  }, [active, startWhen, endValue]);
+  }, [active, startWhen, endValue, formatValue, mode]);
 
   useEffect(() => {
     const live = latestRef.current;
@@ -377,12 +407,42 @@ export default function CountUp({
       render(Infinity);
       valueRef.current = play.to;
       runningRef.current = false;
+      initialCompletedRef.current = true;
       latestRef.current?.onEnd?.();
     };
 
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       finish();
       return undefined;
+    }
+
+    if (live.mode === 'count') {
+      const durationMs = Math.max(0, total * 1000);
+      const delayMs = play.wait ? Math.max(0, live.delay * 1000) : 0;
+      let startTimestamp: number | null = null;
+      let rafId = 0;
+
+      const tick = (timestamp: number) => {
+        if (startTimestamp === null) startTimestamp = timestamp;
+        const elapsed = timestamp - startTimestamp;
+        if (elapsed < delayMs) {
+          rafId = window.requestAnimationFrame(tick);
+          return;
+        }
+        const activeElapsed = (elapsed - delayMs) / 1000;
+        if (durationMs <= 0 || activeElapsed >= total) {
+          finish();
+          return;
+        }
+        render(activeElapsed);
+        rafId = window.requestAnimationFrame(tick);
+      };
+
+      rafId = window.requestAnimationFrame(tick);
+      return () => {
+        window.cancelAnimationFrame(rafId);
+        runningRef.current = false;
+      };
     }
 
     const controls = animate(0, total, {

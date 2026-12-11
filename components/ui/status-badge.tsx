@@ -8,7 +8,12 @@ export type StatusTone =
   | "accent"
   | "info"
   | "pending"
-  | "confirmed";
+  | "confirmed"
+  | "completed"
+  | "fitIn"
+  | "rescheduled"
+  | "noShow"
+  | "canceled";
 
 const dotColorClasses: Record<StatusTone, string> = {
   success: "bg-[var(--status-success)]",
@@ -17,16 +22,31 @@ const dotColorClasses: Record<StatusTone, string> = {
   neutral: "bg-ink-muted",
   accent: "bg-accent",
   info: "bg-[var(--status-info)]",
-  pending: "bg-[var(--status-pending)]",
-  confirmed: "bg-[var(--status-confirmed)]",
+  pending: "bg-[var(--agenda-pending-accent)]",
+  confirmed: "bg-[var(--agenda-confirmed-accent)]",
+  completed: "bg-[var(--agenda-completed-accent)]",
+  fitIn: "bg-[var(--agenda-fit-in-accent)]",
+  rescheduled: "bg-[var(--agenda-rescheduled-accent)]",
+  noShow: "bg-[var(--agenda-no-show-accent)]",
+  canceled: "bg-[var(--agenda-canceled-accent)]",
 };
 
 const badgeToneClasses: Record<StatusTone, string> = {
   info: "border-[var(--status-info-border)] bg-[var(--status-info-bg)] text-[var(--status-info-ink)]",
   pending:
-    "border-[var(--status-pending-border)] bg-[var(--status-pending-bg)] text-[var(--status-pending-ink)]",
+    "border-[var(--agenda-pending-border)] bg-[var(--agenda-pending-bg)] text-[var(--agenda-pending-ink)]",
   confirmed:
-    "border-[var(--status-confirmed-border)] bg-[var(--status-confirmed-bg)] text-[var(--status-confirmed-ink)]",
+    "border-[var(--agenda-confirmed-border)] bg-[var(--agenda-confirmed-bg)] text-[var(--agenda-confirmed-ink)]",
+  completed:
+    "border-[var(--agenda-completed-border)] bg-[var(--agenda-completed-bg)] text-[var(--agenda-completed-ink)]",
+  fitIn:
+    "border-[var(--agenda-fit-in-border)] bg-[var(--agenda-fit-in-bg)] text-[var(--agenda-fit-in-ink)]",
+  rescheduled:
+    "border-[var(--agenda-rescheduled-border)] bg-[var(--agenda-rescheduled-bg)] text-[var(--agenda-rescheduled-ink)]",
+  noShow:
+    "border-[var(--agenda-no-show-border)] bg-[var(--agenda-no-show-bg)] text-[var(--agenda-no-show-ink)]",
+  canceled:
+    "border-[var(--agenda-canceled-border)] bg-[var(--agenda-canceled-bg)] text-[var(--agenda-canceled-ink)]",
   success:
     "border-[var(--status-success-border)] bg-[var(--status-success-bg)] text-[var(--status-success-ink)]",
   warning:
@@ -37,10 +57,12 @@ const badgeToneClasses: Record<StatusTone, string> = {
   accent: "border-accent/30 bg-accent-soft text-accent",
 };
 
-export function appointmentStatusTone(status: AppointmentStatus): StatusTone {
-  // Padrão visual acessível da Agenda:
-  // Roxo (pending) = pendente / aguardando confirmação / Pix | Azul (confirmed) = confirmado
-  // Verde (success) = concluído | Laranja (warning) = não compareceu | Vermelho (danger) = cancelado
+export function appointmentStatusTone(
+  status: AppointmentStatus | "RESCHEDULED",
+): StatusTone {
+  // Paleta semântica unificada da Agenda:
+  // Âmbar (pending) = por confirmar | Verde (confirmed) = confirmado | Azul (completed) = finalizado
+  // Roxo (rescheduled) = reagendado | Rosa (noShow) = faltou | Vermelho (canceled) = cancelado
   switch (status) {
     case "PENDING":
     case "PENDING_PAYMENT":
@@ -48,11 +70,13 @@ export function appointmentStatusTone(status: AppointmentStatus): StatusTone {
     case "CONFIRMED":
       return "confirmed";
     case "COMPLETED":
-      return "success";
+      return "completed";
+    case "RESCHEDULED":
+      return "rescheduled";
     case "NO_SHOW":
-      return "warning";
+      return "noShow";
     case "CANCELED":
-      return "danger";
+      return "canceled";
   }
 }
 

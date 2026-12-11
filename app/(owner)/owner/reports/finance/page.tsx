@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ExternalLink,
@@ -9,7 +9,6 @@ import {
   CircleDollarSign,
   CreditCard,
   HandCoins,
-  Loader2,
   MessageCircle,
   TrendingUp,
   Wallet,
@@ -20,7 +19,8 @@ import { formatDateTimeInTimezone, formatPriceFromCents } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { sendInternalWhatsApp } from "@/lib/internal-whatsapp";
 import { useSession } from "@/components/ui/auth-guard";
-import { KpiCard } from "@/components/ui/kpi-card";
+import { KpiCard, KpiCardSkeleton } from "@/components/ui/kpi-card";
+import { usePageMotionReady } from "@/components/ui/page-motion";
 import { SensitiveValue } from "@/components/ui/sensitive-value";
 import type { Appointment } from "@/lib/types/appointment";
 import type {
@@ -115,6 +115,8 @@ export default function FinanceReportAnalyticsPage() {
   const [paymentsMap, setPaymentsMap] = useState<Map<string, PaymentSummaryItem>>(new Map());
   const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const requestSeqRef = useRef(0);
 
   const collaboratorMap = useMemo(() => {
     const map = new Map<string, Collaborator>();
@@ -123,6 +125,7 @@ export default function FinanceReportAnalyticsPage() {
   }, [collaborators]);
 
   const loadData = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     try {
       const fromIso = `${fromDate}T00:00:00.000Z`;
@@ -149,14 +152,8 @@ export default function FinanceReportAnalyticsPage() {
         ),
       ]);
 
-      setSummary(summaryRes);
-      setRevenueBreakdown(revenueRes);
-      setCommissionReport(commsRes);
-      setExpenses(Array.isArray(expensesRes) ? expensesRes : expensesRes.items ?? []);
-      setAppointments(appsRes);
-      setCollaborators(Array.isArray(collabsRes) ? collabsRes : collabsRes.collaborators ?? []);
-
-      // Busca pagamentos de comandas
+      // Busca pagamentos de comandas antes de atualizar o estado para evitar números zerados intermediários
+      const nextPaymentsMap = new Map<string, PaymentSummaryItem>();
       if (appsRes.length > 0) {
         const ids = appsRes.map((a) => a.id);
         const batches = Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) =>
@@ -169,18 +166,28 @@ export default function FinanceReportAnalyticsPage() {
             }).catch(() => []),
           ),
         );
-        const map = new Map<string, PaymentSummaryItem>();
         for (const item of pList.flat()) {
-          map.set(item.appointmentId, item);
+          nextPaymentsMap.set(item.appointmentId, item);
         }
-        setPaymentsMap(map);
-      } else {
-        setPaymentsMap(new Map());
       }
+
+      if (seq !== requestSeqRef.current) return;
+      setSummary(summaryRes);
+      setRevenueBreakdown(revenueRes);
+      setCommissionReport(commsRes);
+      setExpenses(Array.isArray(expensesRes) ? expensesRes : expensesRes.items ?? []);
+      setAppointments(appsRes);
+      setCollaborators(Array.isArray(collabsRes) ? collabsRes : collabsRes.collaborators ?? []);
+      setPaymentsMap(nextPaymentsMap);
     } catch {
-      toast.error("Erro ao carregar dados analíticos de finanças.");
+      if (seq === requestSeqRef.current) {
+        toast.error("Erro ao carregar dados analíticos de finanças.");
+      }
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) {
+        setHasLoadedOnce(true);
+        setLoading(false);
+      }
     }
   }, [fromDate, toDate]);
 
@@ -188,6 +195,11 @@ export default function FinanceReportAnalyticsPage() {
     const timer = window.setTimeout(() => void loadData(), 0);
     return () => window.clearTimeout(timer);
   }, [loadData]);
+
+  const isInitialLoading = !hasLoadedOnce;
+  const isRefreshing = loading && hasLoadedOnce;
+
+  usePageMotionReady(!isInitialLoading);
 
   const analyticsKpis = useMemo(() => {
     const accumulatedCommissionsCents =
@@ -338,125 +350,135 @@ export default function FinanceReportAnalyticsPage() {
       </header>
       <p className="text-xs text-ink-muted">Período: {periodLabel}</p>
 
-      <section className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${resultValue !== null ? "xl:grid-cols-5" : "xl:grid-cols-4"}`} aria-label="Indicadores financeiros">
-        <KpiCard
-          variant="success"
-          icon={<CircleDollarSign className="size-4" aria-hidden="true" />}
-          label="Faturamento"
-          value={revenueValue === null ? "—" : <SensitiveValue>{formatPriceFromCents(revenueValue, locale, currency)}</SensitiveValue>}
-          subtitle={`${analyticsKpis.closedOrdersCount} comandas fechadas`}
-        />
-        <KpiCard
-          variant="accent"
-          icon={<HandCoins className="size-4" aria-hidden="true" />}
-          label="Comissões"
-          value={commissionsValue === null ? "—" : <SensitiveValue>{formatPriceFromCents(commissionsValue, locale, currency)}</SensitiveValue>}
-          subtitle="Comissões no período"
-        />
-        <KpiCard
-          variant={analyticsKpis.totalOutflowsCents > 0 ? "danger" : "neutral"}
-          valueTone={analyticsKpis.totalOutflowsCents > 0 ? "danger" : "default"}
-          icon={<TrendingUp className="size-4" aria-hidden="true" />}
-          label="Saídas / sangrias"
-          value={<SensitiveValue>{formatPriceFromCents(analyticsKpis.totalOutflowsCents, locale, currency)}</SensitiveValue>}
-          subtitle="Despesas pagas + vales"
-        />
-        <KpiCard
-          variant={debtTotalCents > 0 ? "warning" : "neutral"}
-          valueTone={debtTotalCents > 0 ? "danger" : "default"}
-          icon={<CreditCard className="size-4" aria-hidden="true" />}
-          label="Fiado em aberto"
-          value={<SensitiveValue>{formatPriceFromCents(debtTotalCents, locale, currency)}</SensitiveValue>}
-          subtitle={`${debitClients.length} comandas`}
-        />
-        {resultValue !== null && (
-          <KpiCard
-            variant="accent"
-            icon={<Wallet className="size-4" aria-hidden="true" />}
-            label="Resultado"
-            value={<SensitiveValue>{formatPriceFromCents(resultValue, locale, currency)}</SensitiveValue>}
-            subtitle={t.finance.netFormula}
-          />
-        )}
-      </section>
+      {isInitialLoading ? (
+        <div className="space-y-5" aria-busy="true" aria-label="Carregando painel financeiro">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            {[1, 2, 3, 4, 5].map((idx) => (
+              <KpiCardSkeleton key={idx} />
+            ))}
+          </div>
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <div className="h-52 animate-pulse rounded-2xl border border-border-subtle bg-surface" />
+            <div className="h-52 animate-pulse rounded-2xl border border-border-subtle bg-surface" />
+          </div>
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,0.8fr)]">
+            <div className="h-64 animate-pulse rounded-2xl border border-border-subtle bg-surface" />
+            <div className="h-64 animate-pulse rounded-2xl border border-border-subtle bg-surface" />
+          </div>
+        </div>
+      ) : (
+        <div className={`space-y-5 transition-opacity duration-[250ms] ${isRefreshing ? "opacity-60" : "opacity-100"}`} aria-busy={isRefreshing}>
+          <section data-motion-block="1" className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${resultValue !== null ? "xl:grid-cols-5" : "xl:grid-cols-4"}`} aria-label="Indicadores financeiros">
+            <KpiCard
+              variant="success"
+              icon={<CircleDollarSign className="size-4" aria-hidden="true" />}
+              label="Faturamento"
+              value={revenueValue === null ? "—" : <SensitiveValue><span data-motion="count" className="tabular-nums">{formatPriceFromCents(revenueValue, locale, currency)}</span></SensitiveValue>}
+              subtitle={`${analyticsKpis.closedOrdersCount} comandas fechadas`}
+            />
+            <KpiCard
+              variant="accent"
+              icon={<HandCoins className="size-4" aria-hidden="true" />}
+              label="Comissões"
+              value={commissionsValue === null ? "—" : <SensitiveValue><span data-motion="count" className="tabular-nums">{formatPriceFromCents(commissionsValue, locale, currency)}</span></SensitiveValue>}
+              subtitle="Comissões no período"
+            />
+            <KpiCard
+              variant={analyticsKpis.totalOutflowsCents > 0 ? "danger" : "neutral"}
+              valueTone={analyticsKpis.totalOutflowsCents > 0 ? "danger" : "default"}
+              icon={<TrendingUp className="size-4" aria-hidden="true" />}
+              label="Saídas / sangrias"
+              value={<SensitiveValue><span data-motion="count" className="tabular-nums">{formatPriceFromCents(analyticsKpis.totalOutflowsCents, locale, currency)}</span></SensitiveValue>}
+              subtitle="Despesas pagas + vales"
+            />
+            <KpiCard
+              variant={debtTotalCents > 0 ? "warning" : "neutral"}
+              valueTone={debtTotalCents > 0 ? "danger" : "default"}
+              icon={<CreditCard className="size-4" aria-hidden="true" />}
+              label="Fiado em aberto"
+              value={<SensitiveValue><span data-motion="count" className="tabular-nums">{formatPriceFromCents(debtTotalCents, locale, currency)}</span></SensitiveValue>}
+              subtitle={`${debitClients.length} comandas`}
+            />
+            {resultValue !== null && (
+              <KpiCard
+                variant="accent"
+                icon={<Wallet className="size-4" aria-hidden="true" />}
+                label="Resultado"
+                value={<SensitiveValue><span data-motion="count" className="tabular-nums">{formatPriceFromCents(resultValue, locale, currency)}</span></SensitiveValue>}
+                subtitle={t.finance.netFormula}
+              />
+            )}
+          </section>
 
-      {/* Entradas por Meio de Pagamento e por Origem */}
-      <section className="grid grid-cols-1 gap-5 lg:grid-cols-2" aria-label="Detalhamento de entradas">
-        <div className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs sm:p-5">
-          <div className="mb-4 flex items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-bold text-ink">Entradas por meio de pagamento</h3>
-              <p className="mt-0.5 text-xs text-ink-muted">Participação por forma de recebimento no período</p>
+          {/* Bloco 2 (90ms): Entradas por Meio de Pagamento e por Origem */}
+          <section data-motion-block="2" className="grid grid-cols-1 gap-5 lg:grid-cols-2" aria-label="Detalhamento de entradas">
+            <div className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs sm:p-5">
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-ink">Entradas por meio de pagamento</h3>
+                  <p className="mt-0.5 text-xs text-ink-muted">Participação por forma de recebimento no período</p>
+                </div>
+                <Link href="/owner/reports/expenses" className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline">
+                  Saídas & Custos IA <ExternalLink size={12} />
+                </Link>
+              </div>
+              <ul className="space-y-3">
+                {(revenueBreakdown?.byPaymentMethod ?? []).map((item) => (
+                  <li key={item.key} className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-ink">{PAYMENT_METHOD_LABELS[item.key] ?? item.key}</span>
+                      <span className="tabular-nums text-ink-secondary">
+                        <strong className="font-semibold text-ink">
+                          <SensitiveValue>{formatPriceFromCents(item.amountCents, locale, currency)}</SensitiveValue>
+                        </strong>
+                        {" · "}{item.percentage.toFixed(1)}%
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-border-subtle">
+                      <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${Math.min(100, item.percentage)}%` }} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
             </div>
-            <Link href="/owner/reports/expenses" className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline">
-              Saídas & Custos IA <ExternalLink size={12} />
-            </Link>
-          </div>
-          {loading && !revenueBreakdown ? (
-            <p className="py-4 text-center text-xs text-ink-muted"><Loader2 className="mr-2 inline size-4 animate-spin" />Carregando detalhamento...</p>
-          ) : (
-            <ul className="space-y-3">
-              {(revenueBreakdown?.byPaymentMethod ?? []).map((item) => (
-                <li key={item.key} className="space-y-1">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-ink">{PAYMENT_METHOD_LABELS[item.key] ?? item.key}</span>
-                    <span className="tabular-nums text-ink-secondary">
-                      <strong className="font-semibold text-ink">
-                        <SensitiveValue>{formatPriceFromCents(item.amountCents, locale, currency)}</SensitiveValue>
-                      </strong>
-                      {" · "}{item.percentage.toFixed(1)}%
-                    </span>
-                  </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-border-subtle">
-                    <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${Math.min(100, item.percentage)}%` }} />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
 
-        <div className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs sm:p-5">
-          <div className="mb-4">
-            <h3 className="text-sm font-bold text-ink">Entradas por origem</h3>
-            <p className="mt-0.5 text-xs text-ink-muted">Canais de receita: IA, Portal/Manual, Clube, Pacotes e Produtos</p>
-          </div>
-          {loading && !revenueBreakdown ? (
-            <p className="py-4 text-center text-xs text-ink-muted"><Loader2 className="mr-2 inline size-4 animate-spin" />Carregando origens...</p>
-          ) : (
-            <ul className="space-y-3">
-              {(revenueBreakdown?.byOrigin ?? []).map((item) => (
-                <li key={item.key} className="space-y-1">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-ink">{ORIGIN_LABELS[item.key] ?? item.key}</span>
-                    <span className="tabular-nums text-ink-secondary">
-                      <strong className="font-semibold text-ink">
-                        <SensitiveValue>{formatPriceFromCents(item.amountCents, locale, currency)}</SensitiveValue>
-                      </strong>
-                      {" · "}{item.percentage.toFixed(1)}%
-                    </span>
-                  </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-border-subtle">
-                    <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${Math.min(100, item.percentage)}%` }} />
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </section>
+            <div className="min-w-0 rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs sm:p-5">
+              <div className="mb-4">
+                <h3 className="text-sm font-bold text-ink">Entradas por origem</h3>
+                <p className="mt-0.5 text-xs text-ink-muted">Canais de receita: IA, Portal/Manual, Clube, Pacotes e Produtos</p>
+              </div>
+              <ul className="space-y-3">
+                {(revenueBreakdown?.byOrigin ?? []).map((item) => (
+                  <li key={item.key} className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-ink">{ORIGIN_LABELS[item.key] ?? item.key}</span>
+                      <span className="tabular-nums text-ink-secondary">
+                        <strong className="font-semibold text-ink">
+                          <SensitiveValue>{formatPriceFromCents(item.amountCents, locale, currency)}</SensitiveValue>
+                        </strong>
+                        {" · "}{item.percentage.toFixed(1)}%
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-border-subtle">
+                      <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${Math.min(100, item.percentage)}%` }} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,0.8fr)]">
-        <section className="min-w-0 rounded-2xl border border-border-subtle bg-surface shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-4 py-4 sm:px-5">
-            <div><h3 className="text-sm font-bold text-ink">Desempenho por profissional</h3><p className="mt-1 text-xs text-ink-muted">Atendimentos, faturamento, ticket médio e comissão</p></div>
-            <Link href="/owner/finance/commissions" className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline">Ver comissões <ExternalLink size={12} /></Link>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[700px] text-left text-xs">
-              <thead className="text-[10px] uppercase tracking-wide text-ink-muted"><tr><th className="px-4 py-3 font-semibold sm:px-5">Profissional</th><th className="px-3 py-3 text-right font-semibold">Atend.</th><th className="px-3 py-3 text-right font-semibold">Faturado</th><th className="px-3 py-3 text-right font-semibold">Ticket médio</th><th className="px-3 py-3 text-right font-semibold">Comissão</th><th className="w-28 px-4 py-3 sm:px-5" aria-label="Proporção do faturamento" /></tr></thead>
-              <tbody className="divide-y divide-border-subtle">
-                {loading ? <tr><td colSpan={6} className="px-5 py-6 text-center text-ink-muted"><Loader2 className="mr-2 inline size-4 animate-spin" />Carregando dados</td></tr> : revenueByCollaborator.length === 0 ? <tr><td colSpan={6} className="px-5 py-6 text-center text-ink-muted">Nenhum atendimento no período.</td></tr> : revenueByCollaborator.map((person, index) => {
+          <div data-motion-block="3" className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,0.8fr)]">
+            <section className="min-w-0 rounded-2xl border border-border-subtle bg-surface shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-4 py-4 sm:px-5">
+                <div><h3 className="text-sm font-bold text-ink">Desempenho por profissional</h3><p className="mt-1 text-xs text-ink-muted">Atendimentos, faturamento, ticket médio e comissão</p></div>
+                <Link href="/owner/finance/commissions" className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline">Ver comissões <ExternalLink size={12} /></Link>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[700px] text-left text-xs">
+                  <thead className="text-[10px] uppercase tracking-wide text-ink-muted"><tr><th className="px-4 py-3 font-semibold sm:px-5">Profissional</th><th className="px-3 py-3 text-right font-semibold">Atend.</th><th className="px-3 py-3 text-right font-semibold">Faturado</th><th className="px-3 py-3 text-right font-semibold">Ticket médio</th><th className="px-3 py-3 text-right font-semibold">Comissão</th><th className="w-28 px-4 py-3 sm:px-5" aria-label="Proporção do faturamento" /></tr></thead>
+                  <tbody className="divide-y divide-border-subtle">
+                    {revenueByCollaborator.length === 0 ? <tr><td colSpan={6} className="px-5 py-6 text-center text-ink-muted">Nenhum atendimento no período.</td></tr> : revenueByCollaborator.map((person, index) => {
                   const commission = commissionReport?.professionals.find((item) => item.collaboratorId === person.id);
                   const width = maxRevenue > 0 ? (person.revenueCents / maxRevenue) * 100 : 0;
                   return <tr key={person.id} className="hover:bg-canvas/50"><td className="px-4 py-3 font-semibold text-ink sm:px-5"><span className="mr-2 text-ink-muted">{index + 1}.</span>{person.name}</td><td className="px-3 py-3 text-right tabular-nums text-ink-secondary">{person.count}</td><td className="px-3 py-3 text-right font-semibold tabular-nums text-ink"><SensitiveValue>{formatPriceFromCents(person.revenueCents, locale, currency)}</SensitiveValue></td><td className="px-3 py-3 text-right tabular-nums text-ink-secondary"><SensitiveValue>{formatPriceFromCents(person.ticketAverageCents, locale, currency)}</SensitiveValue></td><td className="px-3 py-3 text-right tabular-nums text-ink-secondary">{commission ? <SensitiveValue>{formatPriceFromCents(commission.payableInCents, locale, currency)}</SensitiveValue> : "—"}</td><td className="px-4 py-3 sm:px-5"><div className="h-1.5 w-full overflow-hidden rounded-full bg-border-subtle"><div className="h-full rounded-full bg-accent" style={{ width: `${width}%` }} /></div></td></tr>;
@@ -482,7 +504,9 @@ export default function FinanceReportAnalyticsPage() {
             })}</ul>}
           </div>}
         </section>
-      </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

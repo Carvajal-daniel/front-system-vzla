@@ -1,13 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownLeft,
   ArrowUpRight,
   DollarSign,
   Download,
   History,
-  Loader2,
   Pencil,
   RefreshCw,
   Trash2,
@@ -21,7 +20,8 @@ import { formatDateTimeInTimezone, formatPriceFromCents } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { useSession } from "@/components/ui/auth-guard";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { KpiCard } from "@/components/ui/kpi-card";
+import { KpiCard, KpiCardSkeleton } from "@/components/ui/kpi-card";
+import { usePageMotionReady } from "@/components/ui/page-motion";
 import { SensitiveValue } from "@/components/ui/sensitive-value";
 import { FinanceExpenseEditDialog } from "@/app/(owner)/_components/finance-expense-edit-dialog";
 import type { FinanceExpense, PaymentMethod } from "@/lib/types/finance";
@@ -116,12 +116,15 @@ export default function FinancialStatementPage() {
   const [movements, setMovements] = useState<CashMovement[]>([]);
   const [totalDiscountsCents, setTotalDiscountsCents] = useState<number>(0);
   const [loading, setLoading] = useState(true);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const requestSeqRef = useRef(0);
   const [selectedMovement, setSelectedMovement] = useState<CashMovement | null>(null);
   const [editingExpense, setEditingExpense] = useState<FinanceExpense | null>(null);
   const [pendingDeleteExpense, setPendingDeleteExpense] = useState<FinanceExpense | null>(null);
   const [deletingExpense, setDeletingExpense] = useState(false);
 
   const loadData = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     try {
       const [cashMovementsRes, expensesRes] = await Promise.all([
@@ -142,7 +145,6 @@ export default function FinancialStatementPage() {
       const discounts = Array.isArray(cashMovementsRes)
         ? 0
         : Number(cashMovementsRes?.totalDiscountsCents ?? 0);
-      setTotalDiscountsCents(discounts);
 
       for (const m of rawMovements) {
         const isOutflow = Boolean(m.reversal);
@@ -191,11 +193,18 @@ export default function FinancialStatementPage() {
 
       // Ordena cronologicamente decrescente
       unified.sort((a, b) => new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime());
+      if (seq !== requestSeqRef.current) return;
+      setTotalDiscountsCents(discounts);
       setMovements(unified);
     } catch {
-      toast.error("Erro ao carregar extrato financeiro.");
+      if (seq === requestSeqRef.current) {
+        toast.error("Erro ao carregar extrato financeiro.");
+      }
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) {
+        setHasLoadedOnce(true);
+        setLoading(false);
+      }
     }
   }, [fromDate, toDate]);
 
@@ -290,6 +299,11 @@ export default function FinancialStatementPage() {
     toast.success("Extrato CSV exportado com sucesso!");
   };
 
+  const isInitialLoading = !hasLoadedOnce;
+  const isRefreshing = loading && hasLoadedOnce;
+
+  usePageMotionReady(!isInitialLoading);
+
   return (
     <div className="space-y-6">
       {/* Cabeçalho */}
@@ -327,117 +341,132 @@ export default function FinancialStatementPage() {
         </div>
       </div>
 
-      {/* 4 KPIs do Extrato */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard
-          variant="success"
-          valueTone="success"
-          onClick={() => setCategoryFilter(categoryFilter === "INCOME" ? "ALL" : "INCOME")}
-          active={categoryFilter === "INCOME"}
-          label="Receitas do Período"
-          icon={<ArrowDownLeft className="size-4" aria-hidden="true" />}
-          value={
-            <SensitiveValue>
-              {formatPriceFromCents(totals.incomeCents, locale, currency)}
-            </SensitiveValue>
-          }
-          subtitle="Entradas de serviços e vendas"
-        />
-
-        <KpiCard
-          variant="danger"
-          valueTone="danger"
-          onClick={() => setCategoryFilter(categoryFilter === "OUTFLOW" ? "ALL" : "OUTFLOW")}
-          active={categoryFilter === "OUTFLOW"}
-          label="Despesas Pagas"
-          icon={<ArrowUpRight className="size-4" aria-hidden="true" />}
-          value={
-            <>
-              -
-              <SensitiveValue>
-                {formatPriceFromCents(totals.outflowCents, locale, currency)}
-              </SensitiveValue>
-            </>
-          }
-          subtitle="Saídas operacionais liquidadas"
-        />
-
-        <KpiCard
-          variant="neutral"
-          onClick={() => setCategoryFilter(categoryFilter === "DEDUCTION" ? "ALL" : "DEDUCTION")}
-          active={categoryFilter === "DEDUCTION"}
-          label="Descontos / Sangrias"
-          icon={<DollarSign className="size-4" aria-hidden="true" />}
-          value={
-            <SensitiveValue>
-              {formatPriceFromCents(totals.discountCents, locale, currency)}
-            </SensitiveValue>
-          }
-          subtitle="Descontos e retiradas registradas"
-        />
-
-        <KpiCard
-          variant={totals.netPeriodCents >= 0 ? "accent" : "danger"}
-          valueTone={totals.netPeriodCents >= 0 ? "success" : "danger"}
-          onClick={() => setCategoryFilter("ALL")}
-          active={categoryFilter === "ALL"}
-          label="Saldo Operacional Líquido"
-          icon={<Wallet className="size-4" aria-hidden="true" />}
-          value={
-            <SensitiveValue>
-              {formatPriceFromCents(totals.netPeriodCents, locale, currency)}
-            </SensitiveValue>
-          }
-          subtitle="Resultado financeiro do período"
-        />
-      </div>
-
-      {/* Barra de Filtros */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs">
-        <div className="flex flex-wrap items-center gap-3 text-xs">
-          <div className="flex items-center gap-2">
-            <span className="font-semibold text-ink-secondary">Período:</span>
-            <input
-              type="date"
-              value={fromDate}
-              onChange={(e) => setFromDate(e.target.value)}
-              className="rounded-lg border border-border-subtle bg-canvas/40 px-2.5 py-1.5 text-xs text-ink"
-            />
-            <span className="text-ink-muted">até</span>
-            <input
-              type="date"
-              value={toDate}
-              onChange={(e) => setToDate(e.target.value)}
-              className="rounded-lg border border-border-subtle bg-canvas/40 px-2.5 py-1.5 text-xs text-ink"
-            />
+      {isInitialLoading ? (
+        <div className="space-y-6" aria-busy="true" aria-label="Carregando extrato financeiro">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {[1, 2, 3, 4].map((idx) => (
+              <KpiCardSkeleton key={idx} />
+            ))}
           </div>
-
-          <div className="flex items-center gap-2">
-            <span className="font-semibold text-ink-secondary">Tipo:</span>
-            <select
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              className="rounded-lg border border-border-subtle bg-canvas/40 px-2.5 py-1.5 text-xs text-ink"
-            >
-              <option value="ALL">Todas as Movimentações</option>
-              <option value="INCOME">Apenas Entradas (Receitas)</option>
-              <option value="OUTFLOW">Apenas Saídas (Despesas)</option>
-              <option value="DEDUCTION">Descontos e sangrias</option>
-            </select>
-          </div>
+          <div className="h-16 animate-pulse rounded-2xl border border-border-subtle bg-surface" />
+          <div className="h-72 animate-pulse rounded-2xl border border-border-subtle bg-surface" />
         </div>
+      ) : (
+        <div className={`space-y-6 transition-opacity duration-[250ms] ${isRefreshing ? "opacity-60" : "opacity-100"}`} aria-busy={isRefreshing}>
+          {/* Bloco 1 (0ms): 4 KPIs do Extrato */}
+          <div data-motion-block="1" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <KpiCard
+              variant="success"
+              valueTone="success"
+              onClick={() => setCategoryFilter(categoryFilter === "INCOME" ? "ALL" : "INCOME")}
+              active={categoryFilter === "INCOME"}
+              label="Receitas do Período"
+              icon={<ArrowDownLeft className="size-4" aria-hidden="true" />}
+              value={
+                <SensitiveValue>
+                  <span data-motion="count" className="tabular-nums">
+                    {formatPriceFromCents(totals.incomeCents, locale, currency)}
+                  </span>
+                </SensitiveValue>
+              }
+              subtitle="Entradas de serviços e vendas"
+            />
 
-        <span className="text-xs text-ink-muted">{filteredMovements.length} lançamento(s)</span>
-      </div>
+            <KpiCard
+              variant="danger"
+              valueTone="danger"
+              onClick={() => setCategoryFilter(categoryFilter === "OUTFLOW" ? "ALL" : "OUTFLOW")}
+              active={categoryFilter === "OUTFLOW"}
+              label="Despesas Pagas"
+              icon={<ArrowUpRight className="size-4" aria-hidden="true" />}
+              value={
+                <>
+                  -
+                  <SensitiveValue>
+                    <span data-motion="count" className="tabular-nums">
+                      {formatPriceFromCents(totals.outflowCents, locale, currency)}
+                    </span>
+                  </SensitiveValue>
+                </>
+              }
+              subtitle="Saídas operacionais liquidadas"
+            />
 
-      {/* Tabela de Extrato */}
-      <div className="rounded-2xl border border-border-subtle bg-surface shadow-xs overflow-hidden">
-        {loading ? (
-          <div className="flex flex-col items-center justify-center py-20">
-            <Loader2 className="size-8 animate-spin text-accent" />
-            <p className="mt-3 text-xs text-ink-muted">Consolidando extrato do caixa...</p>
+            <KpiCard
+              variant="neutral"
+              onClick={() => setCategoryFilter(categoryFilter === "DEDUCTION" ? "ALL" : "DEDUCTION")}
+              active={categoryFilter === "DEDUCTION"}
+              label="Descontos / Sangrias"
+              icon={<DollarSign className="size-4" aria-hidden="true" />}
+              value={
+                <SensitiveValue>
+                  <span data-motion="count" className="tabular-nums">
+                    {formatPriceFromCents(totals.discountCents, locale, currency)}
+                  </span>
+                </SensitiveValue>
+              }
+              subtitle="Descontos e retiradas registradas"
+            />
+
+            <KpiCard
+              variant={totals.netPeriodCents >= 0 ? "accent" : "danger"}
+              valueTone={totals.netPeriodCents >= 0 ? "success" : "danger"}
+              onClick={() => setCategoryFilter("ALL")}
+              active={categoryFilter === "ALL"}
+              label="Saldo Operacional Líquido"
+              icon={<Wallet className="size-4" aria-hidden="true" />}
+              value={
+                <SensitiveValue>
+                  <span data-motion="count" className="tabular-nums">
+                    {formatPriceFromCents(totals.netPeriodCents, locale, currency)}
+                  </span>
+                </SensitiveValue>
+              }
+              subtitle="Resultado financeiro do período"
+            />
           </div>
-        ) : filteredMovements.length === 0 ? (
+
+          {/* Barra de Filtros */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-surface p-4 shadow-xs">
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-ink-secondary">Período:</span>
+                <input
+                  type="date"
+                  value={fromDate}
+                  onChange={(e) => setFromDate(e.target.value)}
+                  className="rounded-lg border border-border-subtle bg-canvas/40 px-2.5 py-1.5 text-xs text-ink"
+                />
+                <span className="text-ink-muted">até</span>
+                <input
+                  type="date"
+                  value={toDate}
+                  onChange={(e) => setToDate(e.target.value)}
+                  className="rounded-lg border border-border-subtle bg-canvas/40 px-2.5 py-1.5 text-xs text-ink"
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-ink-secondary">Tipo:</span>
+                <select
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                  className="rounded-lg border border-border-subtle bg-canvas/40 px-2.5 py-1.5 text-xs text-ink"
+                >
+                  <option value="ALL">Todas as Movimentações</option>
+                  <option value="INCOME">Apenas Entradas (Receitas)</option>
+                  <option value="OUTFLOW">Apenas Saídas (Despesas)</option>
+                  <option value="DEDUCTION">Descontos e sangrias</option>
+                </select>
+              </div>
+            </div>
+
+            <span className="text-xs text-ink-muted">{filteredMovements.length} lançamento(s)</span>
+          </div>
+
+          {/* Bloco 3 (180ms): Tabela de Extrato como bloco único suave */}
+          <div data-motion-block="3" className="rounded-2xl border border-border-subtle bg-surface shadow-xs overflow-hidden">
+            {filteredMovements.length === 0 ? (
           <div className="py-16 text-center text-xs text-ink-muted">
             Nenhuma movimentação registrada no período selecionado.
           </div>
@@ -550,7 +579,9 @@ export default function FinancialStatementPage() {
             </table>
           </div>
         )}
-      </div>
+          </div>
+        </div>
+      )}
 
       {selectedMovement && <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-xs sm:items-center sm:p-4" onClick={() => setSelectedMovement(null)}>
         <section role="dialog" aria-modal="true" aria-labelledby="movement-details-title" onClick={(event) => event.stopPropagation()} className="max-h-[90dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl border border-border-subtle bg-surface p-5 shadow-xl sm:rounded-2xl">

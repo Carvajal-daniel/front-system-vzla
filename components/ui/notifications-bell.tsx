@@ -22,6 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { apiRequest, INVENTORY_CHANGED_EVENT } from "@/lib/api-client";
+import { fetchWithTenantCache } from "@/lib/tenant-cache";
 import { isUnpaidCompleted } from "@/lib/agenda";
 import { formatDateTimeInTimezone } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
@@ -105,6 +106,7 @@ export function NotificationsBell({
   const storageKey = `atelier_seen_appts_${session.id}`;
   const isOwner = session.role === "OWNER";
   const endpoint = isOwner ? "/appointments" : "/me/appointments";
+  const cacheScope = `${session.company.id}:${session.id}`;
 
   const [open, setOpen] = useState(false);
   const [activeCategoryTab, setActiveCategoryTab] = useState<
@@ -183,7 +185,12 @@ export function NotificationsBell({
 
   const pollAppointments = useCallback(async () => {
     try {
-      const list = await apiRequest<Appointment[]>(endpoint, { auth: true });
+      const list = await fetchWithTenantCache(
+        cacheScope,
+        `notifications:appointments:${endpoint}`,
+        15_000,
+        () => apiRequest<Appointment[]>(endpoint, { auth: true }),
+      );
       if (!Array.isArray(list)) return;
 
       const sorted = [...list].sort(
@@ -264,7 +271,7 @@ export function NotificationsBell({
     } catch {
       // Falha silenciosa no polling
     }
-  }, [endpoint, playNewNotification, storageKey, t.notifications.newBookingToast]);
+  }, [cacheScope, endpoint, isOwner, playNewNotification, storageKey, t.notifications.newBookingToast]);
 
   const pollPersistedNotifications = useCallback(async () => {
     if (!isOwner) return;
@@ -307,7 +314,8 @@ export function NotificationsBell({
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
     const run = () => {
-      if (!active) return;
+      // Pausa polling pesado enquanto a aba estiver oculta para reduzir carga em rede e banco.
+      if (!active || (typeof document !== "undefined" && document.visibilityState === "hidden")) return;
       void pollAppointments();
       void pollAiInsights();
       void pollOwnerAlerts();

@@ -16,7 +16,8 @@ import {
   Wrench,
 } from "lucide-react";
 import { toast } from "sonner";
-import { KpiCard } from "@/components/ui/kpi-card";
+import { KpiCard, KpiCardSkeleton } from "@/components/ui/kpi-card";
+import { usePageMotionReady } from "@/components/ui/page-motion";
 import { ApiError, apiRequest } from "@/lib/api-client";
 import {
   formatDuration,
@@ -81,6 +82,7 @@ export function ServicesPanel() {
   const [services, setServices] = useState<Service[]>([]);
   const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
@@ -177,6 +179,7 @@ export function ServicesPanel() {
         err instanceof ApiError ? err.message : t.errors.networkDescription,
       );
     } finally {
+      setHasLoadedOnce(true);
       setLoading(false);
     }
   }, [t.errors.networkDescription]);
@@ -200,13 +203,21 @@ export function ServicesPanel() {
           err instanceof ApiError ? err.message : t.errors.networkDescription,
         );
       } finally {
-        if (active) setLoading(false);
+        if (active) {
+          setHasLoadedOnce(true);
+          setLoading(false);
+        }
       }
     })();
     return () => {
       active = false;
     };
   }, [t.errors.networkDescription]);
+
+  const isInitialLoading = !hasLoadedOnce;
+  const isRefreshing = loading && hasLoadedOnce;
+
+  usePageMotionReady(!isInitialLoading);
 
   const kpis = useMemo(() => {
     const total = services.length;
@@ -555,118 +566,131 @@ export function ServicesPanel() {
 
   return (
     <div className="space-y-6">
-      <section data-motion="stagger" className="grid gap-3 sm:grid-cols-3">
-        <KpiCard
-          variant="accent"
-          label={t.nav.ownerServices}
-          icon={<Wrench className="size-4" aria-hidden="true" />}
-          value={kpis.total}
-        />
-
-        <KpiCard
-          variant="success"
-          label={t.common.active}
-          icon={<Power className="size-4" aria-hidden="true" />}
-          value={kpis.activeCount}
-        />
-
-        <KpiCard
-          variant="accent"
-          label={t.owner.workSchedules}
-          icon={<Clock className="size-4" aria-hidden="true" />}
-          value={kpis.teamCount}
-        />
-      </section>
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-title-sm font-bold text-ink">
-          {t.owner.servicesTitle}
-        </h2>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={handleExportCsv}
-            className="min-h-11 rounded-full px-4 cursor-pointer"
-          >
-            <Download className="h-4 w-4" aria-hidden="true" />
-            Salvar em CSV
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              setScheduleDrawerOpen(true);
-              setScheduleSaved(false);
-              if (collaborators[0] && !scheduleCollabId) {
-                void loadCollaboratorSchedule(collaborators[0].id);
-              }
-            }}
-            className="min-h-11 rounded-full px-4 cursor-pointer"
-          >
-            <Clock className="h-4 w-4" aria-hidden="true" />
-            {t.owner.workSchedules}
-          </Button>
-          <Button
-            type="button"
-            onClick={openCreateService}
-            className="min-h-11 rounded-full bg-accent px-5 text-accent-ink hover:bg-accent-hover cursor-pointer"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            {t.owner.newService}
-          </Button>
+      {isInitialLoading ? (
+        <div className="space-y-6" aria-busy="true" aria-label={t.common.loading}>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {[1, 2, 3].map((idx) => (
+              <KpiCardSkeleton key={idx} />
+            ))}
+          </div>
+          <div className="h-14 animate-pulse rounded-2xl border border-border-subtle bg-surface" />
+          <CardListSkeleton count={3} />
         </div>
-      </div>
-
-      {/* Barra de Busca de Serviços */}
-      <div className="flex items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-surface p-3">
-        <div className="relative w-64 sm:w-80">
-          <Search className="absolute left-3 top-2.5 size-4 text-ink-muted" />
-          <input
-            type="text"
-            placeholder="Buscar serviço por nome ou descrição..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full rounded-xl border border-border-subtle bg-canvas/40 pl-9 pr-3 py-1.5 text-xs text-ink placeholder:text-ink-muted focus:outline-none focus:border-accent"
-          />
-        </div>
-        <span className="text-xs text-ink-muted">{filteredServices.length} serviço(s)</span>
-      </div>
-
-      <div
-        role="note"
-        className="rounded-xl border border-border-subtle bg-subtle/70 px-4 py-3 text-xs text-ink-secondary"
-      >
-        {t.owner.commissionsBookingHint}
-      </div>
-
-      {loading ? (
-        <CardListSkeleton count={3} />
-      ) : error ? (
-        <ErrorState
-          title={t.errors.networkTitle}
-          description={error}
-          retryLabel={t.common.retry}
-          onRetry={() => void loadAll()}
-        />
-      ) : services.length === 0 ? (
-        <EmptyState
-          title={t.common.noData}
-          description={t.owner.servicesTitle}
-          icon={<Wrench className="h-6 w-6" aria-hidden="true" />}
-          action={
-            <Button
-              type="button"
-              onClick={openCreateService}
-              className="min-h-11 rounded-full bg-accent px-5 text-accent-ink hover:bg-accent-hover cursor-pointer"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              {t.owner.newService}
-            </Button>
-          }
-        />
       ) : (
-        <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className={`space-y-6 transition-opacity duration-[250ms] ${isRefreshing ? "opacity-60" : "opacity-100"}`} aria-busy={isRefreshing}>
+          <section data-motion-block="1" className="grid gap-3 sm:grid-cols-3">
+            <KpiCard
+              variant="accent"
+              label={t.nav.ownerServices}
+              icon={<Wrench className="size-4" aria-hidden="true" />}
+              value={<span data-motion="count" className="tabular-nums">{kpis.total}</span>}
+            />
+
+            <KpiCard
+              variant="success"
+              label={t.common.active}
+              icon={<Power className="size-4" aria-hidden="true" />}
+              value={<span data-motion="count" className="tabular-nums">{kpis.activeCount}</span>}
+            />
+
+            <KpiCard
+              variant="accent"
+              label={t.owner.workSchedules}
+              icon={<Clock className="size-4" aria-hidden="true" />}
+              value={<span data-motion="count" className="tabular-nums">{kpis.teamCount}</span>}
+            />
+          </section>
+
+          <div data-motion-block="2" className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-title-sm font-bold text-ink">
+                {t.owner.servicesTitle}
+              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleExportCsv}
+                  className="min-h-11 rounded-full px-4 cursor-pointer"
+                >
+                  <Download className="h-4 w-4" aria-hidden="true" />
+                  Salvar em CSV
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setScheduleDrawerOpen(true);
+                    setScheduleSaved(false);
+                    if (collaborators[0] && !scheduleCollabId) {
+                      void loadCollaboratorSchedule(collaborators[0].id);
+                    }
+                  }}
+                  className="min-h-11 rounded-full px-4 cursor-pointer"
+                >
+                  <Clock className="h-4 w-4" aria-hidden="true" />
+                  {t.owner.workSchedules}
+                </Button>
+                <Button
+                  type="button"
+                  onClick={openCreateService}
+                  className="min-h-11 rounded-full bg-accent px-5 text-accent-ink hover:bg-accent-hover cursor-pointer"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  {t.owner.newService}
+                </Button>
+              </div>
+            </div>
+
+            {/* Barra de Busca de Serviços */}
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-border-subtle bg-surface p-3">
+              <div className="relative w-64 sm:w-80">
+                <Search className="absolute left-3 top-2.5 size-4 text-ink-muted" />
+                <input
+                  type="text"
+                  placeholder="Buscar serviço por nome ou descrição..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full rounded-xl border border-border-subtle bg-canvas/40 pl-9 pr-3 py-1.5 text-xs text-ink placeholder:text-ink-muted focus:outline-none focus:border-accent"
+                />
+              </div>
+              <span className="text-xs text-ink-muted">{filteredServices.length} serviço(s)</span>
+            </div>
+
+            <div
+              role="note"
+              className="rounded-xl border border-border-subtle bg-subtle/70 px-4 py-3 text-xs text-ink-secondary"
+            >
+              {t.owner.commissionsBookingHint}
+            </div>
+          </div>
+
+          <div data-motion-block="3">
+            {error ? (
+              <ErrorState
+                title={t.errors.networkTitle}
+                description={error}
+                retryLabel={t.common.retry}
+                onRetry={() => void loadAll()}
+              />
+            ) : services.length === 0 ? (
+              <EmptyState
+                title={t.common.noData}
+                description={t.owner.servicesTitle}
+                icon={<Wrench className="h-6 w-6" aria-hidden="true" />}
+                action={
+                  <Button
+                    type="button"
+                    onClick={openCreateService}
+                    className="min-h-11 rounded-full bg-accent px-5 text-accent-ink hover:bg-accent-hover cursor-pointer"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    {t.owner.newService}
+                  </Button>
+                }
+              />
+            ) : (
+              <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
           {filteredServices.map((service) => (
             <article
               key={service.id}
@@ -781,6 +805,9 @@ export function ServicesPanel() {
               </div>
             </article>
           ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
 

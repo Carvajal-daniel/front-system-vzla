@@ -6,7 +6,8 @@ import { toast } from "sonner";
 import { useSession } from "@/components/ui/auth-guard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { KpiCard, type KpiCardVariant } from "@/components/ui/kpi-card";
+import { KpiCard, KpiCardSkeleton, type KpiCardVariant } from "@/components/ui/kpi-card";
+import { usePageMotionReady } from "@/components/ui/page-motion";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { INVENTORY_CHANGED_EVENT } from "@/lib/api-client";
 import { getCurrencyFormatter, getTodayIsoDateInTimezone } from "@/lib/format";
@@ -48,7 +49,7 @@ function StockCard({
       valueTone={isCritical ? "danger" : "default"}
       label={title}
       icon={<Icon className="size-4" aria-hidden="true" />}
-      value={value}
+      value={<span data-motion="count" className="tabular-nums">{value}</span>}
       subtitle={
         hint ? (
           <span className={isCritical ? "font-semibold text-[var(--status-danger-ink)]" : undefined}>
@@ -135,6 +136,18 @@ export function InventoryPanel() {
   const summary = useOwnerInventory<InventorySummary>("/inventory/summary", revision);
   const products = useOwnerInventory<InventoryList<InventoryItem>>(view === "items" ? "/inventory/items?" + query : null, revision);
   const movements = useOwnerInventory<InventoryList<InventoryMovement>>(view === "movements" ? "/inventory/movements?" + historyQuery : null, revision);
+  const isDefaultItemQuery =
+    view === "items" &&
+    search === "" &&
+    category === "" &&
+    stockFilter === "all" &&
+    itemPage === 1;
+  const isInitialLoading = summary === undefined || (isDefaultItemQuery && products === undefined);
+  const isRefreshingList =
+    !isInitialLoading &&
+    ((view === "items" && products === undefined) ||
+      (view === "movements" && movements === undefined));
+  usePageMotionReady(!isInitialLoading);
   const today = summary?.today ?? getTodayIsoDateInTimezone(session.company.timezone);
   const number = new Intl.NumberFormat(locale);
   const currency = summary?.currency ?? session.company.currency ?? "BRL";
@@ -280,22 +293,37 @@ export function InventoryPanel() {
       </div>
     </header>
     {notice && <p role="status" className="rounded-lg border border-border-subtle bg-subtle px-4 py-2 text-sm font-medium text-ink">{notice}</p>}
-    {summary ? <section data-motion="stagger" className="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-label={f.summaryTitle}>
-      <StockCard title={x.totalItems} icon={Package} value={number.format(summary.totalItems)} tone="blue" onClick={showAllItems} />
-      <StockCard title={x.stockCost} icon={Wallet} value={money(summary.stockCostCents)} tone="emerald" />
-      <StockCard title={x.lowItems} icon={TriangleAlert} value={number.format(summary.lowStockItems)}
-        tone={summary.lowStockItems > 0 ? "critical" : "emerald"}
-        hint={summary.lowStockItems === 0 ? (locale === "es" ? "Todo al día" : "Tudo em dia") : (locale === "es" ? "Atención: reponer stock" : "Atenção: repor estoque")} onClick={showLowStockItems} />
-      <StockCard title={x.monthlyOut} icon={Boxes} value={number.format(summary.outgoingMovements)} tone="violet"
-        hint={x.monthlySales + " · " + money(summary.salesCents)} onClick={showMonthlyMovements} />
-    </section> : <div className={ownerSection}><RequestState result={summary} onRetry={refresh} /></div>}
-    <section ref={listSectionRef} className={ownerSection}>
-      <div className="flex flex-wrap gap-2 border-b border-border-subtle p-4">
-        <Button type="button" size="sm" variant={view === "items" ? "default" : "outline"} aria-pressed={view === "items"}
-          onClick={() => setView("items")}>{x.inventoryItems}</Button>
-        <Button type="button" size="sm" variant={view === "movements" ? "default" : "outline"} aria-pressed={view === "movements"}
-          onClick={() => { setHistoryItem(undefined); setMovementPage(1); setView("movements"); }}>{x.inventoryHistory}</Button>
+    {isInitialLoading ? (
+      <div className="space-y-5" aria-busy="true" aria-label={t.common.loading}>
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          {[1, 2, 3, 4].map((idx) => (
+            <KpiCardSkeleton key={idx} />
+          ))}
+        </div>
+        <div className="h-16 animate-pulse rounded-2xl border border-border-subtle bg-surface" />
+        <div className="h-72 animate-pulse rounded-2xl border border-border-subtle bg-surface" />
       </div>
+    ) : (
+      <div className={`space-y-5 transition-opacity duration-[250ms] ${isRefreshingList ? "opacity-65" : "opacity-100"}`} aria-busy={isRefreshingList}>
+        {summary ? <section data-motion-block="1" className="grid grid-cols-2 gap-3 xl:grid-cols-4" aria-label={f.summaryTitle}>
+          <StockCard title={x.totalItems} icon={Package} value={number.format(summary.totalItems)} tone="blue" onClick={showAllItems} />
+          <StockCard title={x.stockCost} icon={Wallet} value={money(summary.stockCostCents)} tone="emerald" />
+          <StockCard title={x.lowItems} icon={TriangleAlert} value={number.format(summary.lowStockItems)}
+            tone={summary.lowStockItems > 0 ? "critical" : "emerald"}
+            hint={summary.lowStockItems === 0 ? (locale === "es" ? "Todo al día" : "Tudo em dia") : (locale === "es" ? "Atención: reponer stock" : "Atenção: repor estoque")} onClick={showLowStockItems} />
+          <StockCard title={x.monthlyOut} icon={Boxes} value={number.format(summary.outgoingMovements)} tone="violet"
+            hint={x.monthlySales + " · " + money(summary.salesCents)} onClick={showMonthlyMovements} />
+        </section> : <div className={ownerSection}><RequestState result={summary} onRetry={refresh} /></div>}
+        <section ref={listSectionRef} className={ownerSection}>
+          <div data-motion-block="2">
+            <div className="flex flex-wrap gap-2 border-b border-border-subtle p-4">
+              <Button type="button" size="sm" variant={view === "items" ? "default" : "outline"} aria-pressed={view === "items"}
+                onClick={() => setView("items")}>{x.inventoryItems}</Button>
+              <Button type="button" size="sm" variant={view === "movements" ? "default" : "outline"} aria-pressed={view === "movements"}
+                onClick={() => { setHistoryItem(undefined); setMovementPage(1); setView("movements"); }}>{x.inventoryHistory}</Button>
+            </div>
+          </div>
+          <div data-motion-block="3">
       {view === "items" ? <>
         <div className="flex flex-wrap items-end gap-3 border-b border-border-subtle bg-subtle/40 px-4 py-3">
           <label className={ownerField + " min-w-48 flex-1"}>{x.inventorySearch}
@@ -326,7 +354,7 @@ export function InventoryPanel() {
                 {[x.name, f.expenseCategory, x.stockQty, x.costPrice, x.salePrice, locale === "es" ? "Margen" : "Margem", locale === "es" ? "Acciones" : "Ações"].map((title) =>
                   <th scope="col" key={title} className={tableTitle}>{title}</th>)}
               </tr></thead>
-              <tbody data-motion="list" className="divide-y divide-border-subtle text-ink">
+              <tbody className="divide-y divide-border-subtle text-ink">
                 {visibleItems.map((item) => {
                   const critical = item.currentStock === 0;
                   const low = isLow(item);
@@ -435,6 +463,9 @@ export function InventoryPanel() {
           {(movementPage > 1 || movements.hasMore) && <Pager page={movementPage} hasMore={movements.hasMore} onChange={setMovementPage} />}
         </> : <RequestState result={movements} onRetry={refresh} />}
       </>}
-    </section>
+          </div>
+        </section>
+      </div>
+    )}
   </div>;
 }

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { agendaBookingSignal } from "@/lib/agenda-sync";
 import { apiRequest } from "@/lib/api-client";
+import { fetchWithTenantCache, invalidateTenantCache } from "@/lib/tenant-cache";
 import type { Appointment } from "@/lib/types/appointment";
 import type { AppointmentPayment } from "@/lib/types/finance";
 
@@ -214,7 +215,15 @@ function mergeBlockedTag(currentTags: string[], isBlocked?: boolean): string[] |
   return isBlocked ? [...cleaned, "blocked"] : cleaned;
 }
 
-export function useClients(companyId: string) {
+export interface UseClientsOptions {
+  // Quando false (ex.: grade da Agenda), evita baixar todo o histórico de agendamentos e pagamentos.
+  includeFinancialHistory?: boolean;
+}
+
+const CLIENTS_CACHE_STALE_MS = 30_000;
+
+export function useClients(companyId: string, options: UseClientsOptions = {}) {
+  const includeFinancialHistory = options.includeFinancialHistory ?? true;
   const [apiClients, setApiClients] = useState<ApiClientRecord[]>([]);
   const [deletedKeys, setDeletedKeys] = useState<string[]>([]);
   const [rawAppointments, setRawAppointments] = useState<Appointment[]>([]);
@@ -227,7 +236,7 @@ export function useClients(companyId: string) {
   const [loading, setLoading] = useState(true);
   const loadingRequest = useRef<AbortController | null>(null);
 
-  // Carrega a base oficial de clientes (/v1/clients) + agendamentos e financeiro
+  // Carrega a base oficial de clientes (/v1/clients) e, no modo completo, histórico de agendamentos e financeiro
   const refresh = useCallback(
     async (showLoading = true) => {
       if (!companyId) return;
@@ -236,6 +245,23 @@ export function useClients(companyId: string) {
       loadingRequest.current = request;
       if (showLoading) setLoading(true);
       try {
+        if (!includeFinancialHistory) {
+          const clientsRes = await fetchWithTenantCache(
+            companyId,
+            "clients:list",
+            CLIENTS_CACHE_STALE_MS,
+            () =>
+              apiRequest<{ clients: ApiClientRecord[]; deletedKeys?: string[] }>("/v1/clients", {
+                signal: request.signal,
+              }),
+            !showLoading,
+          );
+          if (request.signal.aborted) return;
+          setApiClients(clientsRes.clients ?? []);
+          setDeletedKeys(clientsRes.deletedKeys ?? []);
+          return;
+        }
+
         const [clientsRes, apps, details] = await Promise.all([
           apiRequest<{ clients: ApiClientRecord[]; deletedKeys?: string[] }>("/v1/clients", {
             signal: request.signal,
@@ -293,7 +319,7 @@ export function useClients(companyId: string) {
         if (!request.signal.aborted) setLoading(false);
       }
     },
-    [companyId],
+    [companyId, includeFinancialHistory],
   );
 
   useEffect(() => {
@@ -340,7 +366,7 @@ export function useClients(companyId: string) {
         tags,
         isBlocked: tags.includes("blocked"),
         profileFields: detail,
-        totalVisits: 0,
+        totalVisits: !includeFinancialHistory && item.lastVisitAt ? 1 : 0,
         noShows: 0,
         lastVisitAt: item.lastVisitAt,
         totalSpentCents: item.totalSpentCents,
@@ -478,7 +504,7 @@ export function useClients(companyId: string) {
     return Array.from(clientsById.values()).sort((a, b) =>
       a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" }),
     );
-  }, [apiClients, deletedKeys, rawAppointments, paymentsMap, bookingDetails]);
+  }, [apiClients, deletedKeys, includeFinancialHistory, rawAppointments, paymentsMap, bookingDetails]);
 
   const fetchClientById = useCallback(async (id: string) => {
     if (!UUID_REGEX.test(id)) return null;
@@ -512,9 +538,10 @@ export function useClients(companyId: string) {
     });
 
     setApiClients((previous) => [...previous, client]);
+    invalidateTenantCache(companyId, "clients:");
     window.dispatchEvent(new Event(clientUpdateEvent));
     return client.id;
-  }, []);
+  }, [companyId]);
 
   const saveClientDetails = useCallback(
     async (id: string, patch: Partial<ClientSupplement>) => {

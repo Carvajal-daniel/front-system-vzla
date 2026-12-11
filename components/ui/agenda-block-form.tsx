@@ -35,7 +35,7 @@ function shiftMonth(date: string, months: number) {
 
 export function AgendaBlockForm({
   company, collaborators, initialDate, initialTime, initialEndTime, initialPersonId,
-  onClose, onCreated, onSavingChange,
+  onClose, onCancel, onCreated, onSavingChange, onDirtyChange,
 }: {
   company: Company;
   collaborators: Collaborator[];
@@ -44,8 +44,10 @@ export function AgendaBlockForm({
   initialEndTime?: string;
   initialPersonId?: string;
   onClose: () => void;
+  onCancel?: () => void;
   onCreated: (created: CreateScheduleBlockResponse[], complete: boolean) => void;
   onSavingChange: (saving: boolean) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const { t } = useLocale();
   const clock = useMemo(() => agendaClock(company.timezone), [company.timezone]);
@@ -72,6 +74,33 @@ export function AgendaBlockForm({
   const [error, setError] = useState("");
   const [remaining, setRemaining] = useState<CreateScheduleBlockPayload[]>([]);
   const [workHours, setWorkHours] = useState<{ id: string; schedules: WorkScheduleSlot[] }>();
+  const [initialSnapshot] = useState(() => ({
+    collaboratorId: initialPersonId ?? "",
+    allDay: false,
+    startDate: initialDate,
+    startTime: initialRange.start ? minuteTime(initialRange.start.minute) : "12:00",
+    endDate: initialRange.end?.date ?? initialDate,
+    endTime: initialRange.end ? minuteTime(initialRange.end.minute) : "13:00",
+    frequency: "ONCE" as Frequency,
+    period: "4w" as RepeatPeriod,
+    notifyClientsViaWhatsApp: hasAutoAbsenceWhatsApp,
+  }));
+
+  const isDirty =
+    collaboratorId !== initialSnapshot.collaboratorId ||
+    allDay !== initialSnapshot.allDay ||
+    startDate !== initialSnapshot.startDate ||
+    startTime !== initialSnapshot.startTime ||
+    endDate !== initialSnapshot.endDate ||
+    endTime !== initialSnapshot.endTime ||
+    frequency !== initialSnapshot.frequency ||
+    (frequency !== "ONCE" && period !== initialSnapshot.period) ||
+    reason.trim().length > 0 ||
+    notifyClientsViaWhatsApp !== initialSnapshot.notifyClientsViaWhatsApp;
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
 
   useEffect(() => {
     if (!allDay || !collaboratorId) return;
@@ -302,7 +331,7 @@ export function AgendaBlockForm({
 
       {error && <p role="alert" className="rounded-xl bg-[var(--status-danger-bg)] p-3 text-xs text-[var(--status-danger-ink)]">{error}</p>}
       <div className="flex justify-end gap-2">
-        <button type="button" disabled={saving} onClick={onClose}
+        <button type="button" disabled={saving} onClick={onCancel ?? onClose}
           className="min-h-10 cursor-pointer rounded-xl border border-border-subtle px-4 text-sm font-medium text-ink hover:bg-subtle disabled:opacity-50">
           {t.common.cancel}
         </button>

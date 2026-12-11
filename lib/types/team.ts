@@ -95,6 +95,7 @@ export interface UpdateCollaboratorStatusPayload {
 }
 
 export interface WorkScheduleSlot {
+  collaboratorId?: string;
   dayOfWeek: DayOfWeek;
   isWorkingDay: boolean;
   startTime: string | null;

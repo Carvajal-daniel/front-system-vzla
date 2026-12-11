@@ -12,6 +12,7 @@ import { agendaBoundary, agendaClock, agendaMonth, agendaRange, agendaViews, bui
 import type { AgendaView } from "@/lib/agenda";
 import { ApiError, apiRequest } from "@/lib/api-client";
 import { agendaBookingSignal } from "@/lib/agenda-sync";
+import { fetchWithTenantCache } from "@/lib/tenant-cache";
 import { formatDateTimeInTimezone, formatPriceFromCents, formatTimeInTimezone, getTodayIsoDateInTimezone } from "@/lib/format";
 import { agendaStrings } from "@/lib/i18n/agenda";
 import { useLocale } from "@/lib/i18n/locale-context";
@@ -38,7 +39,7 @@ import { AgendaMonthGrid, agendaRangeLabel, AgendaTimeGrid } from "./agenda-cale
 import { AgendaDialog, ProfessionalAvatar, ProfessionalAvatarStack } from "./agenda-controls";
 import type { AgendaPerson } from "./agenda-controls";
 import { AgendaEditor, type AgendaEditorTab } from "./agenda-editor";
-import { AgendaStatusBar, AgendaStatusIcon, AgendaStatusLegend, FitInBadge, getAgendaCardStyle, getAgendaSecondaryInk, getAgendaStatusAccent, isInactiveAppointmentStatus } from "./agenda-status";
+import { AGENDA_CARD_ELEVATION_CLASS, AgendaStatusIcon, AgendaStatusLegend, FitInBadge, getAgendaCardStyle, getAgendaSecondaryInk, getAgendaStatusAccent, isInactiveAppointmentStatus, isRescheduledAppointment, RescheduledBadge } from "./agenda-status";
 import { StatusDot, type StatusTone } from "./status-badge";
 import { SmartWaitlistDrawer } from "./smart-waitlist-drawer";
 
@@ -102,12 +103,13 @@ type EditorTarget =
   | null;
 const emptyAppointments: Appointment[] = [];
 const emptyBlocks: ScheduleBlock[] = [];
+const emptyWorkSchedules: WorkScheduleSlot[] = [];
 const metricIcons = [CalendarDays, CheckCircle2, Clock3, XCircle];
 const metricIconTones = [
   "bg-subtle text-ink",
-  "bg-subtle text-[var(--status-confirmed)]",
-  "bg-subtle text-[var(--status-info)]",
-  "bg-subtle text-[var(--status-danger)]",
+  "bg-subtle text-[var(--agenda-confirmed-accent)]",
+  "bg-subtle text-[var(--agenda-pending-accent)]",
+  "bg-subtle text-[var(--agenda-canceled-accent)]",
 ];
 const controlBase = "min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-3 text-xs font-semibold text-ink-secondary transition-colors hover:border-border-strong hover:text-ink focus-visible:outline-2 focus-visible:outline-accent lg:min-h-9 lg:px-2.5";
 const control = `inline-flex ${controlBase}`;
@@ -126,6 +128,7 @@ function useAgendaRange<T extends { id: string }>(
   const [result, setResult] = useState<{ key: string; rows?: T[]; error?: boolean }>(() =>
     cachedEntry ? { key, rows: cachedEntry.rows as T[] } : { key: "" },
   );
+  const [fetching, setFetching] = useState(false);
   const lastValidRowsRef = useRef<T[] | undefined>(
     cachedEntry ? (cachedEntry.rows as T[]) : undefined,
   );
@@ -154,6 +157,7 @@ function useAgendaRange<T extends { id: string }>(
     async function load(background = false) {
       if (inFlight || controller.signal.aborted) return;
       inFlight = true;
+      setFetching(true);
       try {
         const response = await apiRequest<T[] | { appointments?: T[]; blocks?: T[]; items?: T[] }>(path, {
           query: { from: agendaBoundary(from, timezone), to: agendaBoundary(to, timezone) },
@@ -177,6 +181,7 @@ function useAgendaRange<T extends { id: string }>(
         if (!controller.signal.aborted && !background) setResult({ key, error: true });
       } finally {
         inFlight = false;
+        if (!controller.signal.aborted) setFetching(false);
         if (revalidateAfterRequest) {
           revalidateAfterRequest = false;
           void load(true);
@@ -244,6 +249,7 @@ function useAgendaRange<T extends { id: string }>(
   return {
     rows: activeRows,
     loading: enabled && !hasVisibleData,
+    refreshing: enabled && fetching && hasVisibleData,
     error: enabled && result.key === key && result.error,
   };
 }
@@ -378,6 +384,7 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
   } | null>(null);
   const lastOpenedTriggerRef = useRef<HTMLElement | null>(null);
   const [refresh, setRefresh] = useState(0);
+  const [scrollToNowSignal, setScrollToNowSignal] = useState(0);
 
   useEffect(() => {
     setSidebarCollapsed(readSidebarCollapsed());
@@ -457,12 +464,12 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
     if (received) toast.info(copy.newBookingReceived);
   }, [copy.newBookingReceived, watchStartedAt]);
   const vacancy = vacancies[0];
-  // Carrega a base de clientes uma única vez no workspace para identificar primeira visita e cadastro automático
+  // Carrega a base de clientes em modo liviano na Agenda (sem baixar todo o histórico financeiro/agendamentos)
   const {
     clients: clientRecords,
     createClient,
     hasRegisteredClient,
-  } = useClients(isOwner ? company.id : "");
+  } = useClients(isOwner ? company.id : "", { includeFinancialHistory: false });
   const [missingPhoneConfirm, setMissingPhoneConfirm] = useState<{
     appointment: Appointment;
     phone: string;
@@ -503,7 +510,19 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
   const [receipt, setReceipt] = useState<{ id: string; closingOrder: boolean } | null>(null);
   const [busy, setBusy] = useState("");
   const [actionError, setActionError] = useState("");
-  const [catalog, setCatalog] = useState<{ people: Collaborator[]; services: Service[]; error: boolean }>({ people: [], services: [], error: false });
+  const [catalog, setCatalog] = useState<{
+    people: Collaborator[];
+    services: Service[];
+    loading: boolean;
+    loaded: boolean;
+    error: boolean;
+  }>(() => ({
+    people: [],
+    services: [],
+    loading: isOwner,
+    loaded: !isOwner,
+    error: false,
+  }));
 
   const registerVacancy = useCallback((row: Appointment) => {
     const key = `${row.id}/${row.updatedAt}`;
@@ -622,6 +641,12 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
   useEffect(() => {
     if (!isOwner) return;
     const ctl = new AbortController();
+    // Mantém os profissionais já carregados visíveis durante recarga manual/segundo plano para evitar piscada de estado vazio.
+    const loadingTimer = window.setTimeout(() => {
+      if (!ctl.signal.aborted) {
+        setCatalog((old) => ({ ...old, loading: true, error: false }));
+      }
+    }, 0);
     void Promise.all([
       apiRequest<CollaboratorsListResponse | Collaborator[]>("/collaborators", { signal: ctl.signal }),
       apiRequest<{ services?: Service[] } | Service[]>("/services", { signal: ctl.signal }),
@@ -637,7 +662,7 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
         : Array.isArray(services?.services)
           ? services.services
           : [];
-      setCatalog({ people, services: serviceList, error: false });
+      setCatalog({ people, services: serviceList, loading: false, loaded: true, error: false });
       // Older collaborator responses omit avatarUrl from their serialized schema.
       if (people.some((person) => person.avatarUrl === undefined)) {
         const profiles = await apiRequest<Pick<FinanceSummaryResponse, "byCollaborator">>("/finance/summary", {
@@ -649,8 +674,13 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
           ...person, avatarUrl: person.avatarUrl === undefined ? avatars.get(person.id) : person.avatarUrl,
         })) }));
       }
-    }).catch(() => { if (!ctl.signal.aborted) setCatalog((old) => ({ ...old, error: true })); });
-    return () => ctl.abort();
+    }).catch(() => {
+      if (!ctl.signal.aborted) setCatalog((old) => ({ ...old, loading: false, loaded: true, error: true }));
+    });
+    return () => {
+      window.clearTimeout(loadingTimer);
+      ctl.abort();
+    };
   }, [initialToday, isOwner, refresh]);
 
   useEffect(() => {
@@ -668,6 +698,9 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
   const activePeople = useMemo(() => isOwner ? catalog.people.filter((person) => person.isActive) : [session], [isOwner, catalog.people, session]);
   const selectedPeople = useMemo(() => selectedPersonIds === null ? activePeople : activePeople.filter(({ id }) => selectedPersonIds.has(id)),
     [activePeople, selectedPersonIds]);
+  const isLoadingCollaborators = isOwner && (catalog.loading || !catalog.loaded);
+  const isInitialAgendaLoading = main.loading || (isOwner && !catalog.loaded);
+  const isAgendaRefreshing = main.loading || main.refreshing || (isOwner && catalog.loading);
   // Abaixo de 768px na visão Dia, exibe um profissional por vez com seletor de avatares
   const effectiveMobilePersonId = useMemo(() => {
     if (!selectedPeople.length) return "";
@@ -690,27 +723,82 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
   useEffect(() => {
     if (!showTimeGrid) return;
     const controller = new AbortController();
-    const paths = isOwner
-      ? selectedPeople.map(({ id }) => `/collaborators/${encodeURIComponent(id)}/work-schedules`)
-      : ["/me/work-schedules"];
-    void Promise.all(paths.map((path) =>
-      apiRequest<{ schedules: WorkScheduleSlot[] } | WorkScheduleSlot[]>(path, { signal: controller.signal })
-        .then((response) => Array.isArray(response) ? response : response.schedules ?? [])
-        .catch(() => []),
-    )).then((schedules) => {
+    const cacheScope = `${company.id}:${session.id}`;
+
+    async function loadSchedules() {
+      if (isOwner) {
+        // Busca em lote todas as escalas da empresa em uma única chamada (elimina N+1 por profissional),
+        // com fallback seguro por colaborador caso o endpoint batch não esteja disponível.
+        const allSlots = await fetchWithTenantCache(
+          cacheScope,
+          "work-schedules:company",
+          5 * 60_000,
+          async () => {
+            try {
+              const response = await apiRequest<{ schedules: WorkScheduleSlot[] } | WorkScheduleSlot[]>(
+                "/work-schedules",
+                { signal: controller.signal },
+              );
+              return Array.isArray(response) ? response : response.schedules ?? [];
+            } catch {
+              const perPerson = await Promise.all(
+                selectedPeople.map(({ id }) =>
+                  apiRequest<{ schedules: WorkScheduleSlot[] } | WorkScheduleSlot[]>(
+                    `/collaborators/${encodeURIComponent(id)}/work-schedules`,
+                    { signal: controller.signal },
+                  )
+                    .then((res) => (Array.isArray(res) ? res : res.schedules ?? []))
+                    .catch(() => []),
+                ),
+              );
+              return perPerson.flat();
+            }
+          },
+          refresh > 0,
+        );
+        if (controller.signal.aborted) return;
+
+        const byPerson = new Map<string, WorkScheduleSlot[]>();
+        for (const person of selectedPeople) {
+          byPerson.set(person.id, []);
+        }
+        const selectedSet = new Set(selectedPeople.map((person) => person.id));
+        const filteredSlots: WorkScheduleSlot[] = [];
+        for (const slot of allSlots) {
+          if (!slot.collaboratorId || !selectedSet.has(slot.collaboratorId)) continue;
+          filteredSlots.push(slot);
+          const list = byPerson.get(slot.collaboratorId) ?? [];
+          list.push(slot);
+          byPerson.set(slot.collaboratorId, list);
+        }
+        setWorkSchedules({ people: selectedPeople, slots: filteredSlots, byPerson });
+        return;
+      }
+
+      const ownSlots = await fetchWithTenantCache(
+        cacheScope,
+        "work-schedules:me",
+        5 * 60_000,
+        () =>
+          apiRequest<{ schedules: WorkScheduleSlot[] } | WorkScheduleSlot[]>(
+            "/me/work-schedules",
+            { signal: controller.signal },
+          )
+            .then((response) => (Array.isArray(response) ? response : response.schedules ?? []))
+            .catch(() => []),
+        refresh > 0,
+      );
       if (controller.signal.aborted) return;
       const byPerson = new Map<string, WorkScheduleSlot[]>();
-      if (isOwner) {
-        selectedPeople.forEach((person, idx) => {
-          byPerson.set(person.id, schedules[idx] ?? []);
-        });
-      } else if (selectedPeople[0]) {
-        byPerson.set(selectedPeople[0].id, schedules[0] ?? []);
+      if (selectedPeople[0]) {
+        byPerson.set(selectedPeople[0].id, ownSlots);
       }
-      setWorkSchedules({ people: selectedPeople, slots: schedules.flat(), byPerson });
-    });
+      setWorkSchedules({ people: selectedPeople, slots: ownSlots, byPerson });
+    }
+
+    void loadSchedules();
     return () => controller.abort();
-  }, [isOwner, selectedPeople, showTimeGrid, refresh]);
+  }, [company.id, isOwner, selectedPeople, session.id, showTimeGrid, refresh]);
   const filteredPersonIds = useMemo(() => selectedPersonIds === null ? null : new Set(selectedPeople.map(({ id }) => id)), [selectedPeople, selectedPersonIds]);
   const gridPersonId = selectedPeople.length === 1 ? selectedPeople[0].id : undefined;
   const blocks = useMemo(() => schedule.rows.filter((block) => !filteredPersonIds || !block.collaboratorId || filteredPersonIds.has(block.collaboratorId)),
@@ -864,6 +952,15 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
     .reduce((total, row) => total + Math.round(row.servicePriceInCentsSnapshot * row.commissionPercentageSnapshot / 100), 0);
 
   function navigate(date: string) { setFocus(date); setMiniMonth(date); setHighlightedId(""); }
+  // Garante re-centralização na linha da hora atual mesmo quando a data exibida já for hoje.
+  function handleGoToday() {
+    navigate(today);
+    setScrollToNowSignal((value) => value + 1);
+  }
+  function handleManualRefresh() {
+    setRefresh((value) => value + 1);
+    setScrollToNowSignal((value) => value + 1);
+  }
   function changeStatus(value: Filter) { setStatus(value); setHighlightedId(""); setOpenedFromAlert(false); }
   function openAppointmentDetails(row: Appointment) {
     lastOpenedTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -1254,16 +1351,24 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
       (unpaidCompleted || awaitingClosure);
     const hasActionBadge = needsCompleteBadge || needsChargeBadge;
     const isFitIn = Boolean(row.isFitIn);
+    const isRescheduled = isRescheduledAppointment(row);
     const fitInLabel = "Encaixe";
+    const rescheduledLabel = locale === "es" ? "Reprogramado" : "Reagendado";
     const statusLabel = needsCompleteBadge
       ? "Aguardando fech."
       : row.status === "PENDING" || row.status === "PENDING_PAYMENT"
-        ? "Pendente"
-        : t.status[row.status];
+        ? "Por confirmar"
+        : row.status === "COMPLETED"
+          ? "Finalizado"
+          : row.status === "NO_SHOW"
+            ? "Faltou"
+            : t.status[row.status];
     const firstName = row.clientName.trim().split(/\s+/)[0] || row.clientName;
-    const statusAccent = getAgendaStatusAccent(row.status);
+    const statusAccent = getAgendaStatusAccent(row.status, isFitIn, isRescheduled);
+    const secondaryInk = getAgendaSecondaryInk(row.status, isFitIn, isRescheduled);
     const description = [
       isFitIn ? fitInLabel : null,
+      isRescheduled ? rescheduledLabel : null,
       row.clientName,
       row.serviceNameSnapshot,
       `${start} – ${end}`,
@@ -1287,21 +1392,21 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
         <div
           data-agenda-status={row.status}
           data-agenda-fit-in={isFitIn || undefined}
+          data-agenda-rescheduled={isRescheduled || undefined}
           data-agenda-event
           data-agenda-highlighted={row.id === highlightedId || undefined}
           style={cardStyle}
-          className={`relative flex h-6 w-full min-w-0 items-center overflow-hidden rounded-[7px] border pl-[5px] pr-1.5 transition-colors hover:border-border-strong ${
-            isInactive ? "opacity-60" : ""
+          className={`relative flex h-6 w-full min-w-0 items-center overflow-hidden rounded-[7px] border border-l-[3px] px-1.5 shadow-xs hover:shadow-sm transition-all duration-150 ${
+            isCanceled ? "opacity-75" : ""
           } ${row.id === highlightedId ? "ring-2 ring-inset ring-accent" : ""}`}
         >
-          <AgendaStatusBar status={row.status} />
           <button
             type="button"
             onClick={(event) => {
               event.stopPropagation();
               handleAppointmentSelect(row);
             }}
-            title={`${isFitIn ? `${fitInLabel} · ` : ""}${start}–${end} · ${row.clientName} · ${row.serviceNameSnapshot} · ${statusLabel}`}
+            title={`${isFitIn ? `${fitInLabel} · ` : ""}${isRescheduled ? `${rescheduledLabel} · ` : ""}${start}–${end} · ${row.clientName} · ${row.serviceNameSnapshot} · ${statusLabel}`}
             aria-label={`${copy.openDetails} · ${description}`}
             className="flex min-w-0 flex-1 cursor-pointer items-center gap-1 overflow-hidden text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
           >
@@ -1313,15 +1418,23 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
               />
             )}
             <span style={{ color: statusAccent }} className="inline-flex shrink-0 items-center">
-              <AgendaStatusIcon status={row.status} className="size-2.5 shrink-0" />
+              <AgendaStatusIcon
+                status={row.status}
+                isFitIn={isFitIn}
+                isRescheduled={isRescheduled}
+                className="size-2.5 shrink-0"
+              />
             </span>
-            <span className="shrink-0 text-[11px] font-medium text-ink-muted tabular-nums">
+            <span style={{ color: secondaryInk }} className="shrink-0 text-[11px] font-medium tabular-nums">
               {start}
             </span>
-            <span className={`min-w-0 flex-1 truncate text-[11px] font-semibold text-ink ${canceledStrike}`}>
+            <span className={`min-w-0 flex-1 truncate text-[11px] font-semibold ${canceledStrike}`}>
               {firstName}
             </span>
             {isFitIn && <FitInBadge iconOnly label={fitInLabel} />}
+            {!isFitIn && isRescheduled && !isCanceled && (
+              <RescheduledBadge iconOnly label={rescheduledLabel} />
+            )}
           </button>
         </div>
       );
@@ -1333,32 +1446,37 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
         <div
           data-agenda-status={row.status}
           data-agenda-fit-in={isFitIn || undefined}
+          data-agenda-rescheduled={isRescheduled || undefined}
           data-agenda-event
           data-agenda-highlighted={row.id === highlightedId || undefined}
           style={cardStyle}
-          className={`relative flex size-full min-w-0 overflow-hidden rounded-[10px] border transition-colors hover:border-border-strong ${
-            isInactive ? "opacity-60" : ""
+          className={`relative flex size-full min-w-0 overflow-visible rounded-[10px] ${AGENDA_CARD_ELEVATION_CLASS} ${
+            isCanceled ? "opacity-75" : ""
           } ${row.id === highlightedId ? "ring-2 ring-inset ring-accent" : ""}`}
         >
-          <AgendaStatusBar status={row.status} />
           <button
             type="button"
             onClick={() => handleAppointmentSelect(row)}
-            title={`${isFitIn ? `${fitInLabel} · ` : ""}${start}–${end} · ${row.clientName} · ${row.serviceNameSnapshot} · ${person?.name ?? ""} · ${statusLabel}`}
+            title={`${isFitIn ? `${fitInLabel} · ` : ""}${isRescheduled ? `${rescheduledLabel} · ` : ""}${start}–${end} · ${row.clientName} · ${row.serviceNameSnapshot} · ${person?.name ?? ""} · ${statusLabel}`}
             aria-label={`${copy.openDetails} · ${description}`}
-            className={`flex min-w-0 flex-1 cursor-pointer flex-col items-start overflow-hidden pl-2.5 pr-1.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent group-active/agenda-drag:cursor-grabbing ${
+            className={`flex min-w-0 flex-1 cursor-pointer flex-col items-start overflow-hidden pl-2 pr-1.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent group-active/agenda-drag:cursor-grabbing ${
               isShort30 || isNarrow ? "justify-center py-0.5" : "justify-start gap-0.5 py-1.5"
             }`}
           >
             {isShort30 ? (
               <span className="flex w-full min-w-0 items-center gap-1 leading-tight">
                 <span style={{ color: statusAccent }} className="inline-flex shrink-0 items-center">
-                  <AgendaStatusIcon status={row.status} className="size-2.5 shrink-0" />
+                  <AgendaStatusIcon
+                    status={row.status}
+                    isFitIn={isFitIn}
+                    isRescheduled={isRescheduled}
+                    className="size-2.5 shrink-0"
+                  />
                 </span>
-                <span className="shrink-0 text-[11px] font-medium text-ink-muted tabular-nums">
+                <span style={{ color: secondaryInk }} className="shrink-0 text-[11px] font-medium tabular-nums">
                   {start}
                 </span>
-                <span data-agenda-week-name className={`min-w-0 flex-1 truncate text-[12px] font-semibold text-ink ${canceledStrike}`}>
+                <span data-agenda-week-name className={`min-w-0 flex-1 truncate text-[12px] font-semibold ${canceledStrike}`}>
                   {firstName}
                 </span>
                 {isFitIn && <FitInBadge iconOnly label={fitInLabel} />}
@@ -1375,9 +1493,14 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
                 <span className="flex w-full min-w-0 items-center justify-between gap-1 leading-tight">
                   <span className="inline-flex min-w-0 items-center gap-1">
                     <span style={{ color: statusAccent }} className="inline-flex shrink-0 items-center">
-                      <AgendaStatusIcon status={row.status} className="size-3 shrink-0" />
+                      <AgendaStatusIcon
+                        status={row.status}
+                        isFitIn={isFitIn}
+                        isRescheduled={isRescheduled}
+                        className="size-3 shrink-0"
+                      />
                     </span>
-                    <span className="truncate text-[11px] font-medium text-ink-muted tabular-nums">
+                    <span style={{ color: secondaryInk }} className="truncate text-[11px] font-medium tabular-nums">
                       {start}
                     </span>
                     {isFitIn && <FitInBadge iconOnly label={fitInLabel} />}
@@ -1390,11 +1513,11 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
                     />
                   )}
                 </span>
-                <span data-agenda-week-name className={`w-full truncate text-[12px] font-semibold leading-tight text-ink ${canceledStrike}`}>
+                <span data-agenda-week-name className={`w-full truncate text-[12px] font-semibold leading-tight ${canceledStrike}`}>
                   {row.clientName}
                 </span>
                 {!isMedium31to44 && !isNarrow && (
-                  <span className={`w-full truncate text-[11px] leading-tight text-ink-muted ${canceledStrike}`}>
+                  <span style={{ color: secondaryInk }} className={`w-full truncate text-[11px] leading-tight ${canceledStrike}`}>
                     {row.serviceNameSnapshot}
                   </span>
                 )}
@@ -1405,14 +1528,12 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
       );
     }
 
-    // Visão Dia: layout guiado pela ALTURA em pixels (heightPx), fundo 100% opaco, barra lateral 4px, sem sombra/avatares/riscados
-    const secondaryInk = getAgendaSecondaryInk(row.status, isFitIn);
+    // Visão Dia: layout guiado pela ALTURA em pixels (heightPx), fundo encorpado, barra lateral 4px
     const heightPx = layout?.heightPx ?? durationMinutes * 2.8;
     const isTinyHeight = heightPx < 40;
     const isCompactHeight = heightPx >= 40 && heightPx < 56;
     const isNoShow = row.status === "NO_SHOW";
     const hasRoomForFooter = isNoShow ? heightPx >= 56 : hasActionBadge ? heightPx >= 90 : heightPx >= 76;
-    const statusDotColor = getAgendaStatusAccent(row.status, false);
 
     if (isCanceled) {
       return (
@@ -1422,29 +1543,26 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
           data-agenda-event
           data-agenda-highlighted={row.id === highlightedId || undefined}
           style={cardStyle}
-          className={`relative flex h-full w-full min-w-0 items-center overflow-hidden rounded-[8px] border shadow-none ${
+          className={`relative flex h-full w-full min-w-0 items-center overflow-visible rounded-[8px] opacity-75 ${AGENDA_CARD_ELEVATION_CLASS} ${
             row.id === highlightedId ? "ring-2 ring-inset ring-accent" : ""
           }`}
         >
-          <AgendaStatusBar status={row.status} widthClass="w-[4px]" />
           <button
             type="button"
             onClick={() => handleAppointmentSelect(row)}
             aria-label={`${copy.openDetails} · ${description}`}
-            className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 overflow-hidden pl-[14px] pr-[10px] text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+            className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 overflow-hidden px-2.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
           >
-            <XCircle
-              className="size-3.5 shrink-0"
-              style={{ color: "var(--agenda-canceled-accent)" }}
-              aria-hidden="true"
-            />
+            <span style={{ color: "var(--agenda-canceled-accent)" }} className="inline-flex shrink-0 items-center">
+              <AgendaStatusIcon status="CANCELED" className="size-3.5 shrink-0" />
+            </span>
             <span
               style={{ color: secondaryInk }}
               className="shrink-0 text-[12px] font-medium tabular-nums"
             >
               {start}
             </span>
-            <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">
+            <span className="min-w-0 flex-1 truncate text-[13px] font-semibold line-through decoration-current/60">
               {row.clientName}
             </span>
             <span
@@ -1465,16 +1583,15 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
         data-agenda-event
         data-agenda-highlighted={row.id === highlightedId || undefined}
         style={cardStyle}
-        className={`relative flex size-full min-w-0 overflow-hidden rounded-[8px] border shadow-none ${
+        className={`relative flex size-full min-w-0 overflow-visible rounded-[8px] ${AGENDA_CARD_ELEVATION_CLASS} ${
           row.id === highlightedId ? "ring-2 ring-inset ring-accent" : ""
         }`}
       >
-        <AgendaStatusBar status={row.status} isFitIn={isFitIn} widthClass="w-[4px]" />
         <button
           type="button"
           onClick={() => handleAppointmentSelect(row)}
           aria-label={`${copy.openDetails} · ${description}`}
-          className={`flex min-w-0 flex-1 cursor-pointer flex-col items-start overflow-hidden pl-[14px] pr-[10px] text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent group-active/agenda-drag:cursor-grabbing ${
+          className={`flex min-w-0 flex-1 cursor-pointer flex-col items-start overflow-hidden px-2.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent group-active/agenda-drag:cursor-grabbing ${
             isTinyHeight
               ? "justify-center py-0.5"
               : isCompactHeight
@@ -1538,19 +1655,14 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
 
               {hasRoomForFooter && (
                 <span className="mt-auto flex w-full min-w-0 items-center gap-1.5 pt-1 leading-none">
-                  {isNoShow ? (
-                    <AlertTriangle
+                  <span style={{ color: statusAccent }} className="inline-flex shrink-0 items-center">
+                    <AgendaStatusIcon
+                      status={row.status}
+                      isFitIn={isFitIn}
+                      isRescheduled={isRescheduled}
                       className="size-3 shrink-0"
-                      style={{ color: statusDotColor }}
-                      aria-hidden="true"
                     />
-                  ) : (
-                    <span
-                      aria-hidden="true"
-                      style={{ backgroundColor: statusDotColor }}
-                      className="size-2 shrink-0 rounded-full"
-                    />
-                  )}
+                  </span>
                   {!(isNarrow && hasActionBadge) && (
                     <span
                       style={{ color: isNoShow ? "currentColor" : secondaryInk }}
@@ -1699,10 +1811,10 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
       type="button"
       aria-label={t.common.retry}
       title={t.common.retry}
-      onClick={() => setRefresh((value) => value + 1)}
+      onClick={handleManualRefresh}
       className={`${control} min-w-11 px-0 lg:min-w-9 lg:w-9`}
     >
-      <RotateCw size={15} className={main.loading ? "animate-spin" : ""} aria-hidden="true" />
+      <RotateCw size={15} className={isAgendaRefreshing ? "animate-spin" : ""} aria-hidden="true" />
     </button>
   );
   const metricCards = !isOwner ? (
@@ -1850,8 +1962,8 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
         tone: "pending",
         requiresAttention: statusChipCounts.pendingPayment > 0,
       },
-      { value: "COMPLETED", label: t.status.COMPLETED, count: statusChipCounts.completed, tone: "success" },
-      { value: "CANCELED_OR_ABSENT", label: copy.canceled, count: statusChipCounts.canceled, tone: "danger" },
+      { value: "COMPLETED", label: t.status.COMPLETED, count: statusChipCounts.completed, tone: "completed" },
+      { value: "CANCELED_OR_ABSENT", label: copy.canceled, count: statusChipCounts.canceled, tone: "canceled" },
       ...(canManagePayments
         ? [
             {
@@ -1884,7 +1996,7 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
             onClick={() => setRefresh((value) => value + 1)}
             className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2.5 text-xs font-semibold text-ink transition-colors hover:border-border-strong hover:bg-subtle focus-visible:outline-2 focus-visible:outline-accent"
           >
-            <RotateCw size={14} className={main.loading ? "animate-spin" : ""} aria-hidden="true" />
+            <RotateCw size={14} className={isAgendaRefreshing ? "animate-spin" : ""} aria-hidden="true" />
             <span>{t.common.retry}</span>
           </button>
         </div>
@@ -2023,7 +2135,7 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
                     active
                       ? "border-accent bg-accent-soft font-semibold text-ink"
                       : attention
-                        ? "animate-pulse border-amber-500/70 bg-amber-500/15 font-semibold text-amber-800 shadow-[0_0_0_1px_rgba(245,158,11,0.25)] hover:bg-amber-500/20 dark:text-amber-300"
+                        ? "animate-pulse border-[var(--agenda-pending-border)] bg-[var(--agenda-pending-bg)] font-semibold text-[var(--agenda-pending-ink)] hover:opacity-90"
                         : "border-border-subtle bg-surface text-ink-secondary hover:border-border-strong hover:text-ink"
                   }`}
                 >
@@ -2031,7 +2143,7 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
                   {attention && (
                     <span
                       aria-hidden="true"
-                      className="size-1.5 shrink-0 rounded-full bg-amber-500"
+                      className="size-1.5 shrink-0 rounded-full bg-[var(--agenda-pending-accent)]"
                     />
                   )}
                 </button>
@@ -2042,6 +2154,53 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
       </div>
     </div>
   );
+
+  const handleGridQuickCancel = useCallback((row: Appointment) => {
+    setOpened(null);
+    setQuickSheetAppointment(null);
+    setCanceling(row);
+    setCancelReason("");
+    setActionError("");
+  }, []);
+  const handleGridQuickReschedule = useCallback((row: Appointment) => {
+    setEditor(row);
+  }, []);
+  const handleGridSelectDay = useCallback((date: string) => {
+    setFocus(date);
+    setMiniMonth(date);
+    setHighlightedId("");
+    setView("day");
+  }, []);
+  const handleGridRescheduleConflict = useCallback(() => {
+    toast.warning(copy.professionalAlreadyBooked);
+  }, [copy.professionalAlreadyBooked]);
+  const handleGridCascadeDelay = useCallback((person: AgendaPerson, delayMinutes: CascadeDelayMinutes) => {
+    setCascadeDelayConfirm({ person, delayMinutes });
+  }, []);
+  const handleGridEmergencyAbsence = useCallback((person: AgendaPerson) => {
+    setEmergencyConfirm({ person, reason: "" });
+  }, []);
+  const handleGridBlockSchedule = useCallback((person: AgendaPerson) => {
+    setEditor({ mode: "new", initialTab: "block", personId: person.id, date: focus });
+  }, [focus]);
+  const handleGridDeleteBlock = useCallback(async (block: ScheduleBlock, person: AgendaPerson) => {
+    setOperationsBusy(true);
+    try {
+      await apiRequest<void>(`/schedule-blocks/${encodeURIComponent(block.id)}`, {
+        method: "DELETE",
+      });
+      toast.success(`Bloqueio de ${person.name} removido com sucesso!`);
+      setRefresh((count) => count + 1);
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError && err.message
+          ? err.message
+          : "Não foi possível remover o bloqueio.",
+      );
+    } finally {
+      setOperationsBusy(false);
+    }
+  }, []);
 
   const gridSkeleton = (
     <div
@@ -2116,7 +2275,7 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
                 {sidebarCollapsed ? <PanelLeftOpen size={16} aria-hidden="true" /> : <PanelLeftClose size={16} aria-hidden="true" />}
               </button>
             )}
-            <button type="button" onClick={() => navigate(today)} className={`${control} px-2.5 sm:px-3`}>{copy.today}</button>
+            <button type="button" onClick={handleGoToday} className={`${control} px-2.5 sm:px-3`}>{copy.today}</button>
             <button type="button" onClick={() => changePeriod(-1)} aria-label={copy.previous} className={`${control} min-w-9 w-9 px-0`}><ChevronLeft size={16} /></button>
             <button type="button" onClick={() => changePeriod(1)} aria-label={copy.next} className={`${control} min-w-9 w-9 px-0`}><ChevronRight size={16} /></button>
             <h3 className="min-w-[140px] flex-1 truncate px-1 text-sm font-semibold text-ink first-letter:uppercase sm:text-base" title={visibleDateLabel} aria-live="polite">{visibleDateLabel}</h3>
@@ -2261,10 +2420,10 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
                           </span>
                         </Menu.Item>
                         <Menu.Item
-                          onClick={() => setRefresh((value) => value + 1)}
+                          onClick={handleManualRefresh}
                           className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium outline-none data-highlighted:bg-accent-soft"
                         >
-                          <RotateCw size={14} className={main.loading ? "animate-spin" : ""} aria-hidden="true" />
+                          <RotateCw size={14} className={isAgendaRefreshing ? "animate-spin" : ""} aria-hidden="true" />
                           <span>Atualizar agenda</span>
                         </Menu.Item>
                       </Menu.Popup>
@@ -2447,7 +2606,13 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
                       {rows.slice(0, 3).map((row) => (
                         <span
                           key={row.id}
-                          style={{ backgroundColor: getAgendaStatusAccent(row.status) }}
+                          style={{
+                            backgroundColor: getAgendaStatusAccent(
+                              row.status,
+                              Boolean(row.isFitIn),
+                              isRescheduledAppointment(row),
+                            ),
+                          }}
                           className="size-1.5 rounded-full"
                         />
                       ))}
@@ -2489,52 +2654,31 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
                   </div>
                 </>
               );
-            }} /></div> : main.loading && main.rows.length === 0 ? (
+            }} /></div> : isInitialAgendaLoading || (main.loading && main.rows.length === 0) ? (
               gridSkeleton
-            ) : view === "day" && !selectedPeople.length ? (
+            ) : !isLoadingCollaborators && view === "day" && !selectedPeople.length ? (
               <p className="rounded-xl border border-border-subtle bg-surface p-5 text-sm text-ink-secondary" role="status">
                 {activePeople.length ? copy.noSelectedProfessionals : copy.noActiveProfessionals}
               </p>
-            ) : <AgendaTimeGrid days={range.days} dayPeople={dayGridPeople} company={company} selected={focus} today={today} now={now} byDay={rowsByDay} slotInterval={settings.agendaInterval}
-              workSchedules={workSchedules?.people === selectedPeople ? workSchedules.slots : []}
+            ) : <AgendaTimeGrid days={range.days} dayPeople={dayGridPeople} company={company} selected={focus} today={today} now={now} byDay={rowsByDay} slotInterval={settings.agendaInterval} scrollToNowSignal={scrollToNowSignal}
+              workSchedules={workSchedules?.people === selectedPeople ? workSchedules.slots : emptyWorkSchedules}
               workSchedulesByPerson={workSchedules?.people === selectedPeople ? workSchedules.byPerson : undefined}
               appointments={status ? shown : main.rows} blocks={blocks} blocksReady={!schedule.loading && !schedule.error && !main.loading && !main.error} staff={staff}
               payments={displayedPayments} firstVisitClientIds={firstVisitClientIds}
               currency={currency} actionBusy={!!busy}
               onQuickConfirm={(row) => void update(row, "CONFIRMED")}
-              onQuickReschedule={isOwner ? (row) => setEditor(row) : undefined}
-              onQuickCancel={(row) => { setOpened(null); setQuickSheetAppointment(null); setCanceling(row); setCancelReason(""); setActionError(""); }}
+              onQuickReschedule={isOwner ? handleGridQuickReschedule : undefined}
+              onQuickCancel={handleGridQuickCancel}
               onQuickCharge={canManagePayments ? (row) => openPayments(row.id, row.awaitingClosure === true) : undefined}
               onOpenDetails={openAppointmentDetails}
-              isOwner={isOwner} onSelect={(date) => { navigate(date); setView("day"); }} renderBlock={(row, compact, layout) => renderEvent(row, compact, true, view === "week" ? "week" : "day", layout)}
+              isOwner={isOwner} onSelect={handleGridSelectDay} renderBlock={(row, compact, layout) => renderEvent(row, compact, true, view === "week" ? "week" : "day", layout)}
               onInspectCanceled={handleAppointmentSelect}
-              onRescheduleDrop={handleRescheduleDrop} onRescheduleConflict={() => toast.warning(copy.professionalAlreadyBooked)}
+              onRescheduleDrop={handleRescheduleDrop} onRescheduleConflict={handleGridRescheduleConflict}
               collaboratorId={gridPersonId} onEmptySlotSelect={handleEmptySlotSelect}
-              onCascadeDelay={isOwner ? (person, delayMinutes) => setCascadeDelayConfirm({ person, delayMinutes }) : undefined}
-              onEmergencyAbsence={isOwner ? (person) => setEmergencyConfirm({ person, reason: "" }) : undefined}
-              onBlockSchedule={isOwner ? (person) => setEditor({ mode: "new", initialTab: "block", personId: person.id, date: focus }) : undefined}
-              onDeleteBlock={
-                isOwner
-                  ? async (block, person) => {
-                      setOperationsBusy(true);
-                      try {
-                        await apiRequest<void>(`/schedule-blocks/${encodeURIComponent(block.id)}`, {
-                          method: "DELETE",
-                        });
-                        toast.success(`Bloqueio de ${person.name} removido com sucesso!`);
-                        setRefresh((count) => count + 1);
-                      } catch (err) {
-                        toast.error(
-                          err instanceof ApiError && err.message
-                            ? err.message
-                            : "Não foi possível remover o bloqueio.",
-                        );
-                      } finally {
-                        setOperationsBusy(false);
-                      }
-                    }
-                  : undefined
-              }
+              onCascadeDelay={isOwner ? handleGridCascadeDelay : undefined}
+              onEmergencyAbsence={isOwner ? handleGridEmergencyAbsence : undefined}
+              onBlockSchedule={isOwner ? handleGridBlockSchedule : undefined}
+              onDeleteBlock={isOwner ? handleGridDeleteBlock : undefined}
               operationsBusy={operationsBusy} />}
       </section>
     </div>
@@ -2783,7 +2927,7 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
         onClose={() => setCascadeDelayResult(null)}
       >
         <div className="space-y-4">
-          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-sm text-ink">
+          <div className="rounded-xl border border-[var(--status-success-border)] bg-[var(--status-success-bg)] p-3.5 text-sm text-[var(--status-success-ink)]">
             <p className="font-semibold">
               {cascadeDelayResult.personName} · +{cascadeDelayResult.result.delayMinutes} minutos
             </p>
@@ -2828,7 +2972,7 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
         onClose={() => setEmergencyConfirm(null)}
       >
         <form onSubmit={confirmEmergencyAbsence} className="space-y-4">
-          <div className="flex items-start gap-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs text-rose-700 dark:text-rose-300">
+          <div className="flex items-start gap-2.5 rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] p-3.5 text-xs text-[var(--status-danger-ink)]">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <div className="space-y-1">
               <p className="font-bold">A agenda do dia ({focus}) será bloqueada imediatamente.</p>
@@ -2867,7 +3011,7 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
             <button
               type="submit"
               disabled={operationsBusy}
-              className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl bg-rose-600 px-4 text-sm font-semibold text-white hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-55"
+              className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl bg-[var(--status-danger)] px-4 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55"
             >
               {operationsBusy && <Loader2 className="size-4 animate-spin" />}
               Bloquear dia e acionar clientes
@@ -2884,7 +3028,7 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
         onClose={() => setEmergencyResult(null)}
       >
         <div className="space-y-4">
-          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-sm text-ink">
+          <div className="rounded-xl border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] p-3.5 text-sm text-[var(--status-warning-ink)]">
             <p className="font-semibold">
               Agenda de {emergencyResult.personName} bloqueada em {emergencyResult.result.date}
             </p>
@@ -3069,7 +3213,7 @@ export function AgendaWorkspace({ session, initialDate, renderReceipt }: {
               ? "Pendientes de días anteriores"
               : "Pendências de dias anteriores"
           }
-          className="fixed right-4 bottom-4 z-40 w-[calc(100vw-2rem)] max-w-sm rounded-2xl border border-amber-500/40 bg-surface p-4 shadow-xl"
+          className="fixed right-4 bottom-4 z-40 w-[calc(100vw-2rem)] max-w-sm rounded-2xl border border-[var(--agenda-pending-border)] bg-surface p-4 shadow-xl"
         >
           <div className="flex items-start gap-3">
             <span className="mt-0.5 text-xl leading-none" aria-hidden="true">

@@ -23,23 +23,27 @@ import { maskCurrency } from "@/components/ui/sensitive-value";
 interface ExecutiveKpisSectionProps {
   from: string;
   to: string;
+  preloadedData?: ExecutiveDashboardResponse | null;
 }
 
-export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
+export function ExecutiveKpisSection({ from, to, preloadedData }: ExecutiveKpisSectionProps) {
   const { hideSensitiveValues } = usePrivacy();
-  const [data, setData] = useState<ExecutiveDashboardResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [fetchedData, setFetchedData] = useState<ExecutiveDashboardResponse | null>(null);
+  const [loading, setLoading] = useState(() => preloadedData === undefined);
+  const hasPreloaded = preloadedData !== undefined;
+  const data = hasPreloaded ? preloadedData : fetchedData;
 
   useEffect(() => {
+    if (hasPreloaded) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       setLoading(true);
       void getExecutiveDashboard({ from, to }, controller.signal)
         .then((res) => {
-          if (!controller.signal.aborted) setData(res);
+          if (!controller.signal.aborted) setFetchedData(res);
         })
         .catch(() => {
-          if (!controller.signal.aborted) setData(null);
+          if (!controller.signal.aborted) setFetchedData(null);
         })
         .finally(() => {
           if (!controller.signal.aborted) setLoading(false);
@@ -49,9 +53,9 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [from, to]);
+  }, [from, hasPreloaded, to]);
 
-  if (loading) {
+  if (!hasPreloaded && loading) {
     return (
       <section className="space-y-4">
         <div className="h-6 w-56 animate-pulse rounded-lg bg-subtle" />
@@ -91,7 +95,7 @@ export function ExecutiveKpisSection({ from, to }: ExecutiveKpisSectionProps) {
       </div>
 
       {/* Linha 1: 3 KPIs Executivos */}
-      <div data-motion="stagger" className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-3">
         {/* Card 1: Receita Avulsa vs. MRR do Clube VIP */}
         <KpiCard
           variant="warning"

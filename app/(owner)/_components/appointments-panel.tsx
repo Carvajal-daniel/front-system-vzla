@@ -1,10 +1,16 @@
-﻿"use client";
+"use client";
 
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useSession } from "@/components/ui/auth-guard";
 import { AgendaWorkspace } from "@/components/ui/agenda-workspace";
 import { parseAgendaDate } from "@/lib/agenda";
-import { ReceiptDialog } from "./receipt-dialog";
+
+// Carrega o diálogo pesado de comanda/recibo sob demanda (apenas ao clicar), preservando suas animações.
+const ReceiptDialog = dynamic(
+  () => import("./receipt-dialog").then((mod) => mod.ReceiptDialog),
+  { ssr: false },
+);
 
 export function AppointmentsPanel() {
   const { session } = useSession();

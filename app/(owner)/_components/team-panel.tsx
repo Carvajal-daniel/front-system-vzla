@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { KpiCard, KpiCardSkeleton } from "@/components/ui/kpi-card";
+import { usePageMotionReady } from "@/components/ui/page-motion";
 import { ApiError, apiRequest } from "@/lib/api-client";
 import {
   formatPercentage,
@@ -74,6 +75,7 @@ export function TeamPanel() {
   const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
   const [teamKpis, setTeamKpis] = useState<TeamKpis | null>(null);
   const [loading, setLoading] = useState(true);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Busca e filtros
@@ -110,13 +112,22 @@ export function TeamPanel() {
         err instanceof ApiError ? err.message : t.errors.networkDescription,
       );
     } finally {
+      setHasLoadedOnce(true);
       setLoading(false);
     }
   }, [t.errors.networkDescription]);
 
   useEffect(() => {
-    void loadTeam();
+    const timer = window.setTimeout(() => {
+      void loadTeam();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [loadTeam]);
+
+  const isInitialLoading = !hasLoadedOnce;
+  const isRefreshing = loading && hasLoadedOnce;
+
+  usePageMotionReady(!isInitialLoading);
 
   // Fallback seguro caso o backend ainda não retorne teamKpis
   const computedKpis = useMemo<TeamKpis>(() => {
@@ -218,20 +229,21 @@ export function TeamPanel() {
     }
   };
 
-  if (loading) {
+  if (isInitialLoading) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-6" aria-busy="true" aria-label={t.common.loading}>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {Array.from({ length: 4 }).map((_, idx) => (
             <KpiCardSkeleton key={idx} />
           ))}
         </div>
+        <div className="h-12 animate-pulse rounded-2xl border border-border-subtle bg-surface" />
         <CardListSkeleton count={4} />
       </div>
     );
   }
 
-  if (error) {
+  if (error && collaborators.length === 0) {
     return (
       <ErrorState
         title={t.errors.unexpectedTitle}
@@ -245,7 +257,7 @@ export function TeamPanel() {
   const reachedLimit = computedKpis.activeCollaborators >= limits.maxProfessionals;
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 transition-opacity duration-[250ms] ${isRefreshing ? "opacity-60" : "opacity-100"}`} aria-busy={isRefreshing}>
       {/* Banner de Limite de Plano Atingido */}
       {reachedLimit && (
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs shadow-xs animate-in fade-in duration-200">
@@ -310,15 +322,15 @@ export function TeamPanel() {
         </div>
       </div>
 
-      {/* 4 Cards de KPIs Consolidados */}
-      <div data-motion="stagger" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {/* Bloco 1 (0ms): 4 Cards de KPIs Consolidados */}
+      <div data-motion-block="1" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           variant="accent"
           label={td.kpiActiveTeam}
           icon={<Users className="size-4" aria-hidden="true" />}
           value={
             <>
-              {computedKpis.activeCollaborators}
+              <span data-motion="count" className="tabular-nums">{computedKpis.activeCollaborators}</span>
               <span className="text-sm font-normal text-ink-muted">
                 {" "}
                 / {computedKpis.totalCollaborators}
@@ -331,7 +343,7 @@ export function TeamPanel() {
           variant="accent"
           label={td.kpiMonthlyAppointments}
           icon={<CalendarCheck className="size-4" aria-hidden="true" />}
-          value={computedKpis.totalCompletedAppointmentsMonth}
+          value={<span data-motion="count" className="tabular-nums">{computedKpis.totalCompletedAppointmentsMonth}</span>}
         />
 
         <KpiCard
@@ -339,11 +351,15 @@ export function TeamPanel() {
           label={td.kpiMonthlyRevenue}
           icon={<TrendingUp className="size-4" aria-hidden="true" />}
           valueClassName="truncate"
-          value={formatPrice(
-            computedKpis.totalRevenueMonthInCents / 100,
-            locale,
-            currency,
-          )}
+          value={
+            <span data-motion="count" className="tabular-nums">
+              {formatPrice(
+                computedKpis.totalRevenueMonthInCents / 100,
+                locale,
+                currency,
+              )}
+            </span>
+          }
         />
 
         <KpiCard
@@ -352,15 +368,15 @@ export function TeamPanel() {
           icon={<Star className="size-4 fill-current" aria-hidden="true" />}
           value={
             <span className="inline-flex items-center gap-1">
-              <span>{computedKpis.averageTeamRating.toFixed(1)}</span>
+              <span data-motion="count" className="tabular-nums">{computedKpis.averageTeamRating.toFixed(1)}</span>
               <Star className="size-4 fill-[var(--status-warning)] text-[var(--status-warning)]" aria-hidden="true" />
             </span>
           }
         />
       </div>
 
-      {/* Barra de Busca e Filtros */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      {/* Bloco 2 (90ms): Barra de Busca e Filtros */}
+      <div data-motion-block="2" className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative flex-1 max-w-md">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted" />
           <Input
@@ -436,7 +452,7 @@ export function TeamPanel() {
           }
         />
       ) : (
-        <div data-motion="list" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5">
+        <div data-motion-block="3" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5">
           {filteredCollaborators.map((collab) => {
             const avatarSrc = resolveCollaboratorAvatarUrl(collab.avatarUrl);
             const isActive = collab.status

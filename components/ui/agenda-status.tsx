@@ -1,113 +1,120 @@
 import type { CSSProperties } from "react";
-import { AlertTriangle, Check, CheckCircle2, Clock, QrCode, XCircle, Zap } from "lucide-react";
-import type { Appointment, AppointmentStatus } from "@/lib/types/appointment";
 import {
-  appointmentStatusTone,
-  StatusBadge,
-  StatusDot,
-} from "@/components/ui/status-badge";
+  Ban,
+  Check,
+  CheckCircle2,
+  CircleDot,
+  Clock,
+  Plus,
+  RotateCw,
+  X,
+  Zap,
+} from "lucide-react";
+import type { Appointment, AppointmentStatus } from "@/lib/types/appointment";
+import { StatusDot } from "@/components/ui/status-badge";
+
+export type AgendaVisualStatus = AppointmentStatus | "RESCHEDULED";
+
+type RescheduleCandidate = {
+  status?: string;
+  isFitIn?: boolean;
+  isRescheduled?: boolean;
+  rescheduled?: boolean;
+  rescheduledAt?: string | null;
+  rescheduleCount?: number | null;
+  rescheduledFrom?: string | null;
+  hasRescheduleHistory?: boolean;
+};
 
 /**
- * Retorna a CSS variable de acento para cada status de agendamento (ou rosa próprio quando Encaixe ativo).
+ * Identifica se um agendamento possui status RESCHEDULED ou histórico de reagendamento.
  */
-export function getAgendaStatusAccent(status: AppointmentStatus, isFitIn = false): string {
-  if (isFitIn && status !== "CANCELED") {
-    return "var(--agenda-fit-in-accent)";
+export function isRescheduledAppointment(
+  appointment?: RescheduleCandidate | null,
+): boolean {
+  if (!appointment) return false;
+  if (appointment.status === "RESCHEDULED") return true;
+  if (appointment.isRescheduled || appointment.rescheduled || appointment.hasRescheduleHistory) {
+    return true;
   }
-  switch (status) {
-    case "PENDING":
-    case "PENDING_PAYMENT":
-      return "var(--agenda-pending-accent)";
-    case "CONFIRMED":
-      return "var(--agenda-confirmed-accent)";
-    case "COMPLETED":
-      return "var(--agenda-completed-accent)";
-    case "NO_SHOW":
-      return "var(--agenda-no-show-accent)";
-    case "CANCELED":
-      return "var(--agenda-canceled-accent)";
+  if (typeof appointment.rescheduleCount === "number" && appointment.rescheduleCount > 0) {
+    return true;
   }
+  return Boolean(appointment.rescheduledAt || appointment.rescheduledFrom);
+}
+
+type AgendaTokenKey =
+  | "pending"
+  | "confirmed"
+  | "completed"
+  | "fit-in"
+  | "rescheduled"
+  | "no-show"
+  | "canceled";
+
+function resolveAgendaTokenKey(
+  status: AgendaVisualStatus,
+  isFitIn = false,
+  isRescheduled = false,
+): AgendaTokenKey {
+  if (status === "CANCELED") return "canceled";
+  if (status === "NO_SHOW") return "no-show";
+  if (status === "COMPLETED") return "completed";
+  if (isFitIn) return "fit-in";
+  if (status === "RESCHEDULED" || isRescheduled) return "rescheduled";
+  if (status === "CONFIRMED") return "confirmed";
+  return "pending";
 }
 
 /**
- * Retorna a CSS variable de texto secundário opaco (75% texto principal + 25% fundo, sem alpha)
+ * Retorna a CSS variable de acento/borda para cada status de agendamento.
+ */
+export function getAgendaStatusAccent(
+  status: AgendaVisualStatus,
+  isFitIn = false,
+  isRescheduled = false,
+): string {
+  const key = resolveAgendaTokenKey(status, isFitIn, isRescheduled);
+  return `var(--agenda-${key}-accent)`;
+}
+
+/**
+ * Retorna a CSS variable de texto secundário derivada dos tokens semânticos
  * para manter contraste legível dentro dos cards da visão Dia.
  */
-export function getAgendaSecondaryInk(status: AppointmentStatus, isFitIn = false): string {
-  if (isFitIn && status !== "CANCELED") {
-    return "var(--agenda-fit-in-ink-secondary)";
-  }
-  switch (status) {
-    case "PENDING":
-    case "PENDING_PAYMENT":
-      return "var(--agenda-pending-ink-secondary)";
-    case "CONFIRMED":
-      return "var(--agenda-confirmed-ink-secondary)";
-    case "COMPLETED":
-      return "var(--agenda-completed-ink-secondary)";
-    case "NO_SHOW":
-      return "var(--agenda-no-show-ink-secondary)";
-    case "CANCELED":
-      return "var(--agenda-canceled-ink-secondary)";
-  }
+export function getAgendaSecondaryInk(
+  status: AgendaVisualStatus,
+  isFitIn = false,
+  isRescheduled = false,
+): string {
+  const key = resolveAgendaTokenKey(status, isFitIn, isRescheduled);
+  return `var(--agenda-${key}-ink-secondary)`;
 }
+
+export const AGENDA_CARD_ELEVATION_CLASS =
+  "border border-l-4 agenda-card-elevated";
 
 /**
  * Retorna estilos baseados exclusivamente em CSS variables (--agenda-*) definidas em globals.css,
- * usando fundo 100% opaco + acento de status + texto de alto contraste.
- * Encaixe (ativo) usa paleta rosa própria opaca; Cancelado usa paleta vermelha suave sólida (sem tracejado).
+ * usando fundo encorpado, borda semântica, barra esquerda na cor do destaque e texto de alto contraste.
  */
 export function getAgendaCardStyle(
-  appointment: Pick<Appointment, "status" | "isFitIn">,
+  appointment: Pick<Appointment, "status" | "isFitIn"> & Omit<RescheduleCandidate, "status" | "isFitIn">,
   _isDark?: boolean,
-): Pick<CSSProperties, "backgroundColor" | "borderColor" | "color" | "borderStyle"> {
+): Pick<CSSProperties, "backgroundColor" | "borderColor" | "borderLeftColor" | "color" | "borderStyle"> {
   void _isDark;
+  const key = resolveAgendaTokenKey(
+    appointment.status,
+    Boolean(appointment.isFitIn),
+    isRescheduledAppointment(appointment),
+  );
 
-  if (appointment.status === "CANCELED") {
-    return {
-      backgroundColor: "var(--agenda-canceled-bg)",
-      borderColor: "var(--agenda-canceled-border)",
-      color: "var(--agenda-canceled-ink)",
-    };
-  }
-
-  if (appointment.isFitIn) {
-    return {
-      backgroundColor: "var(--agenda-fit-in-bg)",
-      borderColor: "var(--agenda-fit-in-border)",
-      color: "var(--agenda-fit-in-ink)",
-    };
-  }
-
-  if (appointment.status === "NO_SHOW") {
-    return {
-      backgroundColor: "var(--agenda-no-show-bg)",
-      borderColor: "var(--agenda-no-show-border)",
-      color: "var(--agenda-no-show-ink)",
-    };
-  }
-
-  switch (appointment.status) {
-    case "PENDING":
-    case "PENDING_PAYMENT":
-      return {
-        backgroundColor: "var(--agenda-pending-bg)",
-        borderColor: "var(--agenda-pending-border)",
-        color: "var(--agenda-pending-ink)",
-      };
-    case "CONFIRMED":
-      return {
-        backgroundColor: "var(--agenda-confirmed-bg)",
-        borderColor: "var(--agenda-confirmed-border)",
-        color: "var(--agenda-confirmed-ink)",
-      };
-    case "COMPLETED":
-      return {
-        backgroundColor: "var(--agenda-completed-bg)",
-        borderColor: "var(--agenda-completed-border)",
-        color: "var(--agenda-completed-ink)",
-      };
-  }
+  return {
+    backgroundColor: `var(--agenda-${key}-bg)`,
+    borderColor: `color-mix(in srgb, var(--agenda-${key}-border) 42%, transparent)`,
+    borderLeftColor: `var(--agenda-${key}-accent)`,
+    color: `var(--agenda-${key}-ink)`,
+  };
 }
 
 export function getAgendaBlockStyle(): Pick<CSSProperties, "backgroundColor" | "borderColor" | "color"> {
@@ -127,50 +134,67 @@ export function isInactiveAppointmentStatus(status: AppointmentStatus): boolean 
  */
 export function AgendaStatusIcon({
   status,
+  isFitIn = false,
+  isRescheduled = false,
   className = "size-3 shrink-0",
 }: {
-  status: AppointmentStatus;
+  status: AgendaVisualStatus;
+  isFitIn?: boolean;
+  isRescheduled?: boolean;
   className?: string;
 }) {
-  switch (status) {
-    case "COMPLETED":
-      return <CheckCircle2 className={className} aria-hidden="true" />;
-    case "CANCELED":
-      return <XCircle className={className} aria-hidden="true" />;
-    case "NO_SHOW":
-      return <AlertTriangle className={className} aria-hidden="true" />;
-    case "PENDING":
-    case "PENDING_PAYMENT":
+  const key = resolveAgendaTokenKey(status, isFitIn, isRescheduled);
+  switch (key) {
+    case "pending":
       return <Clock className={className} aria-hidden="true" />;
-    case "CONFIRMED":
+    case "confirmed":
       return <Check className={className} aria-hidden="true" />;
+    case "completed":
+      return <CircleDot className={className} aria-hidden="true" />;
+    case "fit-in":
+      return <Plus className={className} aria-hidden="true" />;
+    case "rescheduled":
+      return <RotateCw className={className} aria-hidden="true" />;
+    case "no-show":
+      return <Ban className={className} aria-hidden="true" />;
+    case "canceled":
+      return <X className={className} aria-hidden="true" />;
   }
 }
 
 /**
- * Quadradinho de 20px (raio 6px) com fundo na cor do status a 15% de opacidade.
- * Usa sempre o ícone de status por padrão (não infere ícone pelo nome do serviço).
+ * Quadradinho de 20px (raio 6px) com fundo na cor do status e ícone semântico.
  */
 export function AgendaStatusTile({
   status,
+  isFitIn = false,
+  isRescheduled = false,
   size = "md",
 }: {
-  status: AppointmentStatus;
+  status: AgendaVisualStatus;
+  isFitIn?: boolean;
+  isRescheduled?: boolean;
   size?: "sm" | "md";
 }) {
-  const accent = getAgendaStatusAccent(status);
+  const key = resolveAgendaTokenKey(status, isFitIn, isRescheduled);
   const dimClass = size === "sm" ? "size-4 rounded-[5px]" : "size-5 rounded-[6px]";
   const iconClass = size === "sm" ? "size-2.5 shrink-0" : "size-3 shrink-0";
   return (
     <span
       aria-hidden="true"
       style={{
-        backgroundColor: `color-mix(in srgb, ${accent} 15%, transparent)`,
-        color: accent,
+        backgroundColor: `var(--agenda-${key}-bg)`,
+        borderColor: `color-mix(in srgb, var(--agenda-${key}-border) 45%, transparent)`,
+        color: `var(--agenda-${key}-ink)`,
       }}
-      className={`inline-grid shrink-0 place-items-center ${dimClass}`}
+      className={`inline-grid shrink-0 place-items-center border ${dimClass}`}
     >
-      <AgendaStatusIcon status={status} className={iconClass} />
+      <AgendaStatusIcon
+        status={status}
+        isFitIn={isFitIn}
+        isRescheduled={isRescheduled}
+        className={iconClass}
+      />
     </span>
   );
 }
@@ -181,16 +205,18 @@ export function AgendaStatusTile({
 export function AgendaStatusBar({
   status,
   isFitIn = false,
+  isRescheduled = false,
   widthClass = "w-[3px]",
 }: {
-  status: AppointmentStatus;
+  status: AgendaVisualStatus;
   isFitIn?: boolean;
+  isRescheduled?: boolean;
   widthClass?: string;
 }) {
   return (
     <span
       aria-hidden="true"
-      style={{ backgroundColor: getAgendaStatusAccent(status, isFitIn) }}
+      style={{ backgroundColor: getAgendaStatusAccent(status, isFitIn, isRescheduled) }}
       className={`pointer-events-none absolute inset-y-0 left-0 ${widthClass}`}
     />
   );
@@ -236,18 +262,38 @@ export function AwaitingClosureBadge({ label, actionLabel, clientName, onClick, 
   );
 }
 
-export function AgendaStatusBadge({ status, label }: { status: AppointmentStatus; label: string }) {
-  if (status === "PENDING_PAYMENT") {
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--status-pending-border)] bg-[var(--status-pending-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-pending-ink)] whitespace-nowrap">
-        <QrCode className="size-3 shrink-0 text-[var(--status-pending)]" aria-hidden="true" />
-        <span>{label}</span>
-      </span>
-    );
-  }
+/**
+ * Badge semântico de status da Agenda (usado no modal de detalhes, hover card, bottom sheet e listas).
+ * Combina fundo encorpado, borda/destaque, texto de alto contraste e ícone semântico.
+ */
+export function AgendaStatusBadge({
+  status,
+  label,
+  isFitIn = false,
+  isRescheduled = false,
+}: {
+  status: AgendaVisualStatus;
+  label: string;
+  isFitIn?: boolean;
+  isRescheduled?: boolean;
+}) {
+  const key = resolveAgendaTokenKey(status, isFitIn, isRescheduled);
   return (
-    <span className="inline-flex items-center">
-      <StatusBadge tone={appointmentStatusTone(status)} label={label} />
+    <span
+      style={{
+        backgroundColor: `var(--agenda-${key}-bg)`,
+        borderColor: `var(--agenda-${key}-border)`,
+        color: `var(--agenda-${key}-ink)`,
+      }}
+      className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap"
+    >
+      <AgendaStatusIcon
+        status={status}
+        isFitIn={isFitIn}
+        isRescheduled={isRescheduled}
+        className="size-3 shrink-0"
+      />
+      <span>{label}</span>
     </span>
   );
 }
@@ -279,7 +325,40 @@ export function FitInBadge({
             : "px-2 py-0.5 text-[11px]"
       }`}
     >
-      <span aria-hidden="true">⚡</span>
+      <Plus className={iconOnly || compact ? "size-2.5 shrink-0" : "size-3 shrink-0"} aria-hidden="true" />
+      {!iconOnly && <span>{label}</span>}
+    </span>
+  );
+}
+
+export function RescheduledBadge({
+  label = "Reagendado",
+  compact = false,
+  iconOnly = false,
+}: {
+  label?: string;
+  compact?: boolean;
+  iconOnly?: boolean;
+}) {
+  return (
+    <span
+      data-agenda-rescheduled-badge
+      title={iconOnly ? label : undefined}
+      aria-label={iconOnly ? label : undefined}
+      style={{
+        backgroundColor: "var(--agenda-rescheduled-bg)",
+        borderColor: "var(--agenda-rescheduled-border)",
+        color: "var(--agenda-rescheduled-ink)",
+      }}
+      className={`inline-flex shrink-0 items-center gap-1 rounded-full border font-semibold whitespace-nowrap ${
+        iconOnly
+          ? "px-1 py-0 text-[10px] leading-4"
+          : compact
+            ? "px-1.5 py-0 text-[10px] leading-4"
+            : "px-2 py-0.5 text-[11px]"
+      }`}
+    >
+      <RotateCw className={iconOnly || compact ? "size-2.5 shrink-0" : "size-3 shrink-0"} aria-hidden="true" />
       {!iconOnly && <span>{label}</span>}
     </span>
   );
@@ -288,15 +367,17 @@ export function FitInBadge({
 const legendItems: ReadonlyArray<{
   key: string;
   label: string;
-  status?: AppointmentStatus;
+  status: AgendaVisualStatus;
   isFitIn?: boolean;
+  isRescheduled?: boolean;
 }> = [
+  { key: "PENDING", label: "Por confirmar", status: "PENDING" },
   { key: "CONFIRMED", label: "Confirmado", status: "CONFIRMED" },
-  { key: "PENDING", label: "Pendente", status: "PENDING" },
-  { key: "COMPLETED", label: "Concluído", status: "COMPLETED" },
-  { key: "NO_SHOW", label: "Não compareceu", status: "NO_SHOW" },
+  { key: "COMPLETED", label: "Finalizado", status: "COMPLETED" },
+  { key: "FIT_IN", label: "Encaixe", status: "PENDING", isFitIn: true },
+  { key: "RESCHEDULED", label: "Reagendado", status: "RESCHEDULED", isRescheduled: true },
+  { key: "NO_SHOW", label: "Faltou", status: "NO_SHOW" },
   { key: "CANCELED", label: "Cancelado", status: "CANCELED" },
-  { key: "FIT_IN", label: "Encaixe", isFitIn: true },
 ];
 
 export function AgendaStatusLegend({
@@ -318,46 +399,42 @@ export function AgendaStatusLegend({
       }
     >
       {legendItems.map((item) => {
-        if (item.isFitIn) {
-          const fitInStyle = getAgendaCardStyle({ status: "PENDING", isFitIn: true });
-          const fitInAccent = getAgendaStatusAccent("PENDING", true);
-          return (
-            <li key={item.key} className="flex items-center gap-2">
-              <span
-                aria-hidden="true"
-                style={fitInStyle}
-                className="relative grid size-5 shrink-0 place-items-center overflow-hidden rounded-[6px] border"
-              >
-                <span
-                  style={{ backgroundColor: fitInAccent }}
-                  className="absolute inset-y-0 left-0 w-[3px]"
-                />
-                <span style={{ color: fitInAccent }} className="pl-[2px]">
-                  <Zap className="size-3" aria-hidden="true" />
-                </span>
-              </span>
-              <span>{item.label}</span>
-            </li>
-          );
-        }
-        const status = item.status!;
-        const swatchStyle = getAgendaCardStyle({ status, isFitIn: false });
+        const swatchStyle = getAgendaCardStyle({
+          status: item.status === "RESCHEDULED" ? "CONFIRMED" : item.status,
+          isFitIn: Boolean(item.isFitIn),
+          isRescheduled: Boolean(item.isRescheduled),
+        });
+        const accent = getAgendaStatusAccent(
+          item.status,
+          Boolean(item.isFitIn),
+          Boolean(item.isRescheduled),
+        );
+        const isCanceled = item.status === "CANCELED";
         return (
           <li key={item.key} className="flex items-center gap-2">
             <span
               aria-hidden="true"
               style={swatchStyle}
-              className="relative grid size-5 shrink-0 place-items-center overflow-hidden rounded-[6px] border"
+              className={`relative grid size-5 shrink-0 place-items-center overflow-hidden rounded-[6px] border ${
+                isCanceled ? "opacity-75" : ""
+              }`}
             >
               <span
-                style={{ backgroundColor: getAgendaStatusAccent(status) }}
+                style={{ backgroundColor: accent }}
                 className="absolute inset-y-0 left-0 w-[3px]"
               />
-              <span style={{ color: getAgendaStatusAccent(status) }} className="pl-[2px]">
-                <AgendaStatusIcon status={status} className="size-3" />
+              <span className="pl-[2px]">
+                <AgendaStatusIcon
+                  status={item.status}
+                  isFitIn={Boolean(item.isFitIn)}
+                  isRescheduled={Boolean(item.isRescheduled)}
+                  className="size-3"
+                />
               </span>
             </span>
-            <span>{item.label}</span>
+            <span className={isCanceled ? "line-through decoration-current/50 opacity-80" : undefined}>
+              {item.label}
+            </span>
           </li>
         );
       })}

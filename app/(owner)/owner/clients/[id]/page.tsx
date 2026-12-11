@@ -45,6 +45,7 @@ import { useCompanySettings } from "@/lib/use-company-settings";
 import { clientPhoneKey, useClients } from "@/lib/use-clients";
 import { useLoyalty } from "@/lib/use-loyalty";
 import { AgendaStatusBadge } from "@/components/ui/agenda-status";
+import { sanitizeCustomerNotes } from "@/lib/sanitize-customer-notes";
 
 function getClientInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -495,7 +496,7 @@ export default function ClientProfilePage({
                           />
                         </td>
                         <td className="py-3 px-4 text-ink-muted max-w-[200px] truncate">
-                          {app.notes || "—"}
+                          {sanitizeCustomerNotes(app.notes) || "—"}
                         </td>
                       </tr>
                     ))}

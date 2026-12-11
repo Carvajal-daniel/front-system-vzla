@@ -437,7 +437,7 @@ export function RevenueColumns({
               >
                 <div
                   data-motion="bar-y"
-                  className={`h-full w-[72%] max-w-11 origin-bottom rounded-t-[4px] transition-opacity duration-150 group-hover:opacity-90 ${
+                  className={`h-full w-[72%] max-w-11 origin-bottom rounded-t-[4px] transition-[transform,opacity] duration-[250ms] group-hover:opacity-90 ${
                     isCurrentMonth ? "bg-accent" : "bg-border-strong/55"
                   }`}
                   style={{

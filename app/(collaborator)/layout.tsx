@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { AuthGuard } from "@/components/ui/auth-guard";
+import { NavigationProgressProvider } from "@/components/ui/navigation-progress";
 import { CollaboratorShell } from "./_components/collaborator-shell";
 
 export const instant = false;
@@ -17,7 +18,9 @@ export default function CollaboratorLayout({
 }) {
   return (
     <AuthGuard requiredRole="COLLABORATOR">
-      <CollaboratorShell>{children}</CollaboratorShell>
+      <NavigationProgressProvider>
+        <CollaboratorShell>{children}</CollaboratorShell>
+      </NavigationProgressProvider>
     </AuthGuard>
   );
 }

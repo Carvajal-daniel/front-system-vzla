@@ -52,15 +52,15 @@
   --status-info-ink: #1d4ed8;
   --status-info-border: #bfdbfe;
 
-  --status-pending: #6d4ae8;
-  --status-pending-bg: #f5f3ff;
-  --status-pending-ink: #5b21b6;
-  --status-pending-border: #ddd6fe;
+  --status-pending: #CA8A04;
+  --status-pending-bg: #F4E3BE;
+  --status-pending-ink: #713F12;
+  --status-pending-border: #CA8A04;
 
-  --status-confirmed: #2f7bea;
-  --status-confirmed-bg: #eff6ff;
-  --status-confirmed-ink: #1d4ed8;
-  --status-confirmed-border: #bfdbfe;
+  --status-confirmed: #16A34A;
+  --status-confirmed-bg: #BBF7D0;
+  --status-confirmed-ink: #14532D;
+  --status-confirmed-border: #16A34A;
 
   --status-success: #16a34a;
   --status-success-bg: #ecfdf5;
@@ -81,45 +81,51 @@
   --status-neutral-ink: #334155;
   --status-neutral-border: #e2e8f0;
 
-  /* Tokens centralizados dos cards e legenda da Agenda (tema claro, 100% opacos, alto contraste >= 7:1) */
-  --agenda-confirmed-bg: #DCEBFF;
-  --agenda-confirmed-border: #2F7BEA;
-  --agenda-confirmed-accent: #2F7BEA;
-  --agenda-confirmed-ink: #0F2A52;
-  --agenda-confirmed-ink-secondary: #425A7D;
+  /* Tokens centralizados dos cards, badges e legenda da Agenda (tema claro, fundos encorpados, alto contraste) */
+  --agenda-pending-bg: #F4E3BE;
+  --agenda-pending-border: #CA8A04;
+  --agenda-pending-accent: #CA8A04;
+  --agenda-pending-ink: #713F12;
+  --agenda-pending-ink-secondary: color-mix(in srgb, var(--agenda-pending-ink) 82%, var(--agenda-pending-bg));
 
-  --agenda-pending-bg: #E9E2FF;
-  --agenda-pending-border: #6D4AE8;
-  --agenda-pending-accent: #6D4AE8;
-  --agenda-pending-ink: #1E1646;
-  --agenda-pending-ink-secondary: #514974;
+  --agenda-confirmed-bg: #BBF7D0;
+  --agenda-confirmed-border: #16A34A;
+  --agenda-confirmed-accent: #16A34A;
+  --agenda-confirmed-ink: #14532D;
+  --agenda-confirmed-ink-secondary: color-mix(in srgb, var(--agenda-confirmed-ink) 82%, var(--agenda-confirmed-bg));
 
-  --agenda-completed-bg: #D5F5E3;
-  --agenda-completed-border: #12A150;
-  --agenda-completed-accent: #12A150;
-  --agenda-completed-ink: #0B3B22;
-  --agenda-completed-ink-secondary: #3E6A52;
+  --agenda-completed-bg: #BFDBFE;
+  --agenda-completed-border: #2563EB;
+  --agenda-completed-accent: #2563EB;
+  --agenda-completed-ink: #1E3A8A;
+  --agenda-completed-ink-secondary: color-mix(in srgb, var(--agenda-completed-ink) 82%, var(--agenda-completed-bg));
 
-  --agenda-no-show-bg: #FFD9B3;
-  --agenda-no-show-border: #F97316;
-  --agenda-no-show-accent: #F97316;
-  --agenda-no-show-ink: #4A1D00;
-  --agenda-no-show-ink-secondary: #774C2D;
+  --agenda-fit-in-bg: #99F6E4;
+  --agenda-fit-in-border: #0D9488;
+  --agenda-fit-in-accent: #0D9488;
+  --agenda-fit-in-ink: #115E59;
+  --agenda-fit-in-ink-secondary: color-mix(in srgb, var(--agenda-fit-in-ink) 82%, var(--agenda-fit-in-bg));
+  --agenda-fit-in-badge-bg: #99F6E4;
+  --agenda-fit-in-badge-border: #0D9488;
+  --agenda-fit-in-badge-ink: #115E59;
 
-  --agenda-canceled-bg: #FDE8E8;
-  --agenda-canceled-border: #D14343;
-  --agenda-canceled-accent: #D14343;
-  --agenda-canceled-ink: #5B1A1A;
-  --agenda-canceled-ink-secondary: #844E4E;
+  --agenda-rescheduled-bg: #E9D5FF;
+  --agenda-rescheduled-border: #9333EA;
+  --agenda-rescheduled-accent: #9333EA;
+  --agenda-rescheduled-ink: #581C87;
+  --agenda-rescheduled-ink-secondary: color-mix(in srgb, var(--agenda-rescheduled-ink) 82%, var(--agenda-rescheduled-bg));
 
-  --agenda-fit-in-bg: #EFE2D6;
-  --agenda-fit-in-border: #8B5A2B;
-  --agenda-fit-in-accent: #8B5A2B;
-  --agenda-fit-in-ink: #3B2210;
-  --agenda-fit-in-ink-secondary: #685242;
-  --agenda-fit-in-badge-bg: #E3CEBB;
-  --agenda-fit-in-badge-border: #8B5A2B;
-  --agenda-fit-in-badge-ink: #3B2210;
+  --agenda-no-show-bg: #FBCFE8;
+  --agenda-no-show-border: #DB2777;
+  --agenda-no-show-accent: #DB2777;
+  --agenda-no-show-ink: #831843;
+  --agenda-no-show-ink-secondary: color-mix(in srgb, var(--agenda-no-show-ink) 82%, var(--agenda-no-show-bg));
+
+  --agenda-canceled-bg: #FECACA;
+  --agenda-canceled-border: #DC2626;
+  --agenda-canceled-accent: #DC2626;
+  --agenda-canceled-ink: #991B1B;
+  --agenda-canceled-ink-secondary: color-mix(in srgb, var(--agenda-canceled-ink) 82%, var(--agenda-canceled-bg));
 
   /* Selos de ação em verde forte ("Concluir" / "Cobrar") — nunca amarelo */
   --agenda-action-bg: #12A150;
@@ -130,11 +136,16 @@
   --agenda-block-border: #94A3B8;
   --agenda-block-ink: #1E293B;
 
+  /* Sombra sutil e refinada para dar leve profundidade aos cards da Agenda sem salto exagerado no hover */
+  --agenda-card-shadow: 0 2px 5px -1px rgba(15, 23, 42, 0.09), 0 1px 2px -1px rgba(15, 23, 42, 0.05);
+  --agenda-card-shadow-hover: 0 4px 9px -2px rgba(15, 23, 42, 0.13), 0 2px 4px -2px rgba(15, 23, 42, 0.07);
+
   --brand-whatsapp: #25d366;
 
-  --motion-ease: cubic-bezier(0.16, 1, 0.3, 1);
-  --motion-fast: 140ms;
-  --motion-base: 240ms;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-fast: 160ms;
+  --motion-base: 260ms;
+  --motion-enter: 420ms;
 
   /* Tokens shadcn/ui sincronizados */
   --background: var(--surface-canvas);
@@ -183,15 +194,15 @@
   --status-info-ink: #93c5fd;
   --status-info-border: #1d4ed8;
 
-  --status-pending: #8e73ff;
-  --status-pending-bg: #2e1065;
-  --status-pending-ink: #c4b5fd;
-  --status-pending-border: #6d28d9;
+  --status-pending: #F59E0B;
+  --status-pending-bg: #3B2308;
+  --status-pending-ink: #FDE68A;
+  --status-pending-border: #F59E0B;
 
-  --status-confirmed: #4c8df6;
-  --status-confirmed-bg: #172554;
-  --status-confirmed-ink: #93c5fd;
-  --status-confirmed-border: #1d4ed8;
+  --status-confirmed: #34D399;
+  --status-confirmed-bg: #063729;
+  --status-confirmed-ink: #A7F3D0;
+  --status-confirmed-border: #34D399;
 
   --status-success: #4ade80;
   --status-success-bg: #052e16;
@@ -212,45 +223,51 @@
   --status-neutral-ink: #d4d4d8;
   --status-neutral-border: #27272a;
 
-  /* Tokens centralizados dos cards e legenda da Agenda (tema escuro, 100% opacos, alto contraste >= 7:1) */
-  --agenda-confirmed-bg: #1B2D52;
-  --agenda-confirmed-border: #4C8DF6;
-  --agenda-confirmed-accent: #4C8DF6;
-  --agenda-confirmed-ink: #EAF2FF;
-  --agenda-confirmed-ink-secondary: #B6C1D4;
+  /* Tokens centralizados dos cards, badges e legenda da Agenda (tema escuro, tons profundos e elegantes) */
+  --agenda-pending-bg: #3B2308;
+  --agenda-pending-border: #F59E0B;
+  --agenda-pending-accent: #F59E0B;
+  --agenda-pending-ink: #FDE68A;
+  --agenda-pending-ink-secondary: color-mix(in srgb, var(--agenda-pending-ink) 78%, var(--agenda-pending-bg));
 
-  --agenda-pending-bg: #2B2257;
-  --agenda-pending-border: #8E73FF;
-  --agenda-pending-accent: #8E73FF;
-  --agenda-pending-ink: #F2EFFF;
-  --agenda-pending-ink-secondary: #C0BCD5;
+  --agenda-confirmed-bg: #063729;
+  --agenda-confirmed-border: #34D399;
+  --agenda-confirmed-accent: #34D399;
+  --agenda-confirmed-ink: #A7F3D0;
+  --agenda-confirmed-ink-secondary: color-mix(in srgb, var(--agenda-confirmed-ink) 78%, var(--agenda-confirmed-bg));
 
-  --agenda-completed-bg: #143B2D;
-  --agenda-completed-border: #34D399;
-  --agenda-completed-accent: #34D399;
-  --agenda-completed-ink: #E8FFF4;
-  --agenda-completed-ink-secondary: #B3CEC2;
+  --agenda-completed-bg: #0F294A;
+  --agenda-completed-border: #60A5FA;
+  --agenda-completed-accent: #60A5FA;
+  --agenda-completed-ink: #BFDBFE;
+  --agenda-completed-ink-secondary: color-mix(in srgb, var(--agenda-completed-ink) 78%, var(--agenda-completed-bg));
 
-  --agenda-no-show-bg: #5C2E0A;
-  --agenda-no-show-border: #FB923C;
-  --agenda-no-show-accent: #FB923C;
-  --agenda-no-show-ink: #FFF0E3;
-  --agenda-no-show-ink-secondary: #D6C0AD;
+  --agenda-fit-in-bg: #08333A;
+  --agenda-fit-in-border: #2DD4BF;
+  --agenda-fit-in-accent: #2DD4BF;
+  --agenda-fit-in-ink: #99F6E4;
+  --agenda-fit-in-ink-secondary: color-mix(in srgb, var(--agenda-fit-in-ink) 78%, var(--agenda-fit-in-bg));
+  --agenda-fit-in-badge-bg: #08333A;
+  --agenda-fit-in-badge-border: #2DD4BF;
+  --agenda-fit-in-badge-ink: #99F6E4;
 
-  --agenda-canceled-bg: #3A1E22;
-  --agenda-canceled-border: #E5646B;
-  --agenda-canceled-accent: #E5646B;
-  --agenda-canceled-ink: #FFE9EA;
-  --agenda-canceled-ink-secondary: #CEB6B8;
+  --agenda-rescheduled-bg: #2E1065;
+  --agenda-rescheduled-border: #C084FC;
+  --agenda-rescheduled-accent: #C084FC;
+  --agenda-rescheduled-ink: #E9D5FF;
+  --agenda-rescheduled-ink-secondary: color-mix(in srgb, var(--agenda-rescheduled-ink) 78%, var(--agenda-rescheduled-bg));
 
-  --agenda-fit-in-bg: #3B2A1E;
-  --agenda-fit-in-border: #C08A5B;
-  --agenda-fit-in-accent: #C08A5B;
-  --agenda-fit-in-ink: #F7EADF;
-  --agenda-fit-in-ink-secondary: #C8BAAF;
-  --agenda-fit-in-badge-bg: #4E3727;
-  --agenda-fit-in-badge-border: #C08A5B;
-  --agenda-fit-in-badge-ink: #F7EADF;
+  --agenda-no-show-bg: #500724;
+  --agenda-no-show-border: #EC4899;
+  --agenda-no-show-accent: #EC4899;
+  --agenda-no-show-ink: #FBCFE8;
+  --agenda-no-show-ink-secondary: color-mix(in srgb, var(--agenda-no-show-ink) 78%, var(--agenda-no-show-bg));
+
+  --agenda-canceled-bg: #450A0A;
+  --agenda-canceled-border: #EF4444;
+  --agenda-canceled-accent: #EF4444;
+  --agenda-canceled-ink: #FECACA;
+  --agenda-canceled-ink-secondary: color-mix(in srgb, var(--agenda-canceled-ink) 78%, var(--agenda-canceled-bg));
 
   /* Selos de ação em verde forte ("Concluir" / "Cobrar") — nunca amarelo */
   --agenda-action-bg: #22C55E;
@@ -260,6 +277,10 @@
   --agenda-block-bg: #1E293B;
   --agenda-block-border: #334155;
   --agenda-block-ink: #E2E8F0;
+
+  /* Sombra sutil + halo externo discreto para cards sobre a grade escura */
+  --agenda-card-shadow: 0 0 0 1px rgba(255, 255, 255, 0.09), 0 3px 8px -2px rgba(0, 0, 0, 0.55);
+  --agenda-card-shadow-hover: 0 0 0 1px rgba(255, 255, 255, 0.15), 0 5px 12px -2px rgba(0, 0, 0, 0.65);
 
   --brand-whatsapp: #25d366;
 
@@ -707,11 +728,16 @@ body {
 }
 
 .motion-page-enter {
-  animation: motion-fade-in 220ms var(--motion-ease) both;
+  animation: motion-fade-in 380ms var(--motion-ease) both;
 }
 
 .motion-tab-fade {
-  animation: motion-fade-in 200ms var(--motion-ease) both;
+  animation: motion-fade-in 260ms var(--motion-ease) both;
+}
+
+/* Garante largura tabular fixa em todos os contadores animados para eliminar tremor horizontal */
+[data-motion="count"] {
+  font-variant-numeric: tabular-nums;
 }
 
 .motion-overlay {
@@ -870,6 +896,45 @@ body {
   animation: motion-typing-pulse 1.1s ease-in-out infinite;
 }
 
+/* Shimmer suave GPU-only (transform) para cards skeleton durante transições de rota */
+@keyframes skeleton-shimmer-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.skeleton-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.skeleton-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--ink-primary) 5%, transparent) 50%,
+    transparent 100%
+  );
+  transform: translateX(-100%);
+  animation: skeleton-shimmer-sweep 1.4s ease-in-out infinite;
+}
+
+.dark .skeleton-shimmer::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--ink-primary) 8%, transparent) 50%,
+    transparent 100%
+  );
+}
+
 /* Foco visível acessível (WCAG 2.2 AA) sem bordas duplas em campos de formulário */
 :focus-visible {
   outline: 2px solid var(--accent-primary);
@@ -935,6 +1000,21 @@ body {
   -webkit-user-select: none;
 }
 
+
+/* Elevação moderna em camadas para cards da Agenda (claro e escuro via CSS variables) */
+.agenda-card-elevated {
+  box-shadow: var(--agenda-card-shadow);
+  transition:
+    box-shadow 150ms var(--motion-ease),
+    transform 150ms var(--motion-ease),
+    border-color 150ms var(--motion-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .agenda-card-elevated:hover {
+    box-shadow: var(--agenda-card-shadow-hover);
+  }
+}
 
 /* Respeito obrigatório a prefers-reduced-motion */
 @media (prefers-reduced-motion: reduce) {

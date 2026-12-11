@@ -58,10 +58,22 @@ import type {
 import type { PaymentMethod } from "@/lib/types/finance";
 import { AgendaDialog, ProfessionalAvatar } from "./agenda-controls";
 import type { AgendaPerson } from "./agenda-controls";
-import { AgendaStatusBadge, AgendaStatusBar, AgendaStatusTile, AwaitingClosureBadge, FitInBadge, getAgendaCardStyle, getAgendaStatusAccent, isInactiveAppointmentStatus, PaidBadge } from "./agenda-status";
-import { appointmentStatusTone, StatusBadge } from "./status-badge";
+import { AGENDA_CARD_ELEVATION_CLASS, AgendaStatusBadge, AgendaStatusBar, AgendaStatusTile, AwaitingClosureBadge, FitInBadge, getAgendaCardStyle, getAgendaSecondaryInk, getAgendaStatusAccent, isRescheduledAppointment, PaidBadge, RescheduledBadge } from "./agenda-status";
+import { StatusBadge } from "./status-badge";
 import { getCanonicalClientId } from "@/lib/use-clients";
+import { sanitizeCustomerNotes } from "@/lib/sanitize-customer-notes";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
+
+function isPendingPastStart(
+  appointment: Pick<Appointment, "status" | "startsAt">,
+  nowMs: number,
+): boolean {
+  if (appointment.status !== "PENDING" && appointment.status !== "PENDING_PAYMENT") {
+    return false;
+  }
+  const startMs = Date.parse(appointment.startsAt);
+  return !Number.isNaN(startMs) && startMs <= nowMs;
+}
 
 export function getClientInitials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -147,14 +159,23 @@ export function AppointmentHoverCard({
 }) {
   const { locale, t } = useLocale();
   const { mode, palette } = useTheme();
+  const [hoverNowMs] = useState(() => Date.now());
   const start = formatTimeInTimezone(appointment.startsAt, timezone, locale);
   const end = formatTimeInTimezone(appointment.endsAt, timezone, locale);
 
   if (typeof document === "undefined") return null;
 
-  const statusAccent = getAgendaStatusAccent(appointment.status);
+  const isRescheduled = isRescheduledAppointment(appointment);
+  const statusAccent = getAgendaStatusAccent(
+    appointment.status,
+    Boolean(appointment.isFitIn),
+    isRescheduled,
+  );
   const priceLabel = formatPriceFromCents(appointment.servicePriceInCentsSnapshot, locale, payment?.currency ?? currency);
-  const canConfirm = appointment.status === "PENDING" || appointment.status === "PENDING_PAYMENT";
+  const isPendingExpired = isPendingPastStart(appointment, hoverNowMs);
+  const canConfirm =
+    (appointment.status === "PENDING" || appointment.status === "PENDING_PAYMENT") &&
+    !isPendingExpired;
   const canReschedule =
     Boolean(isOwner && actions?.onReschedule) &&
     (appointment.status === "PENDING" || appointment.status === "PENDING_PAYMENT" || appointment.status === "CONFIRMED");
@@ -217,13 +238,18 @@ export function AppointmentHoverCard({
         <div className="flex shrink-0 flex-col items-end gap-1">
           <AgendaStatusBadge status={appointment.status} label={t.status[appointment.status]} />
           {appointment.isFitIn && <FitInBadge compact label="Encaixe" />}
+          {isRescheduled && <RescheduledBadge compact label={locale === "es" ? "Reprogramado" : "Reagendado"} />}
         </div>
       </div>
 
       {/* Corpo com serviço, profissional, horário e valor */}
       <div className="space-y-2 bg-surface px-3.5 py-2.5 text-ink-secondary">
         <div className="flex items-center gap-2">
-          <AgendaStatusTile status={appointment.status} />
+          <AgendaStatusTile
+            status={appointment.status}
+            isFitIn={Boolean(appointment.isFitIn)}
+            isRescheduled={isRescheduled}
+          />
           <p className="min-w-0 flex-1 truncate text-xs font-semibold text-ink">
             {appointment.serviceNameSnapshot}
           </p>
@@ -353,14 +379,23 @@ export function AppointmentQuickSheet({
 }) {
   const { locale, t } = useLocale();
   const { appointment, timezone, currency, person, payment, busy, actions, isOwner = true } = props;
-  const statusAccent = getAgendaStatusAccent(appointment.status);
+  const isRescheduled = isRescheduledAppointment(appointment);
+  const statusAccent = getAgendaStatusAccent(
+    appointment.status,
+    Boolean(appointment.isFitIn),
+    isRescheduled,
+  );
   const end = formatTimeInTimezone(appointment.endsAt, timezone, locale);
   const priceLabel = formatPriceFromCents(
     appointment.servicePriceInCentsSnapshot,
     locale,
     payment?.currency ?? currency,
   );
-  const canConfirm = appointment.status === "PENDING" || appointment.status === "PENDING_PAYMENT";
+  const [sheetFallbackNow] = useState(() => Date.now());
+  const isPendingExpired = isPendingPastStart(appointment, props.now || sheetFallbackNow);
+  const canConfirm =
+    (appointment.status === "PENDING" || appointment.status === "PENDING_PAYMENT") &&
+    !isPendingExpired;
   const canReschedule =
     Boolean(isOwner && actions.onReschedule) &&
     (appointment.status === "PENDING" || appointment.status === "PENDING_PAYMENT" || appointment.status === "CONFIRMED");
@@ -435,13 +470,22 @@ export function AppointmentQuickSheet({
         <div className="flex flex-wrap items-center gap-2">
           <AgendaStatusBadge status={appointment.status} label={t.status[appointment.status]} />
           {appointment.isFitIn && <FitInBadge label="Encaixe" />}
+          {isRescheduled && <RescheduledBadge label={locale === "es" ? "Reprogramado" : "Reagendado"} />}
         </div>
 
         <div className="relative overflow-hidden rounded-[10px] border border-border-subtle bg-subtle/40 p-3.5 pl-4">
-          <AgendaStatusBar status={appointment.status} />
+          <AgendaStatusBar
+            status={appointment.status}
+            isFitIn={Boolean(appointment.isFitIn)}
+            isRescheduled={isRescheduled}
+          />
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
-              <AgendaStatusTile status={appointment.status} />
+              <AgendaStatusTile
+                status={appointment.status}
+                isFitIn={Boolean(appointment.isFitIn)}
+                isRescheduled={isRescheduled}
+              />
               <span className="truncate text-sm font-semibold text-ink">
                 {appointment.serviceNameSnapshot}
               </span>
@@ -497,11 +541,14 @@ function AgendaActions({ appointment, now, timezone, busy, actions, inline }: Ag
   const { locale, t } = useLocale();
   const { mode, palette } = useTheme();
   const hintId = useId();
+  const [actionsFallbackNow] = useState(() => Date.now());
   const { status, endsAt } = appointment;
   if (status !== "PENDING" && status !== "PENDING_PAYMENT" && status !== "CONFIRMED") return null;
 
+  const effectiveNow = now || actionsFallbackNow;
+  const isPendingExpired = isPendingPastStart(appointment, effectiveNow);
   const endTimeMs = Date.parse(endsAt);
-  const blocked = !Number.isNaN(endTimeMs) && (now || Date.now()) < endTimeMs;
+  const blocked = !Number.isNaN(endTimeMs) && effectiveNow < endTimeMs;
   const formattedEndTime = formatTimeInTimezone(endsAt, timezone, locale);
   const hint =
     locale === "es"
@@ -509,7 +556,9 @@ function AgendaActions({ appointment, now, timezone, busy, actions, inline }: Ag
       : `Disponível apenas após o término do atendimento (${formattedEndTime})`;
   const endAction = () => { if (Number.isNaN(endTimeMs) || Date.now() >= endTimeMs) actions.onStatusChange("COMPLETED"); };
   const options = status === "PENDING" || status === "PENDING_PAYMENT"
-    ? [{ name: t.common.actionConfirm, run: () => actions.onStatusChange("CONFIRMED") }]
+    ? isPendingExpired
+      ? [{ name: t.common.actionNoShow, run: () => actions.onStatusChange("NO_SHOW") }]
+      : [{ name: t.common.actionConfirm, run: () => actions.onStatusChange("CONFIRMED") }]
     : [{ name: t.common.actionComplete, run: endAction, blocked, hint },
       { name: t.common.actionNoShow, run: () => actions.onStatusChange("NO_SHOW") }];
   if (actions.onReschedule) options.push({ name: t.owner.reschedule, run: actions.onReschedule });
@@ -641,10 +690,13 @@ export const AgendaCard = memo(function AgendaCard({ onDetails, ...props }: Agen
   const end = formatTimeInTimezone(appointment.endsAt, timezone, locale);
   const [hoverAnchor, setHoverAnchor] = useState<HoverCardAnchor | null>(null);
   const closeHoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isFitIn = Boolean(appointment.isFitIn);
+  const isRescheduled = isRescheduledAppointment(appointment);
   const cardStyle = getAgendaCardStyle(appointment, mode === "dark");
-  const statusAccent = getAgendaStatusAccent(appointment.status);
+  const statusAccent = getAgendaStatusAccent(appointment.status, isFitIn, isRescheduled);
+  const secondaryInk = getAgendaSecondaryInk(appointment.status, isFitIn, isRescheduled);
+  const cleanNotes = sanitizeCustomerNotes(appointment.notes);
   const isCanceled = appointment.status === "CANCELED";
-  const isInactive = isInactiveAppointmentStatus(appointment.status);
   const canceledStrike = isCanceled ? "line-through decoration-current/60" : "";
 
   const clearHoverCloseTimer = () => {
@@ -680,11 +732,10 @@ export const AgendaCard = memo(function AgendaCard({ onDetails, ...props }: Agen
         if (e.pointerType !== "mouse") return;
         scheduleHoverClose();
       }}
-      className={`group/card relative overflow-hidden rounded-[10px] border py-3 pr-3 pl-4 transition-colors hover:border-border-strong ${
-        isInactive ? "opacity-60" : ""
+      className={`group/card relative overflow-visible rounded-[10px] py-3 pr-3 pl-3.5 ${AGENDA_CARD_ELEVATION_CLASS} ${
+        isCanceled ? "opacity-75" : ""
       }`}
     >
-      <AgendaStatusBar status={appointment.status} />
 
       {hoverAnchor && (
         <AppointmentHoverCard
@@ -724,23 +775,35 @@ export const AgendaCard = memo(function AgendaCard({ onDetails, ...props }: Agen
               ringColor={statusAccent}
             />
           ) : (
-            <AgendaStatusTile status={appointment.status} />
+            <AgendaStatusTile
+              status={appointment.status}
+              isFitIn={isFitIn}
+              isRescheduled={isRescheduled}
+            />
           )}
 
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
-              <p className={`truncate text-[13px] font-semibold text-ink ${canceledStrike}`}>
+              <p className={`truncate text-[13px] font-semibold ${canceledStrike}`}>
                 {appointment.clientName}
               </p>
-              {appointment.isFitIn && <FitInBadge compact label="Encaixe" />}
+              {isFitIn && <FitInBadge compact label="Encaixe" />}
+              {isRescheduled && (
+                <RescheduledBadge compact label={locale === "es" ? "Reprogramado" : "Reagendado"} />
+              )}
             </div>
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-muted">
+            <div style={{ color: secondaryInk }} className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
               <span className="inline-flex min-w-0 items-center gap-1.5">
-                <AgendaStatusTile status={appointment.status} size="sm" />
+                <AgendaStatusTile
+                  status={appointment.status}
+                  isFitIn={isFitIn}
+                  isRescheduled={isRescheduled}
+                  size="sm"
+                />
                 <span className={`truncate ${canceledStrike}`}>{appointment.serviceNameSnapshot}</span>
               </span>
               {person && (
-                <span className="hidden truncate text-[11px] text-ink-muted sm:inline">
+                <span className="hidden truncate text-[11px] sm:inline">
                   · {person.name}
                 </span>
               )}
@@ -750,12 +813,12 @@ export const AgendaCard = memo(function AgendaCard({ onDetails, ...props }: Agen
 
         <div className="relative z-10 flex shrink-0 items-center gap-2">
           <div className="text-right">
-            <p className="text-xs font-semibold text-ink tabular-nums">
+            <p className="text-xs font-semibold tabular-nums">
               {start} – {end}
             </p>
-            <p className="text-[11px] text-ink-muted tabular-nums">
+            <p style={{ color: secondaryInk }} className="text-[11px] tabular-nums">
               {formatPriceFromCents(appointment.servicePriceInCentsSnapshot, locale, currency)}
-              {commissionLabel && <span className="font-semibold text-ink-secondary"> · {commissionLabel}</span>}
+              {commissionLabel && <span className="font-semibold"> · {commissionLabel}</span>}
             </p>
           </div>
           <AgendaStatusBadge status={appointment.status} label={t.status[appointment.status]} />
@@ -773,7 +836,7 @@ export const AgendaCard = memo(function AgendaCard({ onDetails, ...props }: Agen
       </div>
 
       {/* Linha secundária opcional: ações de fechamento, notas, cancelamento e pagamento */}
-      {(props.onCloseOrder || isReadyToComplete(appointment, props.now) || appointment.notes || appointment.cancellationReason || props.onPayments) && (
+      {(props.onCloseOrder || isReadyToComplete(appointment, props.now) || cleanNotes || appointment.cancellationReason || props.onPayments) && (
         <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-border-subtle/70 pt-2">
           {props.onCloseOrder ? (
             <AwaitingClosureBadge
@@ -799,10 +862,10 @@ export const AgendaCard = memo(function AgendaCard({ onDetails, ...props }: Agen
             )
           )}
           <AgendaPaymentState {...props} />
-          {appointment.notes && (
+          {cleanNotes && (
             <p className="flex min-w-0 items-center gap-1.5 text-xs text-ink-secondary">
               <ClipboardList size={13} className="shrink-0 text-accent" />
-              <span className="truncate">{appointment.notes}</span>
+              <span className="truncate">{cleanNotes}</span>
             </p>
           )}
           {appointment.cancellationReason && (
@@ -1161,16 +1224,27 @@ export function AgendaAppointmentDetails({
 
   const isUnconfirmedPending =
     appointment.status === "PENDING" || appointment.status === "PENDING_PAYMENT";
+  const isPendingExpired = isPendingPastStart(appointment, nowMs);
+  const cleanNotes = sanitizeCustomerNotes(appointment.notes);
   const confirmFirstMessage = isEs
     ? "Confirma la cita/presencia del cliente antes de concluir el servicio."
     : "Confirme o agendamento/presença do cliente antes de concluir o serviço.";
+  const expiredPendingMessage = isEs
+    ? "El horario de esta cita ya pasó sin confirmación del cliente."
+    : "O horário deste agendamento já passou sem confirmação do cliente.";
 
   const footerActions = (
     <div className="space-y-2">
-      {isUnconfirmedPending && (
+      {isUnconfirmedPending && !isPendingExpired && (
         <p className="flex items-center gap-1.5 text-xs font-medium text-[var(--status-info-ink)]">
           <Info size={13} className="shrink-0 text-[var(--status-info)]" aria-hidden="true" />
           <span>{confirmFirstMessage}</span>
+        </p>
+      )}
+      {isUnconfirmedPending && isPendingExpired && (
+        <p className="flex items-center gap-1.5 text-xs font-medium text-[var(--status-warning-ink)]">
+          <Info size={13} className="shrink-0 text-[var(--status-warning)]" aria-hidden="true" />
+          <span>{expiredPendingMessage}</span>
         </p>
       )}
       {canComplete && isBeforeEnd && (
@@ -1180,28 +1254,42 @@ export function AgendaAppointmentDetails({
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        {/* Primário sólido: Confirmar (se PENDING / PENDING_PAYMENT) + Concluir desabilitado até confirmar */}
+        {/* Primário sólido: Confirmar (se PENDING / PENDING_PAYMENT dentro do horário) + Concluir desabilitado até confirmar */}
         {isUnconfirmedPending ? (
-          <>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => actions.onStatusChange("CONFIRMED")}
-              className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-ink shadow-xs transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-10 sm:flex-none"
-            >
-              <CheckCircle2 size={15} aria-hidden="true" />
-              <span>{isEs ? "Confirmar Cita" : "Confirmar Agendamento"}</span>
-            </button>
-            <button
-              type="button"
-              disabled
-              title={confirmFirstMessage}
-              className="inline-flex min-h-11 cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-border-subtle bg-subtle px-3.5 text-xs font-semibold text-ink-muted opacity-60 sm:min-h-10"
-            >
-              <CheckCircle2 size={15} aria-hidden="true" />
-              <span>{isEs ? "Completar Atención" : "Concluir Atendimento"}</span>
-            </button>
-          </>
+          isPendingExpired ? (
+            canMarkNoShow ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => actions.onStatusChange("NO_SHOW")}
+                className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-4 text-xs font-semibold text-[var(--status-warning-ink)] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-10 sm:flex-none"
+              >
+                <UserX size={15} aria-hidden="true" />
+                <span>{isEs ? "Marcar inasistencia" : "Marcar Não Compareceu"}</span>
+              </button>
+            ) : null
+          ) : (
+            <>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => actions.onStatusChange("CONFIRMED")}
+                className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-accent px-4 text-xs font-semibold text-accent-ink shadow-xs transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-10 sm:flex-none"
+              >
+                <CheckCircle2 size={15} aria-hidden="true" />
+                <span>{isEs ? "Confirmar Cita" : "Confirmar Agendamento"}</span>
+              </button>
+              <button
+                type="button"
+                disabled
+                title={confirmFirstMessage}
+                className="inline-flex min-h-11 cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-border-subtle bg-subtle px-3.5 text-xs font-semibold text-ink-muted opacity-60 sm:min-h-10"
+              >
+                <CheckCircle2 size={15} aria-hidden="true" />
+                <span>{isEs ? "Completar Atención" : "Concluir Atendimento"}</span>
+              </button>
+            </>
+          )
         ) : canComplete ? (
           <button
             type="button"
@@ -1377,6 +1465,10 @@ export function AgendaAppointmentDetails({
 
             <div className="flex shrink-0 flex-wrap items-center gap-2">
               {appointment.isFitIn && <FitInBadge label={isEs ? "Encaje" : "Encaixe"} />}
+              {(isRescheduledAppointment(appointment) ||
+                auditLogs.some((log) => log.action?.toUpperCase().includes("RESCHEDUL"))) && (
+                <RescheduledBadge label={isEs ? "Reprogramado" : "Reagendado"} />
+              )}
               {appointment.awaitingClosure ? (
                 <StatusBadge
                   tone="warning"
@@ -1434,10 +1526,10 @@ export function AgendaAppointmentDetails({
           </div>
         )}
 
-        {appointment.notes && (
+        {cleanNotes && (
           <div className="rounded-xl border border-border-subtle bg-canvas/40 p-3 text-xs">
             <p className="mb-1 font-semibold text-ink-secondary">Observações</p>
-            <p className="whitespace-pre-wrap text-ink">{appointment.notes}</p>
+            <p className="whitespace-pre-wrap text-ink">{cleanNotes}</p>
           </div>
         )}
 
@@ -1819,7 +1911,7 @@ export function AgendaAppointmentDetails({
               <button
                 type="submit"
                 disabled={reverting}
-                className="min-h-9 cursor-pointer rounded-xl bg-amber-600 px-4 text-xs font-semibold text-white hover:bg-amber-700 transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+                className="min-h-9 cursor-pointer rounded-xl border border-[var(--agenda-pending-border)] bg-[var(--agenda-pending-bg)] px-4 text-xs font-semibold text-[var(--agenda-pending-ink)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {reverting
                   ? isEs

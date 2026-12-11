@@ -54,6 +54,8 @@ import { CompanyAvatar } from "@/components/ui/company-avatar";
 import { NotificationsBell } from "@/components/ui/notifications-bell";
 import { PlanUsagePopover } from "@/components/ui/plan-usage-popover";
 import { FloatingAssistantButton } from "@/components/ui/floating-assistant-button";
+import { NavPendingIndicator, useNavigationProgress } from "@/components/ui/navigation-progress";
+import { RouteLoadingSkeleton } from "@/components/ui/route-loading-skeleton";
 import { OwnerStockAlert } from "./owner-stock-alert";
 import { PageMotion } from "@/components/ui/page-motion";
 import { WhatsAppIcon } from "@/components/ui/whatsapp-icon";
@@ -307,6 +309,7 @@ function getInitials(name: string): string {
 export function OwnerShell({ children, fontClassName }: { children: ReactNode; fontClassName: string }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const { isPending, isPendingHref } = useNavigationProgress();
   const shellRef = useRef<HTMLDivElement | null>(null);
   const reducedMotion = useReducedMotion();
 
@@ -544,6 +547,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
         key: string;
         label: string;
         icon: typeof CalendarDays;
+        iconClassName: string;
         badge?: number;
         items: Array<{ href?: string; label: string; badge?: number }>;
       }
@@ -553,6 +557,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
         href: string;
         label: string;
         icon: typeof CalendarDays;
+        iconClassName: string;
         badge?: number;
         accent?: "gold";
       };
@@ -571,6 +576,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
           key: "agenda",
           label: product.agenda,
           icon: CalendarDays,
+          iconClassName: "text-blue-600 dark:text-blue-400",
           items: [
             { href: "/owner/appointments", label: product.calendar },
             { href: "/owner/blocks", label: product.blocks },
@@ -583,6 +589,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
           key: "clients",
           label: product.clients,
           icon: Users,
+          iconClassName: "text-indigo-600 dark:text-indigo-400",
           badge: returnsDueCount,
           items: [
             { href: "/owner/clients", label: product.clientBase },
@@ -598,6 +605,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
           href: "/owner/clube",
           label: product.club,
           icon: Crown,
+          iconClassName: "text-amber-600 dark:text-amber-400",
           accent: "gold",
         },
       ],
@@ -611,6 +619,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
           key: "finance",
           label: product.finance,
           icon: Wallet,
+          iconClassName: "text-emerald-600 dark:text-emerald-400",
           items: [
             { href: "/owner/finance", label: product.overviewReceipts },
             { href: "/owner/finance/commissions", label: product.commissionsAdvances },
@@ -625,6 +634,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
           key: "services",
           label: product.services,
           icon: Wrench,
+          iconClassName: "text-violet-600 dark:text-violet-400",
           items: [
             { href: "/owner/services", label: product.serviceListing },
             { href: "/owner/services/categories", label: product.categories },
@@ -636,6 +646,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
           key: "inventory",
           label: product.productsInventory,
           icon: Package,
+          iconClassName: "text-orange-600 dark:text-orange-400",
           items: [
             { href: "/owner/inventory", label: product.productListingMovements },
             { href: "/owner/inventory/categories", label: product.categories },
@@ -648,6 +659,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
           key: "team",
           label: product.team,
           icon: Users,
+          iconClassName: "text-sky-600 dark:text-sky-400",
           items: [{ href: "/owner/team", label: product.professionalsList }],
         },
       ],
@@ -661,6 +673,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
           key: "intelligence",
           label: navLabels.intelligence,
           icon: BrainCircuit,
+          iconClassName: "text-purple-600 dark:text-purple-400",
           items: [
             { href: "/owner/inteligencia", label: locale === "es" ? "Visión general" : "Visão geral" },
             { href: "/owner/inteligencia/atendimento", label: locale === "es" ? "Atención" : "Atendimento" },
@@ -674,6 +687,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
           key: "reports",
           label: product.reports,
           icon: ChartNoAxesCombined,
+          iconClassName: "text-teal-600 dark:text-teal-400",
           items: [
             { href: "/owner/dashboard", label: "Dashboard Executivo" },
             { href: "/owner/reports", label: product.mainReport },
@@ -696,6 +710,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
           key: "settings",
           label: product.settings,
           icon: Settings,
+          iconClassName: "text-slate-600 dark:text-slate-300",
           items: [
             { href: "/owner/settings?tab=company", label: "Empresa" },
             { href: "/owner/settings?tab=hours", label: "Horários" },
@@ -844,17 +859,20 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                 "hidden h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:inline-flex",
                 isAgendaPage
                   ? "border-[var(--accent-primary)]/35 bg-accent-soft text-accent"
-                  : "border-border-subtle bg-subtle/70 text-ink hover:border-border-strong hover:bg-subtle",
+                  : isPendingHref("/owner/appointments")
+                    ? "border-[var(--accent-primary)]/35 bg-accent-soft/70 text-ink"
+                    : "border-border-subtle bg-subtle/70 text-ink hover:border-border-strong hover:bg-subtle",
               ].join(" ")}
             >
               <CalendarDays
                 className={[
                   "h-3.5 w-3.5 shrink-0",
-                  isAgendaPage ? "text-accent" : "text-ink-secondary",
+                  isAgendaPage || isPendingHref("/owner/appointments") ? "text-accent" : "text-ink-secondary",
                 ].join(" ")}
                 aria-hidden="true"
               />
               <span>{product.agenda}</span>
+              <NavPendingIndicator pending={isPendingHref("/owner/appointments")} />
             </Link>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -928,7 +946,9 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                 className={`relative flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                   copilotoActive
                     ? "sidebar-item-active text-ink font-semibold ring-1 ring-inset ring-[var(--border-subtle)]"
-                    : "bg-subtle/50 text-ink-secondary hover:bg-subtle hover:text-ink"
+                    : isPendingHref("/owner/copiloto")
+                      ? "bg-accent-soft/60 text-ink"
+                      : "bg-subtle/50 text-ink-secondary hover:bg-subtle hover:text-ink"
                 }`}
               >
                 <Sparkles
@@ -940,6 +960,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                   aria-hidden="true"
                 />
                 <span className="whitespace-nowrap">{navLabels.assistant}</span>
+                <NavPendingIndicator pending={isPendingHref("/owner/copiloto")} />
               </Link>
 
               <Link
@@ -950,7 +971,9 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                 className={`relative flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                   inboxActive || whatsappSettingsActive
                     ? "sidebar-item-active text-ink font-semibold ring-1 ring-inset ring-[var(--border-subtle)]"
-                    : "bg-subtle/50 text-ink-secondary hover:bg-subtle hover:text-ink"
+                    : isPendingHref("/owner/whatsapp")
+                      ? "bg-accent-soft/60 text-ink"
+                      : "bg-subtle/50 text-ink-secondary hover:bg-subtle hover:text-ink"
                 }`}
               >
                 <span className="relative inline-flex shrink-0 items-center justify-center">
@@ -964,6 +987,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                   </span>
                 </span>
                 <span className="whitespace-nowrap">WhatsApp</span>
+                <NavPendingIndicator pending={isPendingHref("/owner/whatsapp")} />
                 {whatsappUnreadCount > 0 && (
                   <span className="absolute -top-1 -right-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-semibold leading-none text-accent-ink tabular-nums ring-2 ring-surface">
                     {whatsappUnreadCount > 99 ? "99+" : whatsappUnreadCount}
@@ -991,6 +1015,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                       const Icon = entry.icon;
                       if (entry.kind === "link") {
                         const active = isActive(entry.href);
+                        const pending = isPendingHref(entry.href);
                         const isGold = entry.accent === "gold";
                         return (
                           <Link
@@ -1006,7 +1031,9 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                                   : "sidebar-club-item text-[var(--ink-secondary)] hover:text-ink"
                                 : active
                                   ? sidebarActive
-                                  : sidebarInactive
+                                  : pending
+                                    ? "bg-accent-soft/60 text-ink"
+                                    : sidebarInactive
                             }`}
                           >
                             {active && (
@@ -1018,18 +1045,13 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                               />
                             )}
                             <Icon
-                              className={`h-4 w-4 shrink-0 transition-colors ${
-                                isGold
-                                  ? "text-[var(--status-warning)]"
-                                  : active
-                                    ? "text-[var(--accent-text,var(--accent-primary))]"
-                                    : "text-ink-muted group-hover:text-ink-secondary"
-                              }`}
+                              className={`h-4 w-4 shrink-0 transition-colors ${entry.iconClassName}`}
                               aria-hidden="true"
                             />
                             <span className="min-w-0 flex-1 truncate text-left">
                               {entry.label}
                             </span>
+                            <NavPendingIndicator pending={pending} />
                           </Link>
                         );
                       }
@@ -1064,13 +1086,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                               />
                             )}
                             <Icon
-                              className={`h-4 w-4 shrink-0 transition-colors ${
-                                isSelected
-                                  ? "text-[var(--accent-text,var(--accent-primary))]"
-                                  : expanded
-                                    ? "text-ink-secondary"
-                                    : "text-ink-muted group-hover:text-ink-secondary"
-                              }`}
+                              className={`h-4 w-4 shrink-0 transition-colors ${entry.iconClassName}`}
                               aria-hidden="true"
                             />
                             <span className="min-w-0 flex-1 text-left">
@@ -1090,6 +1106,9 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                                   const itemActive = Boolean(
                                     item.href && isActive(item.href),
                                   );
+                                  const itemPending = Boolean(
+                                    item.href && isPendingHref(item.href),
+                                  );
                                   return item.href ? (
                                     <Link
                                       key={`${entry.key}-${item.label}-${index}`}
@@ -1098,7 +1117,11 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                                       onClick={() => setMobileMenuOpen(false)}
                                       aria-current={itemActive ? "page" : undefined}
                                       className={`relative flex min-h-9 items-center gap-2 rounded-md px-2 py-1.5 text-[12.5px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                                        itemActive ? sidebarSubActive : sidebarSubInactive
+                                        itemActive
+                                          ? sidebarSubActive
+                                          : itemPending
+                                            ? "bg-accent-soft/60 text-ink"
+                                            : sidebarSubInactive
                                       }`}
                                     >
                                       {itemActive && (
@@ -1108,6 +1131,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                                         />
                                       )}
                                       <span className="truncate flex-1">{item.label}</span>
+                                      <NavPendingIndicator pending={itemPending} />
                                     </Link>
                                   ) : (
                                     <span
@@ -1178,7 +1202,9 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
               } ${
                 copilotoActive
                   ? "sidebar-item-active text-ink font-semibold ring-1 ring-inset ring-[var(--border-subtle)]"
-                  : "bg-subtle/45 text-ink-secondary hover:bg-subtle hover:text-ink"
+                  : isPendingHref("/owner/copiloto")
+                    ? "bg-accent-soft/60 text-ink"
+                    : "bg-subtle/45 text-ink-secondary hover:bg-subtle hover:text-ink"
               }`}
             >
               <Sparkles
@@ -1192,6 +1218,10 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
               {!sidebarCompact && (
                 <span className="whitespace-nowrap">{navLabels.assistant}</span>
               )}
+              <NavPendingIndicator
+                pending={isPendingHref("/owner/copiloto")}
+                compact={sidebarCompact}
+              />
             </Link>
 
             {/* WhatsApp: texto completo sem truncar, status integrado no ícone e badge discreta */}
@@ -1210,7 +1240,9 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
               } ${
                 inboxActive || whatsappSettingsActive
                   ? "sidebar-item-active text-ink font-semibold ring-1 ring-inset ring-[var(--border-subtle)]"
-                  : "bg-subtle/45 text-ink-secondary hover:bg-subtle hover:text-ink"
+                  : isPendingHref("/owner/whatsapp")
+                    ? "bg-accent-soft/60 text-ink"
+                    : "bg-subtle/45 text-ink-secondary hover:bg-subtle hover:text-ink"
               }`}
             >
               <span className="relative inline-flex shrink-0 items-center justify-center">
@@ -1224,6 +1256,10 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                 </span>
               </span>
               {!sidebarCompact && <span className="whitespace-nowrap">WhatsApp</span>}
+              <NavPendingIndicator
+                pending={isPendingHref("/owner/whatsapp")}
+                compact={sidebarCompact}
+              />
               {whatsappUnreadCount > 0 && (
                 <span className="absolute -top-1 -right-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-semibold leading-none text-accent-ink tabular-nums ring-2 ring-surface">
                   {whatsappUnreadCount > 99 ? "99+" : whatsappUnreadCount}
@@ -1260,6 +1296,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
 
                     if (entry.kind === "link") {
                       const active = isActive(entry.href);
+                      const pending = isPendingHref(entry.href);
                       const isGold = entry.accent === "gold";
                       return (
                         <Link
@@ -1281,7 +1318,9 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                                 : "sidebar-club-item text-[var(--ink-secondary)] hover:text-ink"
                               : active
                                 ? sidebarActive
-                                : sidebarInactive
+                                : pending
+                                  ? "bg-accent-soft/60 text-ink"
+                                  : sidebarInactive
                           }`}
                         >
                           {active && !sidebarCompact && (
@@ -1293,18 +1332,13 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                             />
                           )}
                           <Icon
-                            className={`h-4 w-4 shrink-0 transition-colors ${
-                              isGold
-                                ? "text-[var(--status-warning)]"
-                                : active
-                                  ? "text-[var(--accent-text,var(--accent-primary))]"
-                                  : "text-ink-muted group-hover:text-ink-secondary"
-                            }`}
+                            className={`h-4 w-4 shrink-0 transition-colors ${entry.iconClassName}`}
                             aria-hidden="true"
                           />
                           {!sidebarCompact && (
                             <span className="min-w-0 flex-1 truncate">{entry.label}</span>
                           )}
+                          <NavPendingIndicator pending={pending} compact={sidebarCompact} />
                         </Link>
                       );
                     }
@@ -1319,6 +1353,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
 
                     const items = entry.items.map((item) => {
                       const itemActive = Boolean(item.href && isActive(item.href));
+                      const itemPending = Boolean(item.href && isPendingHref(item.href));
                       return item.href ? (
                         <Link
                           key={item.href}
@@ -1326,7 +1361,11 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                           onClick={() => setFlyout(null)}
                           aria-current={itemActive ? "page" : undefined}
                           className={`relative flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-[12.5px] font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                            itemActive ? sidebarSubActive : sidebarSubInactive
+                            itemActive
+                              ? sidebarSubActive
+                              : itemPending
+                                ? "bg-accent-soft/60 text-ink"
+                                : sidebarSubInactive
                           }`}
                         >
                           {itemActive && (
@@ -1339,10 +1378,14 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                             />
                           )}
                           <span className="truncate flex-1">{item.label}</span>
-                          {item.badge !== undefined && item.badge > 0 && (
-                            <span className="inline-flex min-w-[18px] h-[18px] shrink-0 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold leading-none text-accent-ink tabular-nums">
-                              {item.badge > 99 ? "99+" : item.badge}
-                            </span>
+                          {itemPending ? (
+                            <NavPendingIndicator pending />
+                          ) : (
+                            item.badge !== undefined && item.badge > 0 && (
+                              <span className="inline-flex min-w-[18px] h-[18px] shrink-0 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold leading-none text-accent-ink tabular-nums">
+                                {item.badge > 99 ? "99+" : item.badge}
+                              </span>
+                            )
                           )}
                         </Link>
                       ) : (
@@ -1383,11 +1426,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                             }`}
                           >
                             <Icon
-                              className={`h-4 w-4 shrink-0 transition-colors ${
-                                isSelected
-                                  ? "text-[var(--accent-text,var(--accent-primary))]"
-                                  : "text-ink-muted group-hover:text-ink-secondary"
-                              }`}
+                              className={`h-4 w-4 shrink-0 transition-colors ${entry.iconClassName}`}
                               aria-hidden="true"
                             />
                             {entry.badge !== undefined && entry.badge > 0 && (
@@ -1440,13 +1479,7 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
                             />
                           )}
                           <Icon
-                            className={`h-4 w-4 shrink-0 transition-colors ${
-                              isSelected
-                                ? "text-[var(--accent-text,var(--accent-primary))]"
-                                : expanded
-                                  ? "text-ink-secondary"
-                                  : "text-ink-muted group-hover:text-ink-secondary"
-                            }`}
+                            className={`h-4 w-4 shrink-0 transition-colors ${entry.iconClassName}`}
                             aria-hidden="true"
                           />
                           <span className="min-w-0 flex-1 whitespace-nowrap text-left">
@@ -1547,12 +1580,16 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
         >
           <main
             className={`w-full min-w-0 flex-1 overflow-x-clip px-3.5 sm:px-5 lg:px-6 ${
-              isAgendaPage || isWhatsAppInboxPage
-                ? "min-h-0 overflow-hidden pt-3 pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-4"
-                : "py-5 pb-[calc(7.5rem+env(safe-area-inset-bottom))] md:py-6 md:pb-24"
+              isPending
+                ? "overflow-y-auto py-5 pb-[calc(7.5rem+env(safe-area-inset-bottom))] md:py-6 md:pb-24"
+                : isAgendaPage || isWhatsAppInboxPage
+                  ? "min-h-0 overflow-hidden pt-3 pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-4"
+                  : "py-5 pb-[calc(7.5rem+env(safe-area-inset-bottom))] md:py-6 md:pb-24"
             }`}
           >
-            {isAgendaPage || isWhatsAppInboxPage ? (
+            {isPending ? (
+              <RouteLoadingSkeleton variant="owner" />
+            ) : isAgendaPage || isWhatsAppInboxPage ? (
               children
             ) : (
               <PageMotion pathname={pathname}>{children}</PageMotion>
@@ -1570,25 +1607,29 @@ export function OwnerShell({ children, fontClassName }: { children: ReactNode; f
           {mobileItems.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.href);
+            const pending = isPendingHref(item.href);
             return (
               <Link
                 key={item.href}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={[
-                  "flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-lg border px-1 py-1.5 text-xs font-medium transition-[color,background-color] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent",
+                  "relative flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-lg border px-1 py-1.5 text-xs font-medium transition-[color,background-color] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent",
                   active
                     ? "border-[var(--border-strong)] bg-subtle text-ink font-semibold shadow-xs"
-                    : "border-transparent text-[var(--ink-secondary)] hover:text-ink",
+                    : pending
+                      ? "border-[var(--accent-primary)]/30 bg-accent-soft/60 text-ink"
+                      : "border-transparent text-[var(--ink-secondary)] hover:text-ink",
                 ].join(" ")}
               >
                 <Icon
-                  className={`size-[22px] shrink-0 ${active ? "text-accent" : ""}`}
+                  className={`size-[22px] shrink-0 ${active || pending ? "text-accent" : ""}`}
                   aria-hidden="true"
                 />
                 <span className="whitespace-nowrap text-center leading-none">
                   {item.label}
                 </span>
+                <NavPendingIndicator pending={pending} compact />
               </Link>
             );
           })}

@@ -9,7 +9,7 @@ import {
   useTransform,
 } from "framer-motion";
 
-const EDITORIAL_EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
+const EDITORIAL_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
 export interface ParallaxLayerProps {
   children: ReactNode;
@@ -67,10 +67,10 @@ export function FadeInUp({
 
   return (
     <motion.div
-      initial={reduced ? false : { opacity: 0, y: 20 }}
+      initial={reduced ? false : { opacity: 0, y: 8 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 0.15 }}
-      transition={{ duration: 0.5, delay, ease: EDITORIAL_EASE }}
+      transition={{ duration: 0.44, delay, ease: EDITORIAL_EASE }}
       className={className}
     >
       {children}
@@ -95,7 +95,7 @@ export function StaggerContainer({
       variants={{
         hidden: {},
         visible: {
-          transition: { staggerChildren: reduced ? 0 : 0.08 },
+          transition: { staggerChildren: reduced ? 0 : 0.04 },
         },
       }}
       className={className}
@@ -120,11 +120,11 @@ export function StaggerItem({
         reduced
           ? undefined
           : {
-              hidden: { opacity: 0, y: 18 },
+              hidden: { opacity: 0, y: 8 },
               visible: {
                 opacity: 1,
                 y: 0,
-                transition: { duration: 0.45, ease: EDITORIAL_EASE },
+                transition: { duration: 0.42, ease: EDITORIAL_EASE },
               },
             }
       }

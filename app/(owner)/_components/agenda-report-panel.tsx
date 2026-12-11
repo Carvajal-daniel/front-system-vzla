@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   CalendarDays,
@@ -9,7 +9,6 @@ import {
   Clock3,
   ExternalLink,
   Flame,
-  Loader2,
   RefreshCw,
   MessageSquareText,
   TrendingUp,
@@ -22,7 +21,8 @@ import { apiRequest } from "@/lib/api-client";
 import { formatDateTimeInTimezone, formatPrice, getCurrencyFormatter } from "@/lib/format";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { useSession } from "@/components/ui/auth-guard";
-import { KpiCard } from "@/components/ui/kpi-card";
+import { KpiCard, KpiCardSkeleton } from "@/components/ui/kpi-card";
+import { usePageMotionReady } from "@/components/ui/page-motion";
 import type { Appointment, AppointmentStatus } from "@/lib/types/appointment";
 import type { Collaborator } from "@/lib/types/team";
 
@@ -106,6 +106,8 @@ export function AgendaReportPanel() {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const requestSeqRef = useRef(0);
   const [error, setError] = useState(false);
 
   // Calcula o intervalo de datas do filtro com base no fuso horário da empresa
@@ -140,6 +142,7 @@ export function AgendaReportPanel() {
   }, [period, timezone]);
 
   const loadData = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     setError(false);
     try {
@@ -150,19 +153,31 @@ export function AgendaReportPanel() {
         apiRequest<{ collaborators: Collaborator[] } | Collaborator[]>("/collaborators"),
       ]);
 
+      if (seq !== requestSeqRef.current) return;
       const collabsList = Array.isArray(collabRaw) ? collabRaw : collabRaw.collaborators ?? [];
       setAppointments(appointmentsData);
       setCollaborators(collabsList);
     } catch {
-      setError(true);
+      if (seq === requestSeqRef.current) setError(true);
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) {
+        setHasLoadedOnce(true);
+        setLoading(false);
+      }
     }
   }, [queryFrom, queryTo]);
 
   useEffect(() => {
-    void loadData();
+    const timer = window.setTimeout(() => {
+      void loadData();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [loadData]);
+
+  const isInitialLoading = !hasLoadedOnce;
+  const isRefreshing = loading && hasLoadedOnce;
+
+  usePageMotionReady(!isInitialLoading);
 
   // Mapa de colaboradores indexado por ID para lookup rápido
   const collaboratorMap = useMemo(() => {
@@ -360,22 +375,30 @@ export function AgendaReportPanel() {
         </div>
       )}
 
-      {loading ? (
-        <div className="grid place-items-center py-20">
-          <Loader2 className="size-8 animate-spin text-accent" />
-          <p className="mt-3 text-xs text-ink-muted">Processando métricas de agendamento...</p>
+      {isInitialLoading ? (
+        <div className="space-y-6" aria-busy="true" aria-label="Processando métricas de agendamento">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {[1, 2, 3, 4].map((idx) => (
+              <KpiCardSkeleton key={idx} />
+            ))}
+          </div>
+          <div className="h-36 animate-pulse rounded-2xl border border-border-subtle bg-surface" />
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <div className="h-64 animate-pulse rounded-2xl border border-border-subtle bg-surface" />
+            <div className="h-64 animate-pulse rounded-2xl border border-border-subtle bg-surface" />
+          </div>
         </div>
       ) : (
-        <>
-          {/* Bento Grid: Cards de Resumo Principal */}
-          <div data-motion="stagger" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className={`space-y-6 transition-opacity duration-[250ms] ${isRefreshing ? "opacity-60" : "opacity-100"}`} aria-busy={isRefreshing}>
+          {/* Bloco 1 (0ms): Cards de Resumo Principal */}
+          <div data-motion-block="1" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <KpiCard
               variant="accent"
               label="Total de Agendamentos"
               icon={<CalendarDays className="size-4" aria-hidden="true" />}
               value={
                 <span className="inline-flex items-baseline gap-2">
-                  <span>{statusCounts.total}</span>
+                  <span data-motion="count" className="tabular-nums">{statusCounts.total}</span>
                   <span className="text-xs font-medium text-ink-muted">no período</span>
                 </span>
               }
@@ -397,7 +420,7 @@ export function AgendaReportPanel() {
               icon={<CheckCircle2 className="size-4" aria-hidden="true" />}
               value={
                 <span className="inline-flex items-baseline gap-2">
-                  <span>{statusCounts.counts.COMPLETED}</span>
+                  <span data-motion="count" className="tabular-nums">{statusCounts.counts.COMPLETED}</span>
                   <span className="text-xs font-medium text-ink-muted">
                     ({statusCounts.completedRate.toFixed(0)}% do total)
                   </span>
@@ -412,7 +435,7 @@ export function AgendaReportPanel() {
               icon={<Clock3 className="size-4" aria-hidden="true" />}
               value={
                 <span className="inline-flex items-baseline gap-2">
-                  <span>{statusCounts.counts.CONFIRMED + statusCounts.counts.PENDING}</span>
+                  <span data-motion="count" className="tabular-nums">{statusCounts.counts.CONFIRMED + statusCounts.counts.PENDING}</span>
                   <span className="text-xs font-medium text-[var(--status-warning-ink)]">
                     {statusCounts.counts.PENDING} aguardando
                   </span>
@@ -428,7 +451,7 @@ export function AgendaReportPanel() {
               icon={<UserX className="size-4" aria-hidden="true" />}
               value={
                 <span className="inline-flex items-baseline gap-2">
-                  <span>{statusCounts.counts.CANCELED + statusCounts.counts.NO_SHOW}</span>
+                  <span data-motion="count" className="tabular-nums">{statusCounts.counts.CANCELED + statusCounts.counts.NO_SHOW}</span>
                   <span className="text-xs font-medium text-ink-muted">
                     {statusCounts.total > 0
                       ? (
@@ -445,8 +468,8 @@ export function AgendaReportPanel() {
             />
           </div>
 
-          {/* Gráfico/Barra de Distribuição por Status */}
-          <div className="rounded-2xl border border-border-subtle bg-surface p-5 sm:p-6 shadow-xs">
+          {/* Bloco 2 (90ms): Gráfico/Barra de Distribuição por Status */}
+          <div data-motion-block="2" className="rounded-2xl border border-border-subtle bg-surface p-5 sm:p-6 shadow-xs">
             <h3 className="text-sm font-semibold text-ink">Distribuição de Status no Período</h3>
             <p className="text-xs text-ink-muted mt-0.5">
               Proporção visual de cada estágio dos atendimentos registrados
@@ -512,8 +535,8 @@ export function AgendaReportPanel() {
             )}
           </div>
 
-          {/* Grid de 2 Colunas: Profissionais Mais Requisitados + Top Serviços */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          {/* Bloco 3 (180ms): Grid de 2 Colunas: Profissionais Mais Requisitados + Top Serviços */}
+          <div data-motion-block="3" className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             {/* Profissionais Mais Requisitados */}
             <div className="rounded-2xl border border-border-subtle bg-surface p-5 sm:p-6 shadow-xs">
               <div className="flex items-center justify-between">
@@ -739,7 +762,7 @@ export function AgendaReportPanel() {
               )}
             </div>
           </div>
-        </>
+        </div>
       )}
     </div>
   );
